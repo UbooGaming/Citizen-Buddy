@@ -1,0 +1,20 @@
+{
+  "name": "Citizen Buddy — Live Cockpit Dashboard",
+  "short_name": "Citizen Buddy",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060a10",
+  "theme_color": "#070d15",
+  "icons": [
+    {
+      "src": "/img/logo-256.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
+    {
+      "src": "/img/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

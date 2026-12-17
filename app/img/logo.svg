@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1e34"/>
+      <stop offset="100%" stop-color="#050a12"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="55%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <!-- Hexagonal Cockpit Frame -->
+  <polygon points="64,6 116,34 116,94 64,122 12,94 12,34" fill="url(#bg)" stroke="url(#glow)" stroke-width="5"/>
+  <!-- Outer HUD Reticle Arcs -->
+  <path d="M 32 46 A 38 38 0 0 1 96 46" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+  <path d="M 96 82 A 38 38 0 0 1 32 82" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+  <!-- Stylized Delta Fighter Silhouette -->
+  <polygon points="64,26 88,84 64,73 40,84" fill="url(#glow)"/>
+  <polygon points="64,38 72,66 64,62 56,66" fill="#071321"/>
+  <!-- Thruster Core Glow -->
+  <circle cx="64" cy="86" r="5" fill="#f59e0b"/>
+</svg>

@@ -1,0 +1,718 @@
+/**
+ * Unified Mining Command Center — Integrates Uboo's SCMiningOverlay (4.10.3)
+ * with Citizen Buddy's Rock Break Physics Solver & Refinery Order Timers.
+ */
+
+const RARITY_COLOR = {
+  legendary: "#f59e0b",
+  epic: "#c084fc",
+  rare: "#60a5fa",
+  uncommon: "#34d399",
+  common: "#94a3b8",
+};
+
+function fmtCountdown(readyAtSec) {
+  const diff = Math.floor(readyAtSec - Date.now() / 1000);
+  if (diff <= 0) return "READY TO COLLECT";
+  const h = Math.floor(diff / 3600);
+  const m = Math.floor((diff % 3600) / 60);
+  const s = diff % 60;
+  return `${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+}
+
+function fmtKm(n) {
+  return `${Number(n || 0).toLocaleString()} km`;
+}
+
+export function mountMining(container, api, bootstrap) {
+  const db = bootstrap.mining_db || { patch: "4.10.3", systems: [], places: [], ores: [], halo: { stations: [], routes: [], stantonMarker: { bands: [] } } };
+  const ov = (bootstrap.mining_overlay && bootstrap.mining_overlay.ocr_settings) || {
+    readSignature: false,
+    scanChime: true,
+    chimeVolume: 45,
+    system: "stanton",
+    place: "any",
+    method: "ship",
+    selectedOres: ["quantainium", "stileron", "savrilium", "ouratite", "riccite", "lindinium", "beryl", "taranite", "gold", "bexalite"],
+  };
+  const lasers = (bootstrap.mining_meta && bootstrap.mining_meta.lasers) || ["Helix I (S1)"];
+  const gadgets = (bootstrap.mining_meta && bootstrap.mining_meta.gadgets) || ["None"];
+
+  const localState = {
+    subtab: "scanner",
+    system: ov.system || "stanton",
+    place: ov.place || "any",
+    method: ov.method || "ship",
+    selectedOres: new Set(ov.selectedOres || []),
+    readSignature: !!ov.readSignature,
+    scanChime: ov.scanChime !== false,
+    overlayRunning: !!(bootstrap.mining_overlay && bootstrap.mining_overlay.overlay_running),
+    haloDir: "out",
+  };
+
+  const placesById = Object.fromEntries((db.places || []).map((p) => [p.id, p]));
+
+  container.innerHTML = `
+    <div class="col" style="gap:10px;">
+      <!-- Top Bar: Live OCR Status + Sub-tabs + 1-Click In-Game Transparent Overlay -->
+      <div class="panel" style="padding:10px 14px;">
+        <div class="row" style="justify-content:space-between; align-items:center; gap:10px;">
+          <div class="row" style="gap:6px;">
+            <button class="tab-btn active" data-mn-sub="scanner">SCANNER &amp; ORES (${db.patch || "4.10.3"})</button>
+            <button class="tab-btn" data-mn-sub="halo">AARON'S HALO</button>
+            <button class="tab-btn" data-mn-sub="tools">BREAK SOLVER &amp; REFINERY</button>
+          </div>
+
+          <div class="row" style="gap:8px; align-items:center;">
+            <div id="mn-ocr-pill" class="badge badge-demo">OCR OFF</div>
+            <button class="btn btn-sm" id="mn-btn-ocr">AUTO-READ ROCK: OFF</button>
+            <button class="btn btn-sm" id="mn-btn-chime">CHIME: ON</button>
+            <button class="btn btn-sm btn-ok" id="mn-btn-overlay" title="Launch Uboo's transparent click-through tag bar over borderless Star Citizen (Ctrl+Shift+M)">
+              LAUNCH IN-GAME OVERLAY
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBTAB 1: SCANNER & ORES (Uboo's 4.10.3 Mining Overlay Web Suite) -->
+      <div id="mn-sub-scanner" class="col" style="gap:10px;">
+        <!-- Live Scan-Mass Tag Board (mirrors Uboo's top overlay tags!) -->
+        <div class="panel" style="padding:10px 14px;">
+          <div class="panel-head">
+            <span class="panel-title">Tracked Ore Scan-Mass Tags (×1 to ×5)</span>
+            <span class="panel-sub" id="mn-tag-sub">Click any ore below to track</span>
+          </div>
+          <div class="row" id="mn-tag-board" style="gap:6px; flex-wrap:wrap;"></div>
+        </div>
+
+        <div class="grid-3">
+          <!-- Column 1: System / Place / Method / Ores Here -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Location &amp; Ores Here</span>
+              <div class="row" style="gap:4px;">
+                <button class="mini-btn" id="mn-pick-high">High Value</button>
+                <button class="mini-btn" id="mn-pick-all">All</button>
+                <button class="mini-btn" id="mn-pick-none">None</button>
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap:6px;">
+              <div>
+                <div class="kv-label">System</div>
+                <select class="select" id="mn-system">
+                  ${(db.systems || []).map((s) => `<option value="${s.id}">${s.name}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <div class="kv-label">Place</div>
+                <select class="select" id="mn-place"></select>
+              </div>
+            </div>
+
+            <div class="grid-3" style="gap:6px;">
+              <button class="btn btn-sm" data-method="ship">SHIP</button>
+              <button class="btn btn-sm" data-method="roc">ROC</button>
+              <button class="btn btn-sm" data-method="fps">HAND</button>
+            </div>
+
+            <div class="scroll-list" id="mn-ore-list" style="max-height:310px;"></div>
+          </div>
+
+          <!-- Column 2: Exact 4.10.3 Scan-Mass Keypad -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Scan Mass Identifier</span>
+              <span class="panel-sub">EXACT 4.10.3 MASSES</span>
+            </div>
+
+            <div class="row">
+              <input class="input" id="mn-rs-input" type="number" placeholder="e.g. 6340 (Quant ×2), 21350 (Iron ×5)" />
+              <button class="btn" id="mn-rs-go">MATCH</button>
+            </div>
+
+            <div class="keypad" id="mn-keypad">
+              ${["7","8","9","4","5","6","1","2","3","CLR","0","⌫"].map((k) => `<button class="key-btn" data-key="${k}">${k}</button>`).join("")}
+            </div>
+
+            <div id="mn-rs-result" class="list-item">
+              <div class="kv-label">Match Result</div>
+              <div class="kv-val">Type a rock scan mass (e.g. 6340 = Quantainium ×2) or turn on Auto-Read OCR above.</div>
+            </div>
+          </div>
+
+          <!-- Column 3: Where It Spawns Finder -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Where It Spawns</span>
+              <span class="panel-sub">TOP LOCATIONS</span>
+            </div>
+            <div>
+              <div class="kv-label">Select Ore / Gem</div>
+              <select class="select" id="mn-find-ore">
+                ${(db.ores || []).map((o) => `<option value="${o.id}">${o.name} (${o.method.toUpperCase()} • ${o.base.toLocaleString()})</option>`).join("")}
+              </select>
+            </div>
+            <div class="scroll-list" id="mn-find-list" style="max-height:350px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBTAB 2: AARON'S HALO NAVIGATOR -->
+      <div id="mn-sub-halo" class="hidden">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Aaron's Halo — Route Drop Calculator</span>
+              <span class="badge badge-live">BAND 5 QUANTAINIUM</span>
+            </div>
+            <div class="muted" style="font-size:0.78rem;">
+              Plot the route in Quantum, spool &amp; jump, and cut quantum (hold B) when the distance remaining hits your target band.
+            </div>
+            <div class="grid-3" style="gap:8px;">
+              <div>
+                <div class="kv-label">From Refinery</div>
+                <select class="select" id="halo-from"></select>
+              </div>
+              <div>
+                <div class="kv-label">Toward</div>
+                <select class="select" id="halo-to"></select>
+              </div>
+              <div>
+                <div class="kv-label">Direction</div>
+                <select class="select" id="halo-dir">
+                  <option value="out">Outbound (To Target)</option>
+                  <option value="back">Return (Back to Station)</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="halo-band5-hero" class="verdict-pill verdict-ok" style="font-size:1.05rem; padding:12px;">—</div>
+            <div class="scroll-list" id="halo-bands-list" style="max-height:320px;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Stanton Star Method (Any Crossing Route)</span>
+              <span class="panel-sub">BANDS 1–10</span>
+            </div>
+            <div class="muted" style="font-size:0.78rem;">${(db.halo && db.halo.stantonMarker && db.halo.stantonMarker.how) || ""}</div>
+            <div class="scroll-list" id="halo-star-list" style="max-height:420px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBTAB 3: ROCK BREAK SOLVER & REFINERY TIMERS -->
+      <div id="mn-sub-tools" class="hidden">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Rock Break Physics Solver</span>
+              <span class="panel-sub">LASER + GADGET</span>
+            </div>
+
+            <div class="grid-2" style="gap:8px;">
+              <div>
+                <div class="kv-label">Laser Head</div>
+                <select class="select" id="brk-laser">${lasers.map((l) => `<option value="${l}">${l}</option>`).join("")}</select>
+              </div>
+              <div>
+                <div class="kv-label">Active Lasers</div>
+                <select class="select" id="brk-count">
+                  <option value="1">1 Laser (Solo)</option>
+                  <option value="2">2 Lasers (MOLE)</option>
+                  <option value="3">3 Lasers (MOLE)</option>
+                </select>
+              </div>
+              <div>
+                <div class="kv-label">Gadget</div>
+                <select class="select" id="brk-gadget">${gadgets.map((g) => `<option value="${g}">${g}</option>`).join("")}</select>
+              </div>
+              <div>
+                <div class="kv-label">Module Power +%</div>
+                <input class="input" id="brk-mod" type="number" value="0" />
+              </div>
+            </div>
+
+            <div class="grid-3" style="gap:8px;">
+              <div>
+                <div class="kv-label">Mass (t)</div>
+                <input class="input" id="brk-mass" type="number" value="6500" />
+              </div>
+              <div>
+                <div class="kv-label">Resistance %</div>
+                <input class="input" id="brk-res" type="number" value="35" />
+              </div>
+              <div>
+                <div class="kv-label">Instability</div>
+                <input class="input" id="brk-inst" type="number" value="2.8" step="0.1" />
+              </div>
+            </div>
+
+            <button class="btn" id="brk-calc">CALCULATE FRACTURE</button>
+            <div id="brk-out" class="col" style="gap:6px;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Refinery Order Timers</span>
+              <span class="panel-sub" id="ref-count">0 active</span>
+            </div>
+
+            <div class="grid-2" style="gap:6px;">
+              <input class="input" id="ref-station" placeholder="Station (CRU-L1)" value="CRU-L1" />
+              <input class="input" id="ref-method" placeholder="Method" value="Dinyx Solventation" />
+              <input class="input" id="ref-ore" placeholder="Ores (Quantainium)" value="Quantainium / Gold" />
+              <div class="row" style="gap:6px; flex-wrap:nowrap;">
+                <input class="input" id="ref-scu" type="number" placeholder="SCU" value="32" />
+                <input class="input" id="ref-mins" type="number" placeholder="Mins" value="180" />
+              </div>
+            </div>
+            <button class="btn btn-ok" id="ref-add">+ ADD REFINERY ORDER</button>
+
+            <div class="scroll-list" id="ref-list" style="max-height:300px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // --- Helper functions ---
+  async function syncOcrSettings() {
+    await fetch("/api/mining/ocr-settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        updates: {
+          readSignature: localState.readSignature,
+          scanChime: localState.scanChime,
+          system: localState.system,
+          place: localState.place,
+          method: localState.method,
+          selectedOres: Array.from(localState.selectedOres),
+        },
+      }),
+    });
+  }
+
+  function oresForSelection() {
+    return (db.ores || []).filter((o) => {
+      if (o.method !== localState.method) return false;
+      return (o.spots || []).some((sp) => {
+        const p = placesById[sp.place];
+        if (!p || p.system !== localState.system) return false;
+        if (localState.place !== "any" && p.id !== localState.place) return false;
+        return true;
+      });
+    });
+  }
+
+  function renderPlaces() {
+    const sel = container.querySelector("#mn-place");
+    const list = (db.places || []).filter((p) => p.system === localState.system);
+    sel.innerHTML = `<option value="any">Anywhere in ${localState.system.toUpperCase()}</option>` +
+      list.map((p) => `<option value="${p.id}">${p.name} (${p.kind})</option>`).join("");
+    if (list.some((p) => p.id === localState.place)) sel.value = localState.place;
+    else { localState.place = "any"; sel.value = "any"; }
+  }
+
+  function renderOreListAndTags() {
+    const ores = oresForSelection();
+    const listEl = container.querySelector("#mn-ore-list");
+    listEl.innerHTML = ores.length
+      ? ores
+          .map((o) => {
+            const checked = localState.selectedOres.has(o.id);
+            const col = RARITY_COLOR[o.rarity] || "#94a3b8";
+            return `
+              <label class="list-item" style="border-left-color:${col}; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span class="row" style="gap:8px;">
+                  <input type="checkbox" data-ore-toggle="${o.id}" ${checked ? "checked" : ""} />
+                  <strong style="color:${col};">${o.name}</strong>
+                  ${o.volatile ? `<span class="badge badge-off">VOLATILE</span>` : ""}
+                </span>
+                <span class="mono muted" style="font-size:0.75rem;">${o.base.toLocaleString()}${o.tell ? ` • ${o.tell}` : ""}</span>
+              </label>
+            `;
+          })
+          .join("")
+      : `<div class="muted" style="font-size:0.8rem;">No ${localState.method.toUpperCase()} ores spawn at this location.</div>`;
+
+    const board = container.querySelector("#mn-tag-board");
+    const tracked = ores.filter((o) => localState.selectedOres.has(o.id));
+    container.querySelector("#mn-tag-sub").textContent = `${tracked.length} tracked • ${localState.method.toUpperCase()}`;
+    board.innerHTML = tracked.length
+      ? tracked
+          .map((o) => {
+            const col = RARITY_COLOR[o.rarity] || "#94a3b8";
+            const maxC = Math.min(5, o.max || 1);
+            const masses = [];
+            for (let c = 1; c <= maxC; c++) masses.push((o.base * c).toLocaleString());
+            return `
+              <div style="background:rgba(255,255,255,0.04); border:1px solid ${col}66; border-left:3px solid ${col}; border-radius:6px; padding:5px 9px;">
+                <div style="font-size:0.74rem; font-weight:700; color:${col};">${o.name}${o.tell ? ` (${o.tell})` : ""}</div>
+                <div class="mono" style="font-size:0.76rem; color:var(--text);">${masses.join(" · ")}</div>
+              </div>
+            `;
+          })
+          .join("")
+      : `<span class="muted" style="font-size:0.8rem;">Select ores below (or click High Value) to display their live scan-mass tags here.</span>`;
+
+    // Highlight active method button
+    container.querySelectorAll("[data-method]").forEach((b) => {
+      b.classList.toggle("btn-ok", b.dataset.method === localState.method);
+    });
+  }
+
+  function renderWhereItSpawns() {
+    const oreId = container.querySelector("#mn-find-ore").value;
+    const ore = (db.ores || []).find((o) => o.id === oreId);
+    const out = container.querySelector("#mn-find-list");
+    if (!ore) return;
+    const sorted = [...(ore.spots || [])].sort((a, b) => (b.chance || 0) - (a.chance || 0)).slice(0, 20);
+    out.innerHTML = sorted
+      .map((sp) => {
+        const p = placesById[sp.place] || { name: sp.place, system: "", detail: "" };
+        return `
+          <div class="list-item">
+            <div class="kv-row">
+              <strong>${p.name} <span class="muted" style="font-size:0.72rem;">(${(p.system || "").toUpperCase()})</span></strong>
+              <span class="badge badge-live">${sp.chance}%</span>
+            </div>
+            <div class="muted" style="font-size:0.73rem;">${p.detail || p.kind || ""}</div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  // --- Aaron's Halo ---
+  const haloRoutes = (db.halo && db.halo.routes) || [];
+  const haloFromSel = container.querySelector("#halo-from");
+  const haloToSel = container.querySelector("#halo-to");
+  const haloDirSel = container.querySelector("#halo-dir");
+
+  function initHalo() {
+    const fromStations = [...new Set(haloRoutes.map((r) => r.from))];
+    const stationNames = Object.fromEntries(((db.halo && db.halo.stations) || []).map((s) => [s.id, s.name]));
+    haloFromSel.innerHTML = fromStations.map((f) => `<option value="${f}">${f}${stationNames[f] ? ` (${stationNames[f]})` : ""}</option>`).join("");
+    if (fromStations.includes("HUR-L1")) haloFromSel.value = "HUR-L1";
+    updateHaloTargets();
+
+    const starBands = (db.halo && db.halo.stantonMarker && db.halo.stantonMarker.bands) || [];
+    container.querySelector("#halo-star-list").innerHTML = starBands
+      .map(
+        (b) => `
+        <div class="list-item ${b.band === 5 ? "contract" : ""}">
+          <div class="kv-row">
+            <strong>Band ${b.band} ${b.band === 5 ? "★ DENSEST" : ""}</strong>
+            <span class="mono" style="color:var(--accent); font-weight:700;">${fmtKm(b.densest)}</span>
+          </div>
+          <div class="muted" style="font-size:0.74rem;">Range: ${fmtKm(b.inner)} – ${fmtKm(b.outer)} ${b.note ? `• ${b.note}` : ""}</div>
+        </div>`
+      )
+      .join("");
+  }
+
+  function updateHaloTargets() {
+    const from = haloFromSel.value;
+    const targets = haloRoutes.filter((r) => r.from === from).map((r) => r.to);
+    haloToSel.innerHTML = targets.map((t) => `<option value="${t}">${t}</option>`).join("");
+    if (from === "HUR-L1" && targets.includes("ARC-L4")) haloToSel.value = "ARC-L4";
+    renderHaloRoute();
+  }
+
+  function renderHaloRoute() {
+    const route = haloRoutes.find((r) => r.from === haloFromSel.value && r.to === haloToSel.value);
+    const dir = haloDirSel.value;
+    const hero = container.querySelector("#halo-band5-hero");
+    const list = container.querySelector("#halo-bands-list");
+    if (!route) {
+      hero.textContent = "Select a route";
+      list.innerHTML = "";
+      return;
+    }
+    const arr = route[dir] || route.out || [];
+    const band5 = arr[4];
+    hero.textContent = `BAND 5 DROP: ${fmtKm(band5)} (${route.from} → ${route.to}, ${dir === "out" ? "Outbound" : "Return"})`;
+    list.innerHTML = arr
+      .map(
+        (km, i) => `
+        <div class="list-item ${i === 4 ? "contract" : ""}">
+          <div class="kv-row">
+            <strong>Band ${i + 1} ${i === 4 ? "★ BEST QUANTAINIUM" : i === 6 ? "★ 2ND QUANTAINIUM" : ""}</strong>
+            <span class="mono" style="color:${i === 4 ? "var(--ok)" : "var(--accent)"}; font-weight:700;">${fmtKm(km)}</span>
+          </div>
+        </div>`
+      )
+      .join("");
+  }
+
+  // --- Wire Events ---
+  container.querySelectorAll("[data-mn-sub]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      localState.subtab = btn.dataset.mnSub;
+      container.querySelectorAll("[data-mn-sub]").forEach((b) => b.classList.toggle("active", b === btn));
+      ["scanner", "halo", "tools"].forEach((s) => {
+        container.querySelector(`#mn-sub-${s}`).classList.toggle("hidden", s !== localState.subtab);
+      });
+    });
+  });
+
+  const sysSel = container.querySelector("#mn-system");
+  sysSel.value = localState.system;
+  sysSel.addEventListener("change", () => {
+    localState.system = sysSel.value;
+    localState.place = "any";
+    renderPlaces();
+    renderOreListAndTags();
+    syncOcrSettings();
+  });
+
+  container.querySelector("#mn-place").addEventListener("change", (e) => {
+    localState.place = e.target.value;
+    renderOreListAndTags();
+    syncOcrSettings();
+  });
+
+  container.querySelectorAll("[data-method]").forEach((b) => {
+    b.addEventListener("click", () => {
+      localState.method = b.dataset.method;
+      renderOreListAndTags();
+      syncOcrSettings();
+    });
+  });
+
+  container.querySelector("#mn-ore-list").addEventListener("change", (e) => {
+    const cb = e.target.closest("[data-ore-toggle]");
+    if (!cb) return;
+    if (cb.checked) localState.selectedOres.add(cb.dataset.oreToggle);
+    else localState.selectedOres.delete(cb.dataset.oreToggle);
+    renderOreListAndTags();
+    syncOcrSettings();
+  });
+
+  container.querySelector("#mn-pick-high").addEventListener("click", () => {
+    oresForSelection().forEach((o) => {
+      if (["legendary", "epic", "rare"].includes(o.rarity)) localState.selectedOres.add(o.id);
+      else localState.selectedOres.delete(o.id);
+    });
+    renderOreListAndTags();
+    syncOcrSettings();
+  });
+  container.querySelector("#mn-pick-all").addEventListener("click", () => {
+    oresForSelection().forEach((o) => localState.selectedOres.add(o.id));
+    renderOreListAndTags();
+    syncOcrSettings();
+  });
+  container.querySelector("#mn-pick-none").addEventListener("click", () => {
+    oresForSelection().forEach((o) => localState.selectedOres.delete(o.id));
+    renderOreListAndTags();
+    syncOcrSettings();
+  });
+
+  container.querySelector("#mn-find-ore").addEventListener("change", renderWhereItSpawns);
+  haloFromSel.addEventListener("change", updateHaloTargets);
+  haloToSel.addEventListener("change", renderHaloRoute);
+  haloDirSel.addEventListener("change", renderHaloRoute);
+
+  // OCR & Chime & Overlay launch buttons
+  container.querySelector("#mn-btn-ocr").addEventListener("click", async () => {
+    localState.readSignature = !localState.readSignature;
+    await syncOcrSettings();
+    api.toast(localState.readSignature ? "Live Windows OCR rock reader ENABLED" : "Live OCR rock reader stopped");
+  });
+
+  container.querySelector("#mn-btn-chime").addEventListener("click", async () => {
+    localState.scanChime = !localState.scanChime;
+    await syncOcrSettings();
+    api.toast(localState.scanChime ? "Tracked-ore scan chime ON" : "Scan chime muted");
+  });
+
+  container.querySelector("#mn-btn-overlay").addEventListener("click", async () => {
+    const endpoint = localState.overlayRunning ? "/api/mining/overlay/stop" : "/api/mining/overlay/start";
+    const res = await fetch(endpoint, { method: "POST" }).then((r) => r.json());
+    localState.overlayRunning = !!res.running;
+    api.toast(res.message || res.error || "Overlay updated");
+  });
+
+  // Exact 4.10.3 Scan Mass Keypad
+  const rsInput = container.querySelector("#mn-rs-input");
+  const rsOut = container.querySelector("#mn-rs-result");
+
+  async function lookupMass() {
+    const val = rsInput.value.trim();
+    if (!val) return;
+    const url = `/api/mining/match/${encodeURIComponent(val)}?method=${encodeURIComponent(localState.method)}&system=${encodeURIComponent(localState.system)}&place=${encodeURIComponent(localState.place)}`;
+    const res = await fetch(url).then((r) => r.json());
+    const hits = res.hits || [];
+    if (!hits.length) {
+      rsOut.innerHTML = `<div class="kv-label">Scan Mass ${val}</div><div class="kv-val muted">No matching ${localState.method.toUpperCase()} ore signature.</div>`;
+      return;
+    }
+    rsOut.innerHTML = `
+      <div class="kv-label">Match for ${Number(res.mass || val).toLocaleString()} (${localState.method.toUpperCase()})</div>
+      ${hits
+        .map((h) => {
+          const col = RARITY_COLOR[h.rarity] || "#94a3b8";
+          const exactLabel = h.delta === 0 ? "EXACT" : `±${h.delta}`;
+          return `
+            <div style="margin-top:6px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.08);">
+              <strong style="color:${col}; font-size:1rem;">${h.name}${h.count > 1 ? ` ×${h.count}` : ""}</strong>
+              <span class="badge ${h.delta === 0 ? "badge-live" : "badge-demo"}" style="margin-left:6px;">${exactLabel}</span>
+              ${h.local ? `<span class="badge badge-live" style="margin-left:4px;">SPAWNS HERE</span>` : `<span class="badge badge-demo" style="margin-left:4px;">OTHER LOC</span>`}
+              ${h.tell ? `<div class="muted" style="font-size:0.75rem;">Visual tell: ${h.tell}</div>` : ""}
+            </div>
+          `;
+        })
+        .join("")}
+    `;
+  }
+
+  container.querySelector("#mn-rs-go").addEventListener("click", lookupMass);
+  rsInput.addEventListener("keydown", (e) => { if (e.key === "Enter") lookupMass(); });
+  container.querySelector("#mn-keypad").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-key]");
+    if (!btn) return;
+    const k = btn.dataset.key;
+    if (k === "CLR") rsInput.value = "";
+    else if (k === "⌫") rsInput.value = rsInput.value.slice(0, -1);
+    else rsInput.value += k;
+    if (rsInput.value.length >= 4) lookupMass();
+  });
+
+  // Rock Break Solver
+  async function calcBreak() {
+    const body = {
+      mass: parseFloat(container.querySelector("#brk-mass").value) || 0,
+      resistance_pct: parseFloat(container.querySelector("#brk-res").value) || 0,
+      instability: parseFloat(container.querySelector("#brk-inst").value) || 0,
+      laser_name: container.querySelector("#brk-laser").value,
+      laser_count: parseInt(container.querySelector("#brk-count").value, 10) || 1,
+      gadget_name: container.querySelector("#brk-gadget").value,
+      module_power_bonus_pct: parseFloat(container.querySelector("#brk-mod").value) || 0,
+    };
+    const res = await fetch("/api/mining/break", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => r.json());
+
+    container.querySelector("#brk-out").innerHTML = `
+      <div class="verdict-pill verdict-${res.tone}">${res.verdict} • START ${res.recommended_throttle_pct}% THROTTLE</div>
+      <div class="muted" style="font-size:0.78rem;">${res.advice}</div>
+      <div class="kv-row"><span class="kv-label">Eff. Resistance</span><span class="kv-val">${res.effective_resistance_pct}%</span></div>
+      <div class="kv-row"><span class="kv-label">Power Margin</span><span class="kv-val">${res.power_margin_pct >= 0 ? "+" : ""}${res.power_margin_pct}%</span></div>
+    `;
+  }
+  container.querySelector("#brk-calc").addEventListener("click", calcBreak);
+
+  // Refinery Orders
+  container.querySelector("#ref-add").addEventListener("click", async () => {
+    const body = {
+      station: container.querySelector("#ref-station").value,
+      method: container.querySelector("#ref-method").value,
+      ore_summary: container.querySelector("#ref-ore").value,
+      scu: parseFloat(container.querySelector("#ref-scu").value) || 1,
+      duration_minutes: parseFloat(container.querySelector("#ref-mins").value) || 30,
+    };
+    await fetch("/api/refinery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    api.toast("Refinery order timer added");
+  });
+
+  container.querySelector("#ref-list").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-del-order]");
+    if (!btn) return;
+    await fetch(`/api/refinery/${encodeURIComponent(btn.dataset.delOrder)}`, { method: "DELETE" });
+    api.toast("Refinery order removed");
+  });
+
+  // Initial renders
+  renderPlaces();
+  renderOreListAndTags();
+  renderWhereItSpawns();
+  initHalo();
+  calcBreak();
+  container._localState = localState;
+}
+
+export function updateMining(container, state) {
+  // Update live OCR & Overlay status banner
+  const mo = state.mining_overlay || {};
+  const rd = mo.reading || {};
+  const cfg = mo.ocr_settings || {};
+  const ls = container._localState;
+
+  if (ls) {
+    ls.readSignature = !!cfg.readSignature;
+    ls.scanChime = !!cfg.scanChime;
+    ls.overlayRunning = !!mo.overlay_running;
+  }
+
+  const ocrBtn = container.querySelector("#mn-btn-ocr");
+  if (ocrBtn) {
+    ocrBtn.textContent = cfg.readSignature ? "AUTO-READ ROCK: ON" : "AUTO-READ ROCK: OFF";
+    ocrBtn.className = `btn btn-sm ${cfg.readSignature ? "btn-ok" : ""}`;
+  }
+  const chimeBtn = container.querySelector("#mn-btn-chime");
+  if (chimeBtn) {
+    chimeBtn.textContent = cfg.scanChime ? "CHIME: ON" : "CHIME: OFF";
+    chimeBtn.className = `btn btn-sm ${cfg.scanChime ? "btn-ok" : ""}`;
+  }
+  const ovBtn = container.querySelector("#mn-btn-overlay");
+  if (ovBtn) {
+    ovBtn.textContent = mo.overlay_running ? "STOP IN-GAME OVERLAY" : "LAUNCH IN-GAME OVERLAY";
+    ovBtn.className = `btn btn-sm ${mo.overlay_running ? "btn-danger" : "btn-ok"}`;
+  }
+
+  const pill = container.querySelector("#mn-ocr-pill");
+  if (pill) {
+    if (!cfg.readSignature) {
+      pill.textContent = "OCR OFF";
+      pill.className = "badge badge-demo";
+    } else if (rd.status === "match" && rd.text) {
+      pill.textContent = `SCANNED: ${rd.text} (${rd.detail})`;
+      pill.className = "badge badge-live";
+    } else if (rd.status === "error") {
+      pill.textContent = `OCR: ${rd.error || "ERROR"}`;
+      pill.className = "badge badge-off";
+    } else {
+      pill.textContent = "OCR WATCHING...";
+      pill.className = "badge badge-live";
+    }
+  }
+
+  // Update Refinery countdowns
+  const orders = state.refinery_orders || [];
+  const countEl = container.querySelector("#ref-count");
+  const listEl = container.querySelector("#ref-list");
+  if (!listEl || !countEl) return;
+
+  countEl.textContent = `${orders.length} active`;
+  if (!orders.length) {
+    listEl.innerHTML = `<div class="muted" style="font-size:0.8rem;">No refinery orders tracked yet. Add one above to track completion timers.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = orders
+    .map((o) => {
+      const ready = o.ready_at <= Date.now() / 1000;
+      return `
+        <div class="list-item ${ready ? "contract" : ""}">
+          <div class="kv-row">
+            <strong>${o.station} • ${o.scu} SCU</strong>
+            <button class="btn btn-sm btn-danger" data-del-order="${o.id}">✕</button>
+          </div>
+          <div class="muted" style="font-size:0.75rem;">${o.ore_summary} (${o.method})</div>
+          <div class="mono" style="margin-top:4px; color:${ready ? "var(--ok)" : "var(--accent)"}; font-weight:700;">
+            ${fmtCountdown(o.ready_at)}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}

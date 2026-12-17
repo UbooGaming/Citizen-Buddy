@@ -1,0 +1,21 @@
+# Local Python environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Personal user data, logs, browser profile, Stream Deck profiles & local caches
+data/
+dist/
+*.log
+
+# Never commit plaintext mining data
+server/mining_overlay/web/data.js
+mining-data.json
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

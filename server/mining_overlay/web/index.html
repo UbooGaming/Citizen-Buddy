@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#0c1430">
+  <title>Uboo's Mining Overlay</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="hud">
+    <div id="board" aria-live="polite"></div>
+    <div id="route-chip" hidden></div>
+    <div id="hud-hint" class="hint"></div>
+  </div>
+
+  <aside id="menu">
+    <div class="menu-head">
+      <div class="brand">
+        <img id="logo" src="logo.png" alt="Uboo mining">
+        <div>
+          <strong id="app-name">Uboo's</strong>
+          <p id="patch-line">Mining Overlay 1.0.0</p>
+        </div>
+      </div>
+      <button id="hotkey" type="button" title="Click, then press Ctrl, Alt, or Shift plus a key"></button>
+    </div>
+    <p class="note">That key opens and closes this menu. Esc closes it. The tags stay up while you mine.</p>
+
+    <section class="where">
+      <label>System
+        <select id="system"></select>
+      </label>
+      <label>Place
+        <select id="place"></select>
+      </label>
+      <div class="methods" role="tablist">
+        <button type="button" data-method="ship">Ship</button>
+        <button type="button" data-method="roc">ROC</button>
+        <button type="button" data-method="fps">Hand</button>
+      </div>
+    </section>
+
+    <section id="setup">
+      <div class="setup-bar">
+        <h2>Ores here</h2>
+        <div class="setup-actions">
+          <button type="button" id="pick-value">High value</button>
+          <button type="button" id="pick-all">All</button>
+          <button type="button" id="pick-none">None</button>
+        </div>
+      </div>
+      <div id="ore-list"></div>
+      <div id="best-spots"></div>
+    </section>
+
+    <section id="finder">
+      <h2>Where it spawns</h2>
+      <label>Ore
+        <select id="find-ore"></select>
+      </label>
+      <div id="find-list"></div>
+    </section>
+
+    <section class="lookup">
+      <label>Scan mass
+        <input id="scan" inputmode="numeric" autocomplete="off" placeholder="e.g. 21350" spellcheck="false">
+      </label>
+      <div id="match" class="match empty">Type the number on the rock.</div>
+      <p id="board-note" class="note"></p>
+    </section>
+
+    <section id="halo">
+      <div class="setup-bar">
+        <h2>Aaron's Halo</h2>
+        <div class="methods" id="halo-mode">
+          <button type="button" data-halo="hud">HUD distance</button>
+          <button type="button" data-halo="star">From Stanton</button>
+        </div>
+      </div>
+      <div id="halo-hud">
+        <div class="halo-picks">
+          <label>From
+            <select id="halo-from"></select>
+          </label>
+          <label>Toward
+            <select id="halo-to"></select>
+          </label>
+        </div>
+        <p class="note">Plot that route, start quantum, and hold B when the distance left matches the number.</p>
+      </div>
+      <div id="halo-star" hidden>
+        <p class="note">Plot any route that crosses the belt. Open the starmap, select the Stanton star, and drop at that distance.</p>
+      </div>
+      <div id="halo-readout"></div>
+      <div id="halo-bands"></div>
+      <label class="check"><input type="checkbox" id="show-route"> Show this drop beside the tags</label>
+    </section>
+
+    <section id="hunts">
+      <div class="setup-bar">
+        <h2>Hunts</h2>
+        <button id="preset-key" type="button" title="Click, then press Ctrl, Alt, or Shift plus a key"></button>
+      </div>
+      <p class="note">Save this system, place, ores, and Halo drop. That key loads the next hunt while you fly.</p>
+      <div id="preset-list"></div>
+      <div class="preset-save">
+        <input id="preset-name" maxlength="24" placeholder="Name this hunt" autocomplete="off" spellcheck="false">
+        <button id="preset-save" type="button">Save</button>
+      </div>
+    </section>
+
+    <section id="display">
+      <h2>Look</h2>
+      <div class="methods" id="monitor-list" role="group" aria-label="Screen"></div>
+      <p class="note" id="monitor-note">Tags follow the screen Star Citizen is using. Pick a screen to pin them there.</p>
+      <div class="methods" id="tag-mode">
+        <button type="button" data-tags="all">All sizes</button>
+        <button type="button" data-tags="pair">×1–2</button>
+        <button type="button" data-tags="base">Base only</button>
+      </div>
+      <div class="methods" id="hud-side">
+        <button type="button" data-side="top">Top</button>
+        <button type="button" data-side="left">Left</button>
+        <button type="button" data-side="right">Right</button>
+      </div>
+      <p class="note">Base only keeps the single-rock mass. Left and right sit off the quantum readout. A left bar shifts inward while this menu is open.</p>
+      <label class="slider">Text size
+        <input id="scale" type="range" min="85" max="140" value="100">
+        <span id="scale-value">100%</span>
+      </label>
+      <p class="note">Only these tags and this menu are drawn. The rest of the screen stays clear. Play in borderless or windowed. Exclusive fullscreen covers this. Ctrl+Shift+H hides the overlay.</p>
+      <label class="check"><input type="checkbox" id="read-signature"> Read the signature on the rock</label>
+      <p class="note" id="reading-note">When this is on, the overlay reads the scanner number and names the ore. Leave it off and nothing is captured. The game has to be borderless or windowed.</p>
+      <div id="chime-box">
+        <label class="check"><input type="checkbox" id="scan-chime"> Chime when a tracked ore is scanned</label>
+        <label class="slider">Chime volume
+          <input id="chime-volume" type="range" min="0" max="100" value="45">
+          <span id="chime-volume-value">45%</span>
+        </label>
+      </div>
+      <p class="note">The chime plays once when the reader names an ore you selected. Other rocks stay quiet.</p>
+      <p id="reading-line" class="reading-line">Reader is off.</p>
+      <button id="btn-close" type="button">Quit overlay</button>
+    </section>
+  </aside>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

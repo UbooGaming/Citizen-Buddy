@@ -1,0 +1,488 @@
+"""
+Citizen Buddy — Local Live Cockpit Dashboard Server for Star Citizen.
+
+Serves the zero-build responsive web UI, streams live gRPC telemetry (with
+automatic Demo Simulator fallback), watches Game.log, executes TriggerGameActions,
+and manages one-click USER.cfg telemetry setup.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import socket
+import sys
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Dict, List, Set
+
+# Ensure windowless pythonw.exe launches never crash on None stdout/stderr
+if sys.stdout is None or sys.stderr is None:
+    _log_dir = Path(__file__).resolve().parent.parent / "data"
+    _log_dir.mkdir(parents=True, exist_ok=True)
+    _log_fh = (_log_dir / "server.log").open("a", encoding="utf-8", buffering=1)
+    if sys.stdout is None:
+        sys.stdout = _log_fh
+    if sys.stderr is None:
+        sys.stderr = _log_fh
+
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from .demo_sim import DemoSimulator
+from .grpc_telemetry import SCGrpcTelemetryClient
+from .log_watcher import GameLogWatcher
+from .mining_data import GADGETS, LASER_HEADS, RS_SIGNATURES, calculate_rock_break, identify_rs_signature
+from .mining_overlay_bridge import MiningOverlayBridge
+from .sc_detect import detect_installations, toggle_user_cfg_telemetry
+from .streamdeck_bridge import StreamDeckManager
+from .win_chrome import (
+    allow_firewall_rule_elevated,
+    check_firewall_rule,
+    get_startup_status,
+    set_startup_enabled,
+    set_topmost as set_window_topmost,
+)
+from .storage import (
+    add_refinery_order,
+    delete_refinery_order,
+    load_refinery_orders,
+    load_settings,
+    save_settings,
+)
+
+logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("citizen_buddy")
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+APP_DIR = BASE_DIR / "app"
+SERVER_PORT = int(os.environ.get("CITIZEN_BUDDY_PORT", "8765"))
+
+
+def get_lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return "127.0.0.1"
+
+
+# Global runtime services
+settings_state: Dict[str, Any] = load_settings()
+grpc_client = SCGrpcTelemetryClient(address=settings_state.get("grpc_address", "127.0.0.1:2942"))
+log_watcher = GameLogWatcher()
+demo_sim = DemoSimulator()
+mining_bridge = MiningOverlayBridge()
+streamdeck_mgr = StreamDeckManager()
+ws_clients: Set[WebSocket] = set()
+cached_installations: List[Dict[str, Any]] = []
+
+
+def refresh_installations() -> List[Dict[str, Any]]:
+    global cached_installations
+    extra = settings_state.get("extra_sc_roots") or []
+    cached_installations = detect_installations(extra)
+
+    active_path = settings_state.get("active_channel_path") or ""
+    chosen = None
+    if active_path:
+        for inst in cached_installations:
+            if inst["path"].lower() == active_path.lower():
+                chosen = inst
+                break
+    if chosen is None and cached_installations:
+        chosen = cached_installations[0]
+
+    if chosen and chosen.get("game_log_path"):
+        log_watcher.set_log_path(chosen["game_log_path"], chosen["channel"])
+    return cached_installations
+
+
+def build_state_payload() -> Dict[str, Any]:
+    override = settings_state.get("demo_mode_override", "auto")
+    use_live = (
+        override != "force_demo"
+        and grpc_client.connected
+        and bool(grpc_client.latest_normalized)
+    )
+
+    if use_live:
+        telemetry = dict(grpc_client.latest_normalized)
+        telemetry["contracts"] = demo_sim.contracts if not log_watcher.contracts else log_watcher.contracts
+    else:
+        telemetry = demo_sim.tick()
+        if override == "live_only":
+            telemetry["source"] = "OFFLINE"
+
+    # Merge player handle / shard / zone from Game.log when available
+    log_snap = log_watcher.snapshot()
+    if log_snap["last_zone"] != "—" and telemetry["source"] == "LIVE":
+        if telemetry["character"]["location"] in ("", "Stanton System"):
+            telemetry["character"]["location"] = log_snap["last_zone"]
+
+    return {
+        "type": "state",
+        "telemetry": telemetry,
+        "log": log_snap,
+        "grpc": grpc_client.status_dict(),
+        "mining_overlay": mining_bridge.snapshot(),
+        "streamdeck": streamdeck_mgr.snapshot(),
+        "refinery_orders": load_refinery_orders(),
+        "server_time": time.time(),
+    }
+
+
+async def broadcast_loop() -> None:
+    while True:
+        state_obj = build_state_payload()
+        # Automatically switch Elgato Stream Deck profile when Flight / On-Foot / Ground changes
+        ctx = (state_obj.get("telemetry") or {}).get("context_mode")
+        if ctx:
+            await streamdeck_mgr.maybe_auto_switch(ctx)
+        if ws_clients:
+            payload = json.dumps(state_obj)
+            dead: List[WebSocket] = []
+            for ws in list(ws_clients):
+                try:
+                    await ws.send_text(payload)
+                except Exception:
+                    dead.append(ws)
+            for ws in dead:
+                ws_clients.discard(ws)
+        await asyncio.sleep(0.12)  # ~8-10 Hz smooth cockpit refresh
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    refresh_installations()
+    mining_bridge.start_background()
+    # Automatic background pull of signed mining .cbdata on startup
+    if settings_state.get("mining_auto_update", True):
+        asyncio.create_task(asyncio.to_thread(mining_bridge.pull_remote_data))
+    t_grpc = asyncio.create_task(grpc_client.run_forever())
+    t_log = asyncio.create_task(log_watcher.run_forever())
+    t_bcast = asyncio.create_task(broadcast_loop())
+    logger.info("Citizen Buddy ready on http://127.0.0.1:%s (LAN: http://%s:%s)", SERVER_PORT, get_lan_ip(), SERVER_PORT)
+    yield
+    mining_bridge.stop_background()
+    grpc_client.stop()
+    log_watcher.stop()
+    for t in (t_grpc, t_log, t_bcast):
+        t.cancel()
+
+
+app = FastAPI(title="Citizen Buddy", version="0.1.0", lifespan=lifespan)
+
+
+# --- Pydantic Request Models ---
+
+class TelemetryToggleReq(BaseModel):
+    channel_path: str
+    enable: bool
+    address: str = "127.0.0.1:2942"
+    interval_ms: int = 16
+
+
+class ActionReq(BaseModel):
+    action_id: str
+
+
+class SettingsUpdateReq(BaseModel):
+    updates: Dict[str, Any]
+
+
+class AddRootReq(BaseModel):
+    path: str
+
+
+class RockBreakReq(BaseModel):
+    mass: float
+    resistance_pct: float
+    instability: float
+    laser_name: str = "Helix I (S1)"
+    laser_count: int = 1
+    gadget_name: str = "None"
+    module_power_bonus_pct: float = 0.0
+
+
+class RefineryOrderReq(BaseModel):
+    station: str
+    method: str
+    ore_summary: str
+    scu: float
+    duration_minutes: float
+
+
+class TopmostReq(BaseModel):
+    enabled: bool = True
+
+
+# --- REST API Routes ---
+
+@app.get("/api/bootstrap")
+async def api_bootstrap() -> Dict[str, Any]:
+    installs = refresh_installations()
+    lan_ip = get_lan_ip()
+    return {
+        "version": "0.1.0",
+        "local_url": f"http://127.0.0.1:{SERVER_PORT}",
+        "lan_url": f"http://{lan_ip}:{SERVER_PORT}",
+        "lan_ip": lan_ip,
+        "port": SERVER_PORT,
+        "firewall": check_firewall_rule(SERVER_PORT),
+        "startup": get_startup_status(),
+        "settings": settings_state,
+        "installations": installs,
+        "grpc": grpc_client.status_dict(),
+        "triggerable_actions": grpc_client.triggerable_actions,
+        "mining_meta": {
+            "lasers": list(LASER_HEADS.keys()),
+            "gadgets": list(GADGETS.keys()),
+            "signatures": RS_SIGNATURES,
+        },
+        "mining_db": mining_bridge.db,
+        "mining_overlay": mining_bridge.snapshot(),
+        "streamdeck": streamdeck_mgr.snapshot(),
+        "refinery_orders": load_refinery_orders(),
+        "state": build_state_payload(),
+    }
+
+
+@app.get("/api/installations")
+async def api_installations() -> Dict[str, Any]:
+    return {"installations": refresh_installations()}
+
+
+@app.post("/api/installations/add-root")
+async def api_add_root(req: AddRootReq) -> Dict[str, Any]:
+    roots = list(settings_state.get("extra_sc_roots") or [])
+    if req.path and req.path not in roots:
+        roots.append(req.path)
+        settings_state.update(save_settings({"extra_sc_roots": roots}))
+    return {"installations": refresh_installations(), "settings": settings_state}
+
+
+@app.post("/api/telemetry/toggle")
+async def api_toggle_telemetry(req: TelemetryToggleReq) -> Dict[str, Any]:
+    res = toggle_user_cfg_telemetry(req.channel_path, req.enable, req.address, req.interval_ms)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Failed to update USER.cfg"))
+    return {**res, "installations": refresh_installations()}
+
+
+@app.post("/api/settings")
+async def api_save_settings(req: SettingsUpdateReq) -> Dict[str, Any]:
+    updated = save_settings(req.updates)
+    settings_state.clear()
+    settings_state.update(updated)
+    grpc_client.set_address(settings_state.get("grpc_address", "127.0.0.1:2942"))
+    refresh_installations()
+    return {"ok": True, "settings": settings_state}
+
+
+@app.post("/api/action")
+async def api_trigger_action(req: ActionReq) -> Dict[str, Any]:
+    if grpc_client.connected and settings_state.get("demo_mode_override") != "force_demo":
+        # Demo-only context toggles shouldn't hit live gRPC
+        if not req.action_id.startswith("demo_mode_"):
+            res = await grpc_client.trigger_action(req.action_id)
+            if res.get("ok"):
+                return res
+    return demo_sim.trigger_action(req.action_id)
+
+
+@app.get("/api/telemetry/raw")
+async def api_raw_telemetry() -> Dict[str, Any]:
+    return {
+        "grpc": grpc_client.status_dict(),
+        "raw": grpc_client.latest_raw,
+        "triggerable_actions": grpc_client.triggerable_actions,
+    }
+
+
+@app.get("/api/mining/rs/{rs_value}")
+async def api_mining_rs(rs_value: int, env: str = "auto") -> Dict[str, Any]:
+    if env == "auto":
+        # Auto-detect space vs surface from live/demo telemetry!
+        state = build_state_payload()["telemetry"]
+        env = "surface" if state["ship"].get("in_atmosphere") else "space"
+    return identify_rs_signature(rs_value, env)
+
+
+@app.get("/api/mining/match/{mass}")
+async def api_mining_match(mass: str, method: str = "ship", system: str = "stanton", place: str = "any") -> Dict[str, Any]:
+    return mining_bridge.match_mass(mass, method=method, system=system, place=place)
+
+
+@app.post("/api/mining/ocr-settings")
+async def api_mining_ocr_settings(req: SettingsUpdateReq) -> Dict[str, Any]:
+    cfg = mining_bridge.update_ocr_settings(req.updates)
+    return {"ok": True, "ocr_settings": cfg, "mining_overlay": mining_bridge.snapshot()}
+
+
+@app.post("/api/mining/overlay/start")
+async def api_mining_overlay_start() -> Dict[str, Any]:
+    return mining_bridge.start_overlay()
+
+
+@app.post("/api/mining/overlay/stop")
+async def api_mining_overlay_stop() -> Dict[str, Any]:
+    return mining_bridge.stop_overlay()
+
+
+@app.get("/api/mining/db")
+async def api_mining_db() -> Dict[str, Any]:
+    return {"db": mining_bridge.db, "mining_overlay": mining_bridge.snapshot()}
+
+
+@app.post("/api/mining/update")
+async def api_mining_update() -> Dict[str, Any]:
+    return await asyncio.to_thread(mining_bridge.pull_remote_data)
+
+
+@app.post("/api/mining/reset-bundled")
+async def api_mining_reset_bundled() -> Dict[str, Any]:
+    return mining_bridge.reset_to_bundled()
+
+
+@app.post("/api/mining/break")
+async def api_mining_break(req: RockBreakReq) -> Dict[str, Any]:
+    return calculate_rock_break(
+        mass=req.mass,
+        resistance_pct=req.resistance_pct,
+        instability=req.instability,
+        laser_name=req.laser_name,
+        laser_count=req.laser_count,
+        gadget_name=req.gadget_name,
+        module_power_bonus_pct=req.module_power_bonus_pct,
+    )
+
+
+@app.get("/api/refinery")
+async def api_get_refinery() -> Dict[str, Any]:
+    return {"orders": load_refinery_orders()}
+
+
+@app.post("/api/refinery")
+async def api_add_refinery(req: RefineryOrderReq) -> Dict[str, Any]:
+    order = add_refinery_order(req.station, req.method, req.ore_summary, req.scu, req.duration_minutes)
+    return {"ok": True, "order": order, "orders": load_refinery_orders()}
+
+
+@app.delete("/api/refinery/{order_id}")
+async def api_delete_refinery(order_id: str) -> Dict[str, Any]:
+    orders = delete_refinery_order(order_id)
+    return {"ok": True, "orders": orders}
+
+
+@app.post("/api/window/topmost")
+async def api_window_topmost(req: TopmostReq) -> Dict[str, Any]:
+    return set_window_topmost(req.enabled)
+
+
+@app.get("/api/network/firewall-status")
+async def api_firewall_status() -> Dict[str, Any]:
+    return check_firewall_rule(SERVER_PORT)
+
+
+@app.post("/api/network/allow-firewall")
+async def api_allow_firewall() -> Dict[str, Any]:
+    return allow_firewall_rule_elevated(SERVER_PORT)
+
+
+@app.post("/api/system/startup")
+async def api_toggle_startup(req: TopmostReq) -> Dict[str, Any]:
+    return set_startup_enabled(req.enabled, SERVER_PORT)
+
+
+@app.post("/api/server/shutdown")
+async def api_server_shutdown() -> Dict[str, Any]:
+    async def _bye() -> None:
+        await asyncio.sleep(0.25)
+        os._exit(0)
+
+    asyncio.create_task(_bye())
+    return {"ok": True, "message": "Shutting down Citizen Buddy..."}
+
+
+# --- Elgato Stream Deck Auto-Switcher Routes ---
+
+@app.post("/api/streamdeck/upload/{slot}")
+async def api_streamdeck_upload(slot: str, request: Request) -> Dict[str, Any]:
+    raw = await request.body()
+    fname = request.headers.get("X-Filename", f"{slot}.streamDeckProfile")
+    return {**streamdeck_mgr.save_uploaded_profile(slot, fname, raw), "streamdeck": streamdeck_mgr.snapshot()}
+
+
+@app.post("/api/streamdeck/install")
+async def api_streamdeck_install() -> Dict[str, Any]:
+    return {**streamdeck_mgr.build_and_install_plugin(), "streamdeck": streamdeck_mgr.snapshot()}
+
+
+@app.post("/api/streamdeck/restart")
+async def api_streamdeck_restart() -> Dict[str, Any]:
+    return await asyncio.to_thread(streamdeck_mgr.restart_stream_deck)
+
+
+@app.post("/api/streamdeck/test/{slot}")
+async def api_streamdeck_test(slot: str) -> Dict[str, Any]:
+    return await streamdeck_mgr.switch_slot(slot)
+
+
+@app.post("/api/streamdeck/auto-switch")
+async def api_streamdeck_auto(req: TopmostReq) -> Dict[str, Any]:
+    return {**streamdeck_mgr.set_auto_switch(req.enabled), "streamdeck": streamdeck_mgr.snapshot()}
+
+
+@app.websocket("/ws/streamdeck")
+async def ws_streamdeck(ws: WebSocket) -> None:
+    await streamdeck_mgr.handle_plugin_socket(ws)
+
+
+@app.websocket("/ws")
+async def ws_endpoint(ws: WebSocket) -> None:
+    await ws.accept()
+    ws_clients.add(ws)
+    try:
+        await ws.send_text(json.dumps(build_state_payload()))
+        while True:
+            msg = await ws.receive_text()
+            try:
+                data = json.loads(msg)
+                if data.get("type") == "action" and data.get("action_id"):
+                    res = await api_trigger_action(ActionReq(action_id=str(data["action_id"])))
+                    await ws.send_text(json.dumps({"type": "action_result", **res}))
+            except Exception:
+                pass
+    except WebSocketDisconnect:
+        ws_clients.discard(ws)
+    except Exception:
+        ws_clients.discard(ws)
+
+
+# Static frontend assets
+app.mount("/css", StaticFiles(directory=str(APP_DIR / "css")), name="css")
+app.mount("/js", StaticFiles(directory=str(APP_DIR / "js")), name="js")
+app.mount("/img", StaticFiles(directory=str(APP_DIR / "img")), name="img")
+
+
+@app.get("/favicon.ico")
+async def serve_favicon() -> FileResponse:
+    return FileResponse(str(APP_DIR / "favicon.ico"), media_type="image/x-icon")
+
+
+@app.get("/manifest.json")
+async def serve_manifest() -> FileResponse:
+    return FileResponse(str(APP_DIR / "manifest.json"), media_type="application/manifest+json")
+
+
+@app.get("/")
+async def serve_index() -> FileResponse:
+    return FileResponse(str(APP_DIR / "index.html"))
