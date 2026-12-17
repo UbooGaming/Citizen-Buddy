@@ -302,12 +302,27 @@ export function mountSettings(container, api, bootstrap) {
             </div>
           </div>
 
-          <details class="panel">
+          <details class="panel" id="set-diag-details" ${s.debug_mode ? "open" : ""}>
             <summary class="panel-head" style="list-style:none; cursor:pointer; margin:0; padding-bottom:4px;">
-              <span class="panel-title">▸ Advanced &amp; Live Data Diagnostics</span>
+              <span class="panel-title">▸ Advanced, Debug Mode &amp; Diagnostics</span>
               <span class="panel-sub" id="set-grpc-status">Waiting for Star Citizen</span>
             </summary>
             <div class="col" style="gap:10px; margin-top:10px;">
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-debug-mode" ${s.debug_mode ? "checked" : ""} />
+                <span><strong>Enable Debug Mode</strong> — verbose server logging, live log viewer &amp; 1-click Diagnostic Report</span>
+              </label>
+
+              <div id="dbg-tools-box" class="${s.debug_mode ? "" : "hidden"} col" style="gap:8px; padding:10px; border:1px solid var(--panel-border); border-radius:6px; background:rgba(0,0,0,0.22);">
+                <div class="row" style="gap:6px; flex-wrap:wrap;">
+                  <button class="btn btn-sm" id="dbg-refresh-log">REFRESH LOG</button>
+                  <button class="btn btn-sm btn-ok" id="dbg-copy-report">📋 COPY DIAGNOSTIC REPORT</button>
+                  <button class="btn btn-sm" id="dbg-open-folder">OPEN DATA FOLDER</button>
+                  <button class="btn btn-sm btn-danger" id="dbg-clear-log">CLEAR LOG</button>
+                </div>
+                <pre class="raw-pre" id="dbg-log-view" style="max-height:190px;">Click "REFRESH LOG" to view recent server.log entries...</pre>
+              </div>
+
               <div class="muted" style="font-size:0.78rem;">
                 Most players never need to touch this. Star Citizen streams live ship &amp; character telemetry locally on <code>127.0.0.1:2942</code>.
               </div>
@@ -797,6 +812,55 @@ export function mountSettings(container, api, bootstrap) {
       if (applyBtn) applyBtn.disabled = false;
       if (res.updater) syncUpdaterUI(res.updater);
       api.toast(res.error || "Update failed");
+    }
+  });
+
+  // --- Debug Mode Toggle & Diagnostic Tools ---
+  const loadDebugLogs = async () => {
+    const view = container.querySelector("#dbg-log-view");
+    if (view) view.textContent = "Loading server.log...";
+    const res = await fetch("/api/debug/logs?lines=150").then((r) => r.json()).catch(() => null);
+    if (view && res) {
+      view.textContent = res.logs || "(empty)";
+      view.scrollTop = view.scrollHeight;
+    }
+  };
+
+  container.querySelector("#set-debug-mode")?.addEventListener("change", async (e) => {
+    const enabled = e.target.checked;
+    await api.updateSettings({ debug_mode: enabled });
+    container.querySelector("#dbg-tools-box")?.classList.toggle("hidden", !enabled);
+    api.toast(enabled ? "Debug Mode ON — verbose logging & diagnostics enabled" : "Debug Mode OFF");
+    if (enabled) loadDebugLogs();
+  });
+
+  container.querySelector("#dbg-refresh-log")?.addEventListener("click", loadDebugLogs);
+
+  container.querySelector("#dbg-clear-log")?.addEventListener("click", async () => {
+    const res = await fetch("/api/debug/clear-logs", { method: "POST" }).then((r) => r.json());
+    api.toast(res.message || res.error || "Log cleared");
+    loadDebugLogs();
+  });
+
+  container.querySelector("#dbg-open-folder")?.addEventListener("click", async () => {
+    const res = await fetch("/api/debug/open-data-folder", { method: "POST" }).then((r) => r.json());
+    if (!res.ok) api.toast(res.error || "Could not open folder");
+  });
+
+  container.querySelector("#dbg-copy-report")?.addEventListener("click", async () => {
+    const res = await fetch("/api/debug/report").then((r) => r.json()).catch(() => null);
+    if (!res || !res.report) {
+      api.toast("Could not build diagnostic report");
+      return;
+    }
+    const text = JSON.stringify(res.report, null, 2);
+    try {
+      await navigator.clipboard.writeText(text);
+      api.toast("Diagnostic report copied to clipboard! Paste it in Discord to troubleshoot.");
+    } catch {
+      const view = container.querySelector("#dbg-log-view");
+      if (view) view.textContent = text;
+      api.toast("Diagnostic report shown below (clipboard unavailable over HTTP)");
     }
   });
 

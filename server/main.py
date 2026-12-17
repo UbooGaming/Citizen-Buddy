@@ -52,6 +52,7 @@ from .win_chrome import (
     set_topmost as set_window_topmost,
 )
 from .storage import (
+    DATA_DIR,
     activate_profile,
     add_custom_button,
     add_emote,
@@ -107,6 +108,19 @@ photo_studio = PhotoStudio(
 )
 ws_clients: Set[WebSocket] = set()
 cached_installations: List[Dict[str, Any]] = []
+
+
+def _apply_debug_logging() -> None:
+    lvl = logging.DEBUG if settings_state.get("debug_mode") else logging.INFO
+    logging.getLogger().setLevel(lvl)
+    logger.setLevel(lvl)
+    for name in ("citizen_buddy", "uvicorn", "uvicorn.error"):
+        logging.getLogger(name).setLevel(lvl)
+    if settings_state.get("debug_mode"):
+        logger.debug("Debug mode enabled (APP_VERSION=%s)", APP_VERSION)
+
+
+_apply_debug_logging()
 
 
 def refresh_installations() -> List[Dict[str, Any]]:
@@ -401,6 +415,7 @@ async def api_save_settings(req: SettingsUpdateReq) -> Dict[str, Any]:
     settings_state.clear()
     settings_state.update(updated)
     grpc_client.set_address(settings_state.get("grpc_address", "127.0.0.1:2942"))
+    _apply_debug_logging()
     refresh_installations()
     return {"ok": True, "settings": settings_state}
 
@@ -647,6 +662,87 @@ async def api_app_check_update() -> Dict[str, Any]:
 @app.post("/api/app/apply-update")
 async def api_app_apply_update() -> Dict[str, Any]:
     return await asyncio.to_thread(app_updater.apply_update)
+
+
+# --- Debug Mode & Diagnostic Tools ---
+
+def _read_server_log_tail(max_lines: int = 120) -> str:
+    log_path = DATA_DIR / "server.log"
+    if not log_path.exists():
+        return "(server.log is empty — enable Debug Mode to capture detailed logs)"
+    try:
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        return "\n".join(lines[-max(10, min(500, max_lines)):]) or "(server.log is empty)"
+    except OSError as e:
+        return f"Could not read server.log: {e}"
+
+
+@app.get("/api/debug/logs")
+async def api_debug_logs(lines: int = 120) -> Dict[str, Any]:
+    return {
+        "ok": True,
+        "debug_mode": bool(settings_state.get("debug_mode")),
+        "log_path": str(DATA_DIR / "server.log"),
+        "logs": _read_server_log_tail(lines),
+    }
+
+
+@app.post("/api/debug/clear-logs")
+async def api_debug_clear_logs() -> Dict[str, Any]:
+    log_path = DATA_DIR / "server.log"
+    try:
+        log_path.write_text("", encoding="utf-8")
+        return {"ok": True, "message": "Server log cleared"}
+    except OSError as e:
+        return {"ok": False, "error": str(e)}
+
+
+@app.get("/api/debug/report")
+async def api_debug_report() -> Dict[str, Any]:
+    import platform
+    return {
+        "ok": True,
+        "report": {
+            "app_version": APP_VERSION,
+            "python": platform.python_version(),
+            "os": platform.platform(),
+            "debug_mode": bool(settings_state.get("debug_mode")),
+            "demo_mode_override": settings_state.get("demo_mode_override"),
+            "theme": settings_state.get("theme"),
+            "active_profile": settings_state.get("active_profile"),
+            "grpc": grpc_client.status_dict(),
+            "log_watcher": {
+                "path": str(getattr(log_watcher, "log_path", "")),
+                "player_handle": log_watcher.player_handle,
+                "shard_id": log_watcher.shard_id,
+                "last_zone": log_watcher.last_zone,
+            },
+            "installations": [
+                {"channel": i.get("channel"), "telemetry_enabled": (i.get("telemetry") or {}).get("enabled")}
+                for i in cached_installations
+            ],
+            "mining_overlay": mining_bridge.snapshot(),
+            "streamdeck": {
+                "connected": streamdeck_mgr.snapshot().get("connected"),
+                "auto_switch": streamdeck_mgr.snapshot().get("auto_switch"),
+                "streamdeck_installed": streamdeck_mgr.snapshot().get("streamdeck_installed"),
+            },
+            "server_stats": displayinfo_reader.snapshot(),
+            "photo_studio": photo_studio.snapshot(),
+            "updater": app_updater.snapshot(),
+            "recent_logs": _read_server_log_tail(60).splitlines(),
+        },
+    }
+
+
+@app.post("/api/debug/open-data-folder")
+async def api_debug_open_data_folder() -> Dict[str, Any]:
+    try:
+        if os.name == "nt":
+            os.startfile(str(DATA_DIR))
+        return {"ok": True, "path": str(DATA_DIR)}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 # --- Elgato Stream Deck Auto-Switcher Routes ---

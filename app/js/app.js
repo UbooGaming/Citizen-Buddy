@@ -110,6 +110,10 @@ function applySettingsVisuals() {
   document.querySelectorAll(".mfd-grid").forEach((g) => {
     g.classList.toggle("locked-overlay", !!settings.cockpit_lock);
   });
+
+  // Subtle statusbar DEBUG pill when Debug Mode is active
+  const dbgBadge = document.getElementById("status-debug-badge");
+  if (dbgBadge) dbgBadge.classList.toggle("hidden", !settings.debug_mode);
 }
 
 function syncTopProfileSelect(profiles, activeId) {
@@ -341,6 +345,14 @@ async function init() {
       qsStrip.classList.add("hidden");
     });
   }
+
+  // Debug pill -> jump straight to Setup -> Updates & Diagnostics
+  document.getElementById("status-debug-badge")?.addEventListener("click", () => {
+    setActiveTab("settings");
+    panes.settings._switchSection?.("updates");
+    const det = panes.settings.querySelector("#set-diag-details");
+    if (det) det.open = true;
+  });
 
   // Top-bar update pill -> jump straight to Setup -> Updates
   document.getElementById("btn-update-pill")?.addEventListener("click", () => {

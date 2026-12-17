@@ -78,6 +78,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "sound_alerts": True,
     "show_lan_qr": True,
     "mining_auto_update": True,
+    "debug_mode": False,
     "photo_folder": "",
     "photo_prefix": "",
     "custom_accent": "",
