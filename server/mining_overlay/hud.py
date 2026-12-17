@@ -214,7 +214,28 @@ def argb(r, g, b, a=255):
 
 
 def load_mining(path):
-    text = path.read_text(encoding="utf-8")
+    """Load mining DB from encrypted Citizen Buddy .cbdata (cache or bundled), or fallback to data.js."""
+    import sys
+    from pathlib import Path
+
+    overlay_dir = Path(__file__).resolve().parent
+    project_root = overlay_dir.parent.parent
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+
+    from server.cbdata_codec import unpack_cbdata
+
+    for cb_path in (
+        project_root / "data" / "mining_data_cache.cbdata",
+        overlay_dir / "mining-data.cbdata",
+    ):
+        if cb_path.is_file():
+            try:
+                return unpack_cbdata(cb_path.read_bytes())
+            except Exception:
+                pass
+
+    text = Path(path).read_text(encoding="utf-8")
     return json.loads(text[text.find("{"):text.rfind("}") + 1])
 
 

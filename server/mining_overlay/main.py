@@ -814,6 +814,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/reading":
             self._send(200, json.dumps(HOST.reader.reading()), "application/json")
             return
+        if path == "/data.js":
+            js_body = f"window.MINING = {json.dumps(HOST.mining)};"
+            self._send(200, js_body, "text/javascript; charset=utf-8")
+            return
         if path == "/":
             path = "/index.html"
         file_path = (WEB / path.lstrip("/")).resolve()
