@@ -18,6 +18,11 @@ REFINERY_FILE = DATA_DIR / "refinery_orders.json"
 CUSTOM_BUTTONS_FILE = DATA_DIR / "custom_buttons.json"
 EMOTES_FILE = DATA_DIR / "emotes.json"
 PROFILES_FILE = DATA_DIR / "profiles.json"
+CARGO_FILE = DATA_DIR / "cargo_runs.json"
+WAYPOINTS_FILE = DATA_DIR / "waypoints.json"
+SOUNDS_FILE = DATA_DIR / "sounds.json"
+SOUNDS_DIR = DATA_DIR / "sounds"
+SOUNDS_DIR.mkdir(parents=True, exist_ok=True)
 
 PROFILE_SETTINGS_KEYS = (
     "theme",
@@ -79,8 +84,12 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "show_lan_qr": True,
     "mining_auto_update": True,
     "debug_mode": False,
+    "voice_alerts": False,
+    "voice_volume": 0.8,
     "photo_folder": "",
     "photo_prefix": "",
+    "photo_watermark": False,
+    "photo_watermark_text": "",
     "custom_accent": "",
     "ui_scale": 100,
     "hidden_tabs": [],
@@ -361,3 +370,122 @@ def import_profile(raw_profile: Dict[str, Any], activate: bool = True) -> Dict[s
         res = activate_profile(new_id)
         return {**res, "imported": imported}
     return {"ok": True, "profile": imported, "profiles": profiles}
+
+
+# --- Cargo / Trade Runs, Waypoints & Soundboard Persistence ---
+
+def load_cargo_runs() -> List[Dict[str, Any]]:
+    if not CARGO_FILE.exists():
+        return []
+    try:
+        data = json.loads(CARGO_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def add_cargo_run(commodity: str, scu: float, buy_price: float, sell_price: float, route: str = "") -> Dict[str, Any]:
+    runs = load_cargo_runs()
+    cost = round(scu * buy_price, 2)
+    revenue = round(scu * sell_price, 2)
+    profit = round(revenue - cost, 2)
+    item = {
+        "id": f"cg_{str(uuid.uuid4())[:8]}",
+        "commodity": (commodity or "Cargo").strip()[:40],
+        "scu": round(float(scu), 2),
+        "buy_price": round(float(buy_price), 2),
+        "sell_price": round(float(sell_price), 2),
+        "route": (route or "").strip()[:60],
+        "cost": cost,
+        "revenue": revenue,
+        "profit": profit,
+        "created_at": int(time.time()),
+    }
+    runs.insert(0, item)
+    CARGO_FILE.write_text(json.dumps(runs[:100], indent=2), encoding="utf-8")
+    return item
+
+
+def delete_cargo_run(run_id: str) -> List[Dict[str, Any]]:
+    runs = [r for r in load_cargo_runs() if r.get("id") != run_id]
+    CARGO_FILE.write_text(json.dumps(runs, indent=2), encoding="utf-8")
+    return runs
+
+
+def load_waypoints() -> List[Dict[str, Any]]:
+    if not WAYPOINTS_FILE.exists():
+        return []
+    try:
+        data = json.loads(WAYPOINTS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def add_waypoint(title: str, kind: str, location: str, notes: str = "") -> Dict[str, Any]:
+    items = load_waypoints()
+    item = {
+        "id": f"wp_{str(uuid.uuid4())[:8]}",
+        "title": (title or "Bookmark").strip()[:48],
+        "kind": kind if kind in ("waypoint", "mining", "squad", "medical") else "waypoint",
+        "location": (location or "").strip()[:60],
+        "notes": (notes or "").strip()[:180],
+        "created_at": int(time.time()),
+    }
+    items.insert(0, item)
+    WAYPOINTS_FILE.write_text(json.dumps(items[:100], indent=2), encoding="utf-8")
+    return item
+
+
+def delete_waypoint(wp_id: str) -> List[Dict[str, Any]]:
+    items = [w for w in load_waypoints() if w.get("id") != wp_id]
+    WAYPOINTS_FILE.write_text(json.dumps(items, indent=2), encoding="utf-8")
+    return items
+
+
+def load_sounds() -> List[Dict[str, Any]]:
+    if not SOUNDS_FILE.exists():
+        return []
+    try:
+        data = json.loads(SOUNDS_FILE.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            return []
+        return [s for s in data if (SOUNDS_DIR / str(s.get("filename", ""))).is_file()]
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def save_sound_clip(label: str, orig_filename: str, raw_bytes: bytes) -> Dict[str, Any]:
+    ext = Path(orig_filename or "clip.mp3").suffix.lower()
+    if ext not in (".mp3", ".wav", ".ogg", ".m4a", ".webm"):
+        return {"ok": False, "error": "Supported audio formats: .mp3, .wav, .ogg, .m4a, .webm"}
+    if len(raw_bytes) > 10 * 1024 * 1024:
+        return {"ok": False, "error": "Audio clip must be under 10 MB"}
+    sid = f"snd_{str(uuid.uuid4())[:8]}"
+    fname = f"{sid}{ext}"
+    (SOUNDS_DIR / fname).write_bytes(raw_bytes)
+    sounds = load_sounds()
+    item = {
+        "id": sid,
+        "label": (label or Path(orig_filename).stem).strip()[:28],
+        "filename": fname,
+        "size_kb": round(len(raw_bytes) / 1024, 1),
+    }
+    sounds.append(item)
+    SOUNDS_FILE.write_text(json.dumps(sounds, indent=2), encoding="utf-8")
+    return {"ok": True, "sound": item, "sounds": sounds}
+
+
+def delete_sound_clip(sound_id: str) -> List[Dict[str, Any]]:
+    sounds = load_sounds()
+    kept = []
+    for s in sounds:
+        if s.get("id") == sound_id:
+            try:
+                (SOUNDS_DIR / str(s.get("filename", ""))).unlink(missing_ok=True)
+            except OSError:
+                pass
+        else:
+            kept.append(s)
+    SOUNDS_FILE.write_text(json.dumps(kept, indent=2), encoding="utf-8")
+    return kept

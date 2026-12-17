@@ -53,24 +53,34 @@ from .win_chrome import (
 )
 from .storage import (
     DATA_DIR,
+    SOUNDS_DIR,
     activate_profile,
+    add_cargo_run,
     add_custom_button,
     add_emote,
     add_refinery_order,
+    add_waypoint,
+    delete_cargo_run,
     delete_custom_button,
     delete_emote,
     delete_profile,
     delete_refinery_order,
+    delete_sound_clip,
+    delete_waypoint,
     import_profile,
+    load_cargo_runs,
     load_custom_buttons,
     load_emotes,
     load_profiles,
     load_refinery_orders,
     load_settings,
+    load_sounds,
+    load_waypoints,
     rename_profile,
     save_current_to_profile,
     save_emotes,
     save_settings,
+    save_sound_clip,
 )
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
@@ -105,6 +115,8 @@ photo_studio = PhotoStudio(
     get_context_tag=lambda: (mining_bridge.detected_location.get("place_name") or log_watcher.last_zone or "SC"),
     folder=settings_state.get("photo_folder", ""),
     prefix=settings_state.get("photo_prefix", ""),
+    watermark_enabled=bool(settings_state.get("photo_watermark", False)),
+    watermark_text=settings_state.get("photo_watermark_text", ""),
 )
 ws_clients: Set[WebSocket] = set()
 cached_installations: List[Dict[str, Any]] = []
@@ -178,6 +190,9 @@ def build_state_payload() -> Dict[str, Any]:
         "mode_macros": settings_state.get("mode_macros") or [],
         "custom_buttons": load_custom_buttons(),
         "emotes": load_emotes(),
+        "sounds": load_sounds(),
+        "cargo_runs": load_cargo_runs(),
+        "waypoints": load_waypoints(),
         "profiles": load_profiles(),
         "active_profile": settings_state.get("active_profile", "default"),
         "settings": settings_state,
@@ -316,6 +331,23 @@ class TopmostReq(BaseModel):
 class PhotoConfigReq(BaseModel):
     folder: str = ""
     prefix: str = ""
+    watermark_enabled: bool = False
+    watermark_text: str = ""
+
+
+class CargoRunReq(BaseModel):
+    commodity: str
+    scu: float
+    buy_price: float
+    sell_price: float
+    route: str = ""
+
+
+class WaypointReq(BaseModel):
+    title: str
+    kind: str = "waypoint"
+    location: str = ""
+    notes: str = ""
 
 
 class ModeMacrosReq(BaseModel):
@@ -819,9 +851,69 @@ async def api_photo_open_folder() -> Dict[str, Any]:
 
 @app.post("/api/photo/settings")
 async def api_photo_settings(req: PhotoConfigReq) -> Dict[str, Any]:
-    settings_state.update(save_settings({"photo_folder": req.folder.strip(), "photo_prefix": req.prefix.strip()}))
-    snap = photo_studio.configure(folder=req.folder, prefix=req.prefix)
+    settings_state.update(
+        save_settings(
+            {
+                "photo_folder": req.folder.strip(),
+                "photo_prefix": req.prefix.strip(),
+                "photo_watermark": bool(req.watermark_enabled),
+                "photo_watermark_text": req.watermark_text.strip(),
+            }
+        )
+    )
+    snap = photo_studio.configure(
+        folder=req.folder,
+        prefix=req.prefix,
+        watermark_enabled=req.watermark_enabled,
+        watermark_text=req.watermark_text,
+    )
     return {"ok": True, "photo_studio": snap, "message": f"Photo Studio saved ({snap['folder']})"}
+
+
+# --- Cargo / Trade Runs, Waypoints & Soundboard Routes ---
+
+@app.post("/api/cargo")
+async def api_add_cargo(req: CargoRunReq) -> Dict[str, Any]:
+    item = add_cargo_run(req.commodity, req.scu, req.buy_price, req.sell_price, req.route)
+    return {"ok": True, "run": item, "cargo_runs": load_cargo_runs()}
+
+
+@app.delete("/api/cargo/{run_id}")
+async def api_delete_cargo(run_id: str) -> Dict[str, Any]:
+    return {"ok": True, "cargo_runs": delete_cargo_run(run_id)}
+
+
+@app.post("/api/waypoints")
+async def api_add_waypoint(req: WaypointReq) -> Dict[str, Any]:
+    item = add_waypoint(req.title, req.kind, req.location, req.notes)
+    return {"ok": True, "waypoint": item, "waypoints": load_waypoints()}
+
+
+@app.delete("/api/waypoints/{wp_id}")
+async def api_delete_waypoint(wp_id: str) -> Dict[str, Any]:
+    return {"ok": True, "waypoints": delete_waypoint(wp_id)}
+
+
+@app.post("/api/sounds/upload")
+async def api_upload_sound(request: Request) -> Dict[str, Any]:
+    raw = await request.body()
+    fname = request.headers.get("X-Filename", "clip.mp3")
+    label = request.headers.get("X-Label", "")
+    return save_sound_clip(label, fname, raw)
+
+
+@app.delete("/api/sounds/{sound_id}")
+async def api_delete_sound(sound_id: str) -> Dict[str, Any]:
+    return {"ok": True, "sounds": delete_sound_clip(sound_id)}
+
+
+@app.get("/api/sounds/file/{filename}")
+async def api_get_sound_file(filename: str) -> FileResponse:
+    safe = Path(filename).name
+    target = (SOUNDS_DIR / safe).resolve()
+    if not str(target).startswith(str(SOUNDS_DIR.resolve())) or not target.is_file():
+        raise HTTPException(status_code=404, detail="Sound clip not found")
+    return FileResponse(str(target))
 
 
 @app.post("/api/photo/browse-folder")

@@ -7,10 +7,12 @@ import { mountFlight, updateFlight } from "./modules/flight.js";
 import { mountMfd, updateMfd } from "./modules/mfd.js";
 import { mountOnFoot, updateOnFoot } from "./modules/onfoot.js";
 import { mountMining, updateMining } from "./modules/mining.js";
+import { mountOps, updateOps } from "./modules/ops.js";
 import { mountPhoto, updatePhoto } from "./modules/photo.js";
 import { mountServer, updateServer } from "./modules/server.js";
 import { mountLogs, updateLogs } from "./modules/logs.js";
 import { mountSettings, updateSettings } from "./modules/settings.js";
+import { checkVoiceAndRefineryAlerts } from "./voice.js";
 
 const params = new URLSearchParams(window.location.search);
 const isPopout = params.get("popout") === "1";
@@ -35,6 +37,7 @@ const panes = {
   mfd: document.getElementById("pane-mfd"),
   onfoot: document.getElementById("pane-onfoot"),
   mining: document.getElementById("pane-mining"),
+  ops: document.getElementById("pane-ops"),
   photo: document.getElementById("pane-photo"),
   server: document.getElementById("pane-server"),
   logs: document.getElementById("pane-logs"),
@@ -265,10 +268,31 @@ function handleStateUpdate(state) {
   updateMfd(panes.mfd, state, bootstrapData);
   updateOnFoot(panes.onfoot, state);
   updateMining(panes.mining, state);
+  updateOps(panes.ops, state);
   updatePhoto(panes.photo, state);
   updateServer(panes.server, state);
   updateLogs(panes.logs, state);
   updateSettings(panes.settings, state);
+
+  // Co-Pilot Voice & Refinery Ready chime alerts
+  checkVoiceAndRefineryAlerts(state, settings, toast);
+
+  // Update Mini-HUD overlay if open
+  const mh = document.getElementById("mini-hud-overlay");
+  if (mh && !mh.classList.contains("hidden")) {
+    const s = t.ship || {};
+    const c = t.character || {};
+    const sh = s.shields || {};
+    const avgSh = Math.round(((sh.front ?? 100) + (sh.back ?? 100) + (sh.left ?? 100) + (sh.right ?? 100)) / 4);
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt("mh-source", t.source || "DEMO");
+    setTxt("mh-ship", t.context_mode === "onfoot" ? "ON FOOT" : (s.name || "SHIP"));
+    setTxt("mh-loc", c.location || (log && log.last_zone) || "—");
+    setTxt("mh-speed", `${Math.round(s.speed || 0)} m/s`);
+    setTxt("mh-shields", `${avgSh}%`);
+    setTxt("mh-hull", `${Math.round(s.hull_pct ?? 100)}%`);
+    setTxt("mh-vitals", `${Math.round(c.health ?? 100)}% / ${Math.round(c.oxygen ?? 100)}%`);
+  }
 }
 
 function connectWebSocket() {
@@ -300,6 +324,7 @@ async function init() {
   mountMfd(panes.mfd, api);
   mountOnFoot(panes.onfoot, api);
   mountMining(panes.mining, api, bootstrapData);
+  mountOps(panes.ops, api);
   mountPhoto(panes.photo, api);
   mountServer(panes.server, api);
   mountLogs(panes.logs, api);
@@ -440,6 +465,26 @@ async function init() {
       }
     });
   }
+
+  // Mini-HUD Companion Mode (great for phones & small tablets)
+  const miniHud = document.getElementById("mini-hud-overlay");
+  document.getElementById("btn-mini-hud")?.addEventListener("click", () => {
+    miniHud?.classList.remove("hidden");
+  });
+  document.getElementById("btn-exit-mini-hud")?.addEventListener("click", () => {
+    miniHud?.classList.add("hidden");
+  });
+  miniHud?.addEventListener("click", async (e) => {
+    const act = e.target.closest("[data-mh-action]");
+    if (act) {
+      triggerAction(act.dataset.mhAction);
+      return;
+    }
+    if (e.target.closest("[data-mh-photo]")) {
+      const res = await fetch("/api/photo/capture", { method: "POST" }).then((r) => r.json());
+      toast(res.message || res.error || "Screenshot captured");
+    }
+  });
 
   // Pop-out current tab into its own window
   document.getElementById("btn-popout").addEventListener("click", () => {

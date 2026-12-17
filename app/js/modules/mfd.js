@@ -155,6 +155,42 @@ const MINING_DECKS = [
   },
 ];
 
+const SALVAGE_DECKS = [
+  {
+    title: "Hull Scraping & Fracture",
+    buttons: [
+      { label: "SALVAGE MODE", keybind: "M", sub: "M", tone: "warn" },
+      { label: "CYCLE SCRAPER / FRACTURE", keybind: "ALT+W", sub: "ALT+W", tone: "active" },
+      { label: "CYCLE GIMBAL / FOCUS", keybind: "G", sub: "G", tone: "" },
+      { label: "SCAN MODE", keybind: "V", sub: "V", tone: "" },
+      { label: "PING SCAN", keybind: "TAB", sub: "TAB", tone: "active" },
+      { label: "SPACEBRAKE / HOLD", keybind: "X", sub: "X", tone: "warn" },
+    ],
+  },
+  {
+    title: "Buffer, Tractor & Power",
+    buttons: [
+      { label: "EJECT BUFFER / SCU", keybind: "ALT+J", sub: "ALT+J", tone: "warn" },
+      { label: "OPEN / CLOSE DOORS", keybind: "RALT+K", sub: "RALT+K", tone: "" },
+      { label: "LOCK / UNLOCK PORTS", keybind: "RALT+L", sub: "RALT+L", tone: "" },
+      { label: "POWER TO SHIELDS", keybind: "F7", sub: "F7", tone: "active" },
+      { label: "RESET POWER", keybind: "F8", sub: "F8", tone: "" },
+      { label: "EXIT SEAT", keybind: "Y", sub: "Y", tone: "danger" },
+    ],
+  },
+  {
+    title: "Visibility & Comms",
+    buttons: [
+      { label: "EXTERIOR LIGHTS", keybind: "L", sub: "L", tone: "active" },
+      { label: "VTOL THRUSTERS", keybind: "K", sub: "K", tone: "" },
+      { label: "LANDING GEAR", keybind: "N", sub: "N", tone: "" },
+      { label: "REQUEST ATC", keybind: "ALT+N", sub: "ALT+N", tone: "" },
+      { label: "ACCEPT INVITE", keybind: "[", sub: "[", tone: "active" },
+      { label: "DECLINE INVITE", keybind: "]", sub: "]", tone: "danger" },
+    ],
+  },
+];
+
 const PRESET_PACKS = {
   utility: [
     { label: "FLIGHT READY", keybind: "R", category: "Flight", tone: "active" },
@@ -218,7 +254,9 @@ export function mountMfd(container, api) {
             <button class="tab-btn" data-deck="turret">TURRET</button>
             <button class="tab-btn" data-deck="onfoot">ON FOOT</button>
             <button class="tab-btn" data-deck="mining">MINING</button>
+            <button class="tab-btn" data-deck="salvage">SALVAGE</button>
             <button class="tab-btn" data-deck="emotes">EMOTES</button>
+            <button class="tab-btn" data-deck="sounds">SOUNDBOARD</button>
           </div>
           <div class="row" style="gap:8px; align-items:center;">
             <span class="muted" id="mfd-ctx-hint" style="font-size:0.75rem;">Follows Pilot / Turret / On-Foot automatically</span>
@@ -281,6 +319,33 @@ export function mountMfd(container, api) {
 
       <!-- MINING DECK -->
       <div id="mfd-deck-mining" class="hidden">${renderKeybindDeckGroup(MINING_DECKS)}</div>
+
+      <!-- SALVAGE DECK -->
+      <div id="mfd-deck-salvage" class="hidden">${renderKeybindDeckGroup(SALVAGE_DECKS)}</div>
+
+      <!-- SOUNDBOARD DECK -->
+      <div id="mfd-deck-sounds" class="hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Custom Soundboard &amp; Stream Alerts</span>
+            <div class="row" style="gap:8px; align-items:center;">
+              <span class="kv-label">VOL</span>
+              <input type="range" id="snd-vol" min="0.1" max="1" step="0.05" value="0.85" style="width:85px;" />
+              <button class="mini-btn" id="snd-stop-all">⏹ STOP ALL</button>
+              <span class="panel-sub" id="mfd-sounds-count">0 clips</span>
+            </div>
+          </div>
+          <div class="row" style="gap:8px; align-items:flex-end; margin-bottom:8px;">
+            <div style="flex:1; min-width:140px;">
+              <div class="kv-label">Clip Label (optional)</div>
+              <input class="input" id="snd-add-label" placeholder="e.g. Airhorn, Quantum Boom, GG" />
+            </div>
+            <button class="btn btn-ok" id="snd-upload-btn">+ UPLOAD AUDIO (.MP3 / .WAV / .OGG)</button>
+            <input type="file" id="snd-upload-file" accept=".mp3,.wav,.ogg,.m4a,.webm,audio/*" style="display:none;" />
+          </div>
+          <div class="mfd-grid" id="mfd-sounds-grid" style="grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));"></div>
+        </div>
+      </div>
 
       <!-- EMOTES DECK (Drag & Drop Favorites) -->
       <div id="mfd-deck-emotes" class="hidden">
@@ -452,11 +517,71 @@ export function mountMfd(container, api) {
   const showDeck = (deckName) => {
     container._activeDeck = deckName;
     container.querySelectorAll("[data-deck]").forEach((b) => b.classList.toggle("active", b.dataset.deck === deckName));
-    ["pilot", "turret", "onfoot", "mining", "emotes"].forEach((d) => {
+    ["pilot", "turret", "onfoot", "mining", "salvage", "emotes", "sounds"].forEach((d) => {
       container.querySelector(`#mfd-deck-${d}`)?.classList.toggle("hidden", d !== deckName);
     });
   };
   container._showDeck = showDeck;
+
+  // --- Soundboard Deck ---
+  const activeAudios = new Set();
+  const renderSounds = (sounds) => {
+    container._sounds = sounds || [];
+    const grid = container.querySelector("#mfd-sounds-grid");
+    const countEl = container.querySelector("#mfd-sounds-count");
+    if (countEl) countEl.textContent = `${container._sounds.length} clip${container._sounds.length === 1 ? "" : "s"}`;
+    if (!grid) return;
+    if (!container._sounds.length) {
+      grid.innerHTML = `<div class="muted" style="grid-column:1/-1; font-size:0.82rem; padding:6px 0;">
+        Upload any <code>.mp3</code>, <code>.wav</code>, or <code>.ogg</code> sound clip above to build your own stream/cockpit soundboard!
+      </div>`;
+      return;
+    }
+    grid.innerHTML = container._sounds
+      .map(
+        (s) => `
+        <div class="mfd-btn active" data-play-sound="${s.filename}" style="position:relative;">
+          <button class="emote-del" data-del-sound="${s.id}" title="Remove clip">✕</button>
+          <span>🔊 ${s.label}</span>
+          <span class="mfd-sub">${s.size_kb} KB</span>
+        </div>`
+      )
+      .join("");
+  };
+  container._renderSounds = renderSounds;
+
+  const sndInput = container.querySelector("#snd-upload-file");
+  container.querySelector("#snd-upload-btn")?.addEventListener("click", () => sndInput?.click());
+  sndInput?.addEventListener("change", async () => {
+    const file = sndInput.files?.[0];
+    sndInput.value = "";
+    if (!file) return;
+    const label = (container.querySelector("#snd-add-label")?.value || "").trim();
+    const res = await fetch("/api/sounds/upload", {
+      method: "POST",
+      headers: {
+        "X-Filename": file.name,
+        "X-Label": label,
+      },
+      body: await file.arrayBuffer(),
+    }).then((r) => r.json());
+    if (res.ok) {
+      container.querySelector("#snd-add-label").value = "";
+      container._lastSoundsSig = JSON.stringify(res.sounds);
+      renderSounds(res.sounds);
+      api.toast(`Added sound "${res.sound.label}"!`);
+    } else {
+      api.toast(res.error || "Upload failed");
+    }
+  });
+
+  container.querySelector("#snd-stop-all")?.addEventListener("click", () => {
+    activeAudios.forEach((a) => {
+      try { a.pause(); a.currentTime = 0; } catch {}
+    });
+    activeAudios.clear();
+    api.toast("Stopped all sounds");
+  });
 
   // --- Emotes Deck (Render + Drag-and-Drop Reorder + Pin to Top) ---
   container._emotes = [];
@@ -613,6 +738,30 @@ export function mountMfd(container, api) {
   });
 
   container.addEventListener("click", async (e) => {
+    const delSoundBtn = e.target.closest("[data-del-sound]");
+    if (delSoundBtn) {
+      e.stopPropagation();
+      const res = await fetch(`/api/sounds/${encodeURIComponent(delSoundBtn.dataset.delSound)}`, { method: "DELETE" }).then((r) => r.json());
+      if (res.ok) {
+        container._lastSoundsSig = JSON.stringify(res.sounds);
+        renderSounds(res.sounds);
+        api.toast("Sound clip removed");
+      }
+      return;
+    }
+
+    const playSoundBtn = e.target.closest("[data-play-sound]");
+    if (playSoundBtn) {
+      const fname = playSoundBtn.dataset.playSound;
+      const vol = Number(container.querySelector("#snd-vol")?.value || 0.85);
+      const audio = new Audio(`/api/sounds/file/${encodeURIComponent(fname)}`);
+      audio.volume = Math.max(0.05, Math.min(1, vol));
+      activeAudios.add(audio);
+      audio.addEventListener("ended", () => activeAudios.delete(audio));
+      audio.play().catch(() => api.toast("Could not play audio clip"));
+      return;
+    }
+
     const pinEmoteBtn = e.target.closest("[data-emote-top]");
     if (pinEmoteBtn) {
       e.stopPropagation();
@@ -801,7 +950,7 @@ export function updateMfd(container, state) {
     const mapped =
       t.context_mode === "turret" ? "turret" :
       t.context_mode === "onfoot" ? "onfoot" : "pilot";
-    if (container._activeDeck !== "mining" && container._activeDeck !== "emotes") {
+    if (!["mining", "salvage", "emotes", "sounds"].includes(container._activeDeck)) {
       container._showDeck?.(mapped);
     }
   }
@@ -853,5 +1002,12 @@ export function updateMfd(container, state) {
   if (container._lastEmotesSig !== emSig) {
     container._lastEmotesSig = emSig;
     container._renderEmotes?.(emotes);
+  }
+
+  const sounds = state.sounds || [];
+  const sSig = JSON.stringify(sounds);
+  if (container._lastSoundsSig !== sSig) {
+    container._lastSoundsSig = sSig;
+    container._renderSounds?.(sounds);
   }
 }

@@ -7,6 +7,7 @@
  *  5. Updates & Advanced (Mining Data Updates + Live Telemetry Diagnostics)
  */
 import { renderLanConnectCard } from "../qr.js";
+import { speakCoPilot, playChime } from "../voice.js";
 
 export function mountSettings(container, api, bootstrap) {
   const s = bootstrap.settings || {};
@@ -100,6 +101,27 @@ export function mountSettings(container, api, bootstrap) {
               <button class="btn btn-ok" id="set-save-prefs">SAVE SETTINGS</button>
             </div>
           </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Ship Computer Co-Pilot Voice (Family-Friendly)</span>
+              <span class="panel-sub">ZERO INSTALL</span>
+            </div>
+            <div class="muted" style="font-size:0.8rem;">
+              Friendly spoken alerts for low shields, hull integrity, hydration, oxygen, and completed refinery orders.
+            </div>
+            <div class="row" style="justify-content:space-between; align-items:center; gap:10px; margin-top:4px;">
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-voice-alerts" ${s.voice_alerts ? "checked" : ""} />
+                <span>Enable Co-Pilot Voice alerts</span>
+              </label>
+              <div class="row" style="gap:8px; align-items:center;">
+                <span class="kv-label">Volume</span>
+                <input type="range" id="set-voice-vol" min="0.2" max="1" step="0.1" value="${s.voice_volume ?? 0.8}" style="width:90px;" />
+                <button class="mini-btn" id="set-voice-test">🔊 TEST VOICE</button>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- 2. PROFILES & CUSTOMIZE -->
@@ -159,6 +181,7 @@ export function mountSettings(container, api, bootstrap) {
                   ["mfd", "MFD CONTROLS"],
                   ["onfoot", "ON FOOT"],
                   ["mining", "MINING"],
+                  ["ops", "OPS & TRADE"],
                   ["photo", "PHOTO MODE"],
                   ["server", "SERVER"],
                   ["logs", "LOGS & CONTRACTS"],
@@ -735,6 +758,21 @@ export function mountSettings(container, api, bootstrap) {
     } catch {
       api.toast("Invalid JSON profile file");
     }
+  });
+
+  container.querySelector("#set-voice-alerts")?.addEventListener("change", (e) => {
+    api.updateSettings({ voice_alerts: e.target.checked });
+    api.toast(e.target.checked ? "Co-Pilot Voice alerts ON" : "Co-Pilot Voice alerts OFF");
+  });
+
+  container.querySelector("#set-voice-vol")?.addEventListener("change", (e) => {
+    api.updateSettings({ voice_volume: Number(e.target.value) || 0.8 });
+  });
+
+  container.querySelector("#set-voice-test")?.addEventListener("click", () => {
+    const vol = Number(container.querySelector("#set-voice-vol")?.value || 0.8);
+    playChime(vol);
+    speakCoPilot("Citizen Buddy Co-Pilot online. All ship systems nominal. Fly safe!", vol);
   });
 
   // --- 1-Click GitHub App Auto-Updater ---

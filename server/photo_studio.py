@@ -85,7 +85,110 @@ def _primary_rect() -> tuple[int, int, int, int]:
     return (0, 0, w, h)
 
 
-def _encode_bgra_to_lossless_png(bgra: bytes, width: int, height: int) -> bytes:
+_FONT_5X7: Dict[str, List[str]] = {
+    "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+    "C": ["01111", "10000", "10000", "10000", "10000", "10000", "01111"],
+    "D": ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+    "G": ["01111", "10000", "10000", "10111", "10001", "10001", "01110"],
+    "H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+    "J": ["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
+    "K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+    "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+    "M": ["10001", "11011", "10101", "10001", "10001", "10001", "10001"],
+    "N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+    "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    "Q": ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
+    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+    "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+    "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+    "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "V": ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+    "W": ["10001", "10001", "10001", "10001", "10101", "11011", "10001"],
+    "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+    "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+    "Z": ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+    "0": ["01110", "10011", "10101", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
+    "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["01110", "10000", "11110", "10001", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00001", "01110"],
+    "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
+    ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+    ":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
+    "/": ["00001", "00010", "00100", "00100", "01000", "10000", "00000"],
+    "|": ["00100", "00100", "00100", "00100", "00100", "00100", "00100"],
+    " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
+}
+
+
+def _stamp_corner_watermark(rgb_buf: bytearray, width: int, height: int, text: str) -> None:
+    """Stamp a crisp, subtle bottom-right badge directly onto the lossless RGB scanlines."""
+    clean = "".join(ch if ch in _FONT_5X7 else " " for ch in (text or "").upper()).strip()
+    if not clean or width < 320 or height < 180:
+        return
+    scale = 3 if width >= 2560 else 2
+    char_w = 6 * scale
+    text_w = len(clean) * char_w - scale
+    text_h = 7 * scale
+    pad_x = 12 * scale // 2
+    pad_y = 8 * scale // 2
+    box_w = text_w + pad_x * 2
+    box_h = text_h + pad_y * 2
+    margin = 20 * scale // 2
+    x0 = max(0, width - box_w - margin)
+    y0 = max(0, height - box_h - margin)
+    out_stride = 1 + width * 3
+
+    # Dark translucent backdrop pill (55% darken) + subtle orange left accent stripe
+    for y in range(y0, min(height, y0 + box_h)):
+        row_base = y * out_stride + 1
+        for x in range(x0, min(width, x0 + box_w)):
+            idx = row_base + x * 3
+            if x < x0 + scale * 2:
+                rgb_buf[idx] = 255
+                rgb_buf[idx + 1] = 132
+                rgb_buf[idx + 2] = 38
+            else:
+                rgb_buf[idx] = (rgb_buf[idx] * 45) // 100
+                rgb_buf[idx + 1] = (rgb_buf[idx + 1] * 48) // 100
+                rgb_buf[idx + 2] = (rgb_buf[idx + 2] * 55) // 100
+
+    # Crisp white bitmap text
+    tx = x0 + pad_x
+    ty = y0 + pad_y
+    for ch in clean:
+        glyph = _FONT_5X7.get(ch, _FONT_5X7[" "])
+        for gy, row in enumerate(glyph):
+            for gx, bit in enumerate(row):
+                if bit != "1":
+                    continue
+                for sy in range(scale):
+                    py = ty + gy * scale + sy
+                    if py >= height:
+                        continue
+                    row_base = py * out_stride + 1
+                    for sx in range(scale):
+                        px = tx + gx * scale + sx
+                        if px >= width:
+                            continue
+                        idx = row_base + px * 3
+                        rgb_buf[idx] = 242
+                        rgb_buf[idx + 1] = 247
+                        rgb_buf[idx + 2] = 255
+        tx += char_w
+
+
+def _encode_bgra_to_lossless_png(bgra: bytes, width: int, height: int, watermark_text: str = "") -> bytes:
     """Fast lossless RGB PNG encoder from Windows BGRA buffer (level 3 zlib for ~0.25s 4K speed)."""
     def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
@@ -106,6 +209,9 @@ def _encode_bgra_to_lossless_png(bgra: bytes, width: int, height: int) -> bytes:
         rgb_buf[dst + 1 : dst + width * 3 : 3] = row_in[1::4]  # G
         rgb_buf[dst + 2 : dst + width * 3 : 3] = row_in[0::4]  # B
 
+    if watermark_text:
+        _stamp_corner_watermark(rgb_buf, width, height, watermark_text)
+
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)  # 8-bit truecolor RGB
     idat = zlib.compress(bytes(rgb_buf), level=3)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
@@ -122,11 +228,15 @@ class PhotoStudio:
         get_context_tag: Optional[Callable[[], str]] = None,
         folder: str = "",
         prefix: str = "",
+        watermark_enabled: bool = False,
+        watermark_text: str = "",
     ) -> None:
         self._get_context_tag = get_context_tag
         self._lock = threading.Lock()
         self.custom_folder: str = (folder or "").strip()
         self.filename_prefix: str = (prefix or "").strip()
+        self.watermark_enabled: bool = bool(watermark_enabled)
+        self.watermark_text: str = (watermark_text or "").strip()
         self.prtsc_enabled: bool = False
         self.last_capture: Optional[Dict[str, Any]] = None
         self._stop = threading.Event()
@@ -144,12 +254,22 @@ class PhotoStudio:
                 pass
         return _default_shots_dir()
 
-    def configure(self, folder: Optional[str] = None, prefix: Optional[str] = None) -> Dict[str, Any]:
+    def configure(
+        self,
+        folder: Optional[str] = None,
+        prefix: Optional[str] = None,
+        watermark_enabled: Optional[bool] = None,
+        watermark_text: Optional[str] = None,
+    ) -> Dict[str, Any]:
         with self._lock:
             if folder is not None:
                 self.custom_folder = folder.strip()
             if prefix is not None:
                 self.filename_prefix = prefix.strip()
+            if watermark_enabled is not None:
+                self.watermark_enabled = bool(watermark_enabled)
+            if watermark_text is not None:
+                self.watermark_text = watermark_text.strip()[:48]
         # Ensure directory exists
         self.get_shots_dir()
         return self.snapshot()
@@ -174,11 +294,16 @@ class PhotoStudio:
         t0 = time.time()
         mx, my, mw, mh = _primary_rect()
         bgra = grab_bgra(mx, my, mw, mh)
-        png_bytes = _encode_bgra_to_lossless_png(bgra, mw, mh)
-
         ctx = _safe_tag(tag or (self._get_context_tag() if self._get_context_tag else ""))
         with self._lock:
             pref = _safe_tag(self.filename_prefix)
+            wm_on = self.watermark_enabled
+            wm_txt = self.watermark_text
+        wm_stamp = ""
+        if wm_on:
+            parts = [p for p in (wm_txt or "CITIZEN BUDDY", ctx.replace("_", " "), datetime.now().strftime("%Y-%m-%d")) if p]
+            wm_stamp = " | ".join(parts)
+        png_bytes = _encode_bgra_to_lossless_png(bgra, mw, mh, watermark_text=wm_stamp)
         ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         name_parts = [p for p in (pref, ts, ctx) if p]
         fname = "_".join(name_parts) + ".png"
@@ -271,5 +396,7 @@ class PhotoStudio:
                 "prtsc_enabled": self.prtsc_enabled,
                 "folder": folder_str,
                 "prefix": self.filename_prefix,
+                "watermark_enabled": self.watermark_enabled,
+                "watermark_text": self.watermark_text,
                 "last_capture": self.last_capture,
             }

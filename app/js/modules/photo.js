@@ -50,6 +50,13 @@ export function mountPhoto(container, api) {
             </div>
             <button class="btn btn-sm btn-ok" id="ph-btn-save-cfg">SAVE</button>
           </div>
+          <div class="row" style="gap:8px; align-items:center; margin-top:4px;">
+            <label class="row" style="font-size:0.78rem; cursor:pointer; gap:5px;">
+              <input type="checkbox" id="ph-wm-on" />
+              <span>Corner Stamp / Watermark</span>
+            </label>
+            <input class="input" id="ph-wm-text" placeholder="e.g. UBOO - I LOVE RAMP (auto-adds location & date)" style="flex:1; font-size:0.76rem;" />
+          </div>
         </div>
 
         <div class="row" style="gap:8px;">
@@ -134,13 +141,19 @@ export function mountPhoto(container, api) {
   container.querySelector("#ph-btn-save-cfg").addEventListener("click", async () => {
     const folder = container.querySelector("#ph-folder").value.trim();
     const prefix = container.querySelector("#ph-prefix").value.trim();
+    const watermark_enabled = !!container.querySelector("#ph-wm-on")?.checked;
+    const watermark_text = (container.querySelector("#ph-wm-text")?.value || "").trim();
     const res = await fetch("/api/photo/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ folder, prefix }),
+      body: JSON.stringify({ folder, prefix, watermark_enabled, watermark_text }),
     }).then((r) => r.json());
     api.toast(res.message || "Photo Mode settings saved");
     refreshGallery();
+  });
+
+  container.querySelector("#ph-wm-on")?.addEventListener("change", () => {
+    container.querySelector("#ph-btn-save-cfg")?.click();
   });
 
   container._prtscEnabled = false;
@@ -180,8 +193,12 @@ export function updatePhoto(container, state) {
     container._phSynced = true;
     const fInp = container.querySelector("#ph-folder");
     const pInp = container.querySelector("#ph-prefix");
+    const wmOn = container.querySelector("#ph-wm-on");
+    const wmTxt = container.querySelector("#ph-wm-text");
     if (fInp && document.activeElement !== fInp) fInp.value = ps.folder || "";
     if (pInp && document.activeElement !== pInp) pInp.value = ps.prefix || "";
+    if (wmOn) wmOn.checked = !!ps.watermark_enabled;
+    if (wmTxt && document.activeElement !== wmTxt) wmTxt.value = ps.watermark_text || "";
   }
   const prtBtn = container.querySelector("#ph-btn-prtsc");
   if (prtBtn) {

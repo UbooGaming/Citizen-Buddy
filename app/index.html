@@ -29,6 +29,7 @@
         <button class="tab-btn" data-tab="mfd">MFD CONTROLS</button>
         <button class="tab-btn" data-tab="onfoot">ON FOOT</button>
         <button class="tab-btn" data-tab="mining">MINING</button>
+        <button class="tab-btn" data-tab="ops">OPS &amp; TRADE</button>
         <button class="tab-btn" data-tab="photo">PHOTO MODE</button>
         <button class="tab-btn" data-tab="server">SERVER</button>
         <button class="tab-btn" data-tab="logs">LOGS &amp; CONTRACTS</button>
@@ -49,6 +50,9 @@
         </button>
         <button class="icon-btn" id="btn-popout" title="Pop current tab out into its own window">
           POP OUT
+        </button>
+        <button class="icon-btn" id="btn-mini-hud" title="Switch to clean Tablet / Phone Mini-HUD companion mode">
+          MINI
         </button>
         <button class="icon-btn" id="btn-fullscreen" title="Toggle fullscreen">
           FULL
@@ -81,6 +85,7 @@
       <section class="tab-pane" id="pane-mfd"></section>
       <section class="tab-pane" id="pane-onfoot"></section>
       <section class="tab-pane" id="pane-mining"></section>
+      <section class="tab-pane" id="pane-ops"></section>
       <section class="tab-pane" id="pane-photo"></section>
       <section class="tab-pane" id="pane-server"></section>
       <section class="tab-pane" id="pane-logs"></section>
@@ -109,6 +114,32 @@
         <span id="status-clock">00:00:00</span>
       </div>
     </footer>
+  </div>
+
+  <!-- Tablet / Phone Mini-HUD Companion Overlay -->
+  <div id="mini-hud-overlay" class="mini-hud-overlay hidden">
+    <div class="mini-hud-top">
+      <div class="row" style="gap:10px; align-items:center;">
+        <span class="badge badge-live" id="mh-source">LIVE</span>
+        <strong id="mh-ship" style="font-size:1rem; letter-spacing:1px;">CITIZEN BUDDY</strong>
+        <span class="mono muted" id="mh-loc" style="font-size:0.8rem;">—</span>
+      </div>
+      <button class="btn btn-sm" id="btn-exit-mini-hud">EXIT MINI HUD</button>
+    </div>
+    <div class="mini-hud-gauges">
+      <div class="mh-stat"><span class="kv-label">SPEED</span><span class="mh-val mono" id="mh-speed">0 m/s</span></div>
+      <div class="mh-stat"><span class="kv-label">SHIELDS</span><span class="mh-val mono" id="mh-shields">100%</span></div>
+      <div class="mh-stat"><span class="kv-label">HULL</span><span class="mh-val mono" id="mh-hull">100%</span></div>
+      <div class="mh-stat"><span class="kv-label">HEALTH / O2</span><span class="mh-val mono" id="mh-vitals">100 / 100</span></div>
+    </div>
+    <div class="mini-hud-actions">
+      <button class="mfd-btn active" data-mh-action="toggle_power"><span>POWER</span><span class="mfd-sub">U</span></button>
+      <button class="mfd-btn" data-mh-action="toggle_master_mode"><span>SCM / NAV</span><span class="mfd-sub">B</span></button>
+      <button class="mfd-btn warn" data-mh-action="toggle_landing_gear"><span>GEAR</span><span class="mfd-sub">N</span></button>
+      <button class="mfd-btn" data-mh-action="request_landing"><span>ATC LAND</span><span class="mfd-sub">ALT+N</span></button>
+      <button class="mfd-btn danger" data-mh-action="launch_decoy"><span>DECOY</span><span class="mfd-sub">H</span></button>
+      <button class="mfd-btn active" data-mh-photo="1"><span>4K PNG</span><span class="mfd-sub">SNAP</span></button>
+    </div>
   </div>
 
   <!-- Toast Container -->
