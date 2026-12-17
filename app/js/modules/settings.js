@@ -7,7 +7,16 @@
  *  5. Updates & Advanced (Mining Data Updates + Live Telemetry Diagnostics)
  */
 import { renderLanConnectCard } from "../qr.js";
-import { speakCoPilot, playChime } from "../voice.js";
+import {
+  isVoiceControlListening,
+  listAudioDevices,
+  playChime,
+  setAudioOutputDevice,
+  setVoiceCallbacks,
+  speakCoPilot,
+  startVoiceControl,
+  stopVoiceControl,
+} from "../voice.js";
 
 export function mountSettings(container, api, bootstrap) {
   const s = bootstrap.settings || {};
@@ -104,23 +113,64 @@ export function mountSettings(container, api, bootstrap) {
 
           <div class="panel">
             <div class="panel-head">
-              <span class="panel-title">Ship Computer Co-Pilot Voice (Family-Friendly)</span>
-              <span class="panel-sub">ZERO INSTALL</span>
+              <span class="panel-title">Voice Control, Co-Pilot &amp; Audio Devices</span>
+              <span class="badge badge-demo" id="vc-status-badge">MIC OFF</span>
             </div>
             <div class="muted" style="font-size:0.8rem;">
-              Friendly spoken alerts for low shields, hull integrity, hydration, oxygen, and completed refinery orders.
+              Control your ship hands-free with your voice (e.g. <em>"Flight ready"</em>, <em>"Request landing"</em>, <em>"Shields front"</em>, <em>"Next sub target"</em>, <em>"Take photo"</em>) and choose which microphone and speaker/headset Citizen Buddy uses.
             </div>
-            <div class="row" style="justify-content:space-between; align-items:center; gap:10px; margin-top:4px;">
-              <label class="row" style="font-size:0.82rem; cursor:pointer;">
-                <input type="checkbox" id="set-voice-alerts" ${s.voice_alerts ? "checked" : ""} />
-                <span>Enable Co-Pilot Voice alerts</span>
+
+            <div class="row" style="justify-content:space-between; align-items:center; gap:10px; margin-top:6px;">
+              <label class="row" style="font-size:0.84rem; cursor:pointer;">
+                <input type="checkbox" id="set-voice-control" ${isVoiceControlListening() ? "checked" : ""} />
+                <span><strong>Enable Hands-Free Voice Control</strong></span>
               </label>
-              <div class="row" style="gap:8px; align-items:center;">
-                <span class="kv-label">Volume</span>
-                <input type="range" id="set-voice-vol" min="0.2" max="1" step="0.1" value="${s.voice_volume ?? 0.8}" style="width:90px;" />
-                <button class="mini-btn" id="set-voice-test">🔊 TEST VOICE</button>
+              <div class="row" style="gap:6px; align-items:center;">
+                <span class="kv-label">Optional Wake Word</span>
+                <input class="input" id="set-wake-word" value="${s.voice_wake_word || ""}" placeholder="e.g. Buddy (blank = always)" style="width:170px; padding:4px 8px; font-size:0.76rem;" />
               </div>
             </div>
+
+            <div class="mono muted" id="vc-last-heard" style="font-size:0.74rem; margin-top:4px;">
+              Voice Control ready — turn ON above to start listening.
+            </div>
+
+            <div class="grid-2" style="gap:10px; margin-top:8px;">
+              <div>
+                <div class="kv-label">Microphone (Audio Input)</div>
+                <select class="select" id="set-audio-in" style="margin-top:4px;">
+                  <option value="">System Default Microphone</option>
+                </select>
+              </div>
+              <div>
+                <div class="kv-label">Speakers / Headset (Audio Output)</div>
+                <select class="select" id="set-audio-out" style="margin-top:4px;">
+                  <option value="">System Default Output</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row" style="justify-content:space-between; align-items:center; gap:10px; margin-top:8px; padding-top:8px; border-top:1px solid var(--panel-border);">
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-voice-alerts" ${s.voice_alerts ? "checked" : ""} />
+                <span>Family-Friendly Co-Pilot Voice alerts</span>
+              </label>
+              <div class="row" style="gap:8px; align-items:center;">
+                <span class="kv-label">Vol</span>
+                <input type="range" id="set-voice-vol" min="0.2" max="1" step="0.1" value="${s.voice_volume ?? 0.8}" style="width:80px;" />
+                <button class="mini-btn" id="set-refresh-audio">🔄 REFRESH DEVICES</button>
+                <button class="mini-btn" id="set-voice-test">🔊 TEST</button>
+              </div>
+            </div>
+
+            <details style="margin-top:6px;">
+              <summary class="muted" style="cursor:pointer; font-size:0.76rem;">▸ View Supported Voice Commands</summary>
+              <div class="muted" style="font-size:0.74rem; margin-top:5px; line-height:1.5;">
+                <strong>Ship:</strong> "Flight ready", "Toggle power", "Engines", "Toggle shields", "Weapons", "Master mode", "Landing gear", "Request landing", "VTOL", "Lights", "Open doors", "Lock ports", "Coupled", "Cruise", "Quantum", "Ping", "Decoy", "Noise"<br/>
+                <strong>Shields &amp; Combat:</strong> "Shields front / back / left / right", "Balance shields", "Next sub target", "Reset hull", "Cycle hostiles", "Lock target", "Power weapons / engines / shields", "Reset power"<br/>
+                <strong>Extra:</strong> "Take photo", "Accept", "Decline", "Salute", "Wave", "Dance"
+              </div>
+            </details>
           </div>
         </section>
 
@@ -787,6 +837,88 @@ export function mountSettings(container, api, bootstrap) {
       }
     } catch {
       api.toast("Invalid JSON profile file");
+    }
+  });
+
+  // --- Voice Control & Audio Input/Output Device Pickers ---
+  const populateAudioDevices = async (askPerm = false) => {
+    const res = await listAudioDevices(askPerm);
+    if (res.error) {
+      if (askPerm) api.toast(res.error);
+      return;
+    }
+    const cur = api.getSettings();
+    const inSel = container.querySelector("#set-audio-in");
+    const outSel = container.querySelector("#set-audio-out");
+    if (inSel) {
+      inSel.innerHTML = `<option value="">System Default Microphone</option>` +
+        res.inputs.map((d) => `<option value="${d.id}" ${d.id === cur.audio_input_id ? "selected" : ""}>${d.label}</option>`).join("");
+    }
+    if (outSel) {
+      outSel.innerHTML = `<option value="">System Default Output</option>` +
+        res.outputs.map((d) => `<option value="${d.id}" ${d.id === cur.audio_output_id ? "selected" : ""}>${d.label}</option>`).join("");
+    }
+  };
+  populateAudioDevices(false);
+
+  setVoiceCallbacks({
+    onHeard: (text, matched) => {
+      const el = container.querySelector("#vc-last-heard");
+      if (el) {
+        el.textContent = matched
+          ? `Heard: "${text}" → ${matched.reply}`
+          : `Heard: "${text}" (no matching command)`;
+      }
+    },
+    onStatus: (listening, msg) => {
+      const b = container.querySelector("#vc-status-badge");
+      const cb = container.querySelector("#set-voice-control");
+      const topBtn = document.getElementById("btn-voice-pill");
+      if (b) {
+        b.textContent = listening ? "🎙 LISTENING" : (msg || "MIC OFF").toUpperCase();
+        b.className = `badge ${listening ? "badge-live" : "badge-demo"}`;
+      }
+      if (cb) cb.checked = !!listening;
+      if (topBtn) {
+        topBtn.classList.toggle("on", !!listening);
+        topBtn.textContent = listening ? "🎙 Listening" : "🎙 Voice";
+      }
+    },
+  });
+
+  container.querySelector("#set-refresh-audio")?.addEventListener("click", async () => {
+    await populateAudioDevices(true);
+    api.toast("Audio input & output devices refreshed!");
+  });
+
+  container.querySelector("#set-audio-in")?.addEventListener("change", async (e) => {
+    await api.updateSettings({ audio_input_id: e.target.value });
+    api.toast("Microphone input saved!");
+    if (isVoiceControlListening()) {
+      await startVoiceControl(api, api.getSettings);
+    }
+  });
+
+  container.querySelector("#set-audio-out")?.addEventListener("change", async (e) => {
+    setAudioOutputDevice(e.target.value);
+    await api.updateSettings({ audio_output_id: e.target.value });
+    api.toast("Audio output device saved!");
+  });
+
+  container.querySelector("#set-wake-word")?.addEventListener("change", (e) => {
+    api.updateSettings({ voice_wake_word: e.target.value.trim() });
+    api.toast(e.target.value.trim() ? `Wake word set to "${e.target.value.trim()}"` : "Wake word cleared (instant commands)");
+  });
+
+  container.querySelector("#set-voice-control")?.addEventListener("change", async (e) => {
+    if (e.target.checked) {
+      await populateAudioDevices(true);
+      const ok = await startVoiceControl(api, api.getSettings);
+      if (ok) api.toast("Voice Control ON — speak any ship command!");
+      else e.target.checked = false;
+    } else {
+      stopVoiceControl();
+      api.toast("Voice Control OFF");
     }
   });
 

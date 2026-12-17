@@ -13,7 +13,13 @@ import { mountPhoto, updatePhoto } from "./modules/photo.js";
 import { mountServer, updateServer } from "./modules/server.js";
 import { mountLogs, updateLogs } from "./modules/logs.js";
 import { mountSettings, updateSettings } from "./modules/settings.js";
-import { checkVoiceAndRefineryAlerts } from "./voice.js";
+import {
+  checkVoiceAndRefineryAlerts,
+  isVoiceControlListening,
+  setAudioOutputDevice,
+  startVoiceControl,
+  stopVoiceControl,
+} from "./voice.js";
 
 const params = new URLSearchParams(window.location.search);
 const isPopout = params.get("popout") === "1";
@@ -120,6 +126,9 @@ function applySettingsVisuals() {
   document.querySelectorAll(".mfd-grid").forEach((g) => {
     g.classList.toggle("locked-overlay", !!settings.cockpit_lock);
   });
+
+  // Sync preferred Audio Output device
+  setAudioOutputDevice(settings.audio_output_id || "");
 
   // Subtle statusbar DEBUG pill when Debug Mode is active
   const dbgBadge = document.getElementById("status-debug-badge");
@@ -417,6 +426,17 @@ async function init() {
   document.getElementById("btn-update-pill")?.addEventListener("click", () => {
     setActiveTab("settings");
     panes.settings._switchSection?.("updates");
+  });
+
+  // Top-bar quick Voice Control toggle
+  document.getElementById("btn-voice-pill")?.addEventListener("click", async () => {
+    if (isVoiceControlListening()) {
+      stopVoiceControl();
+      toast("Voice Control OFF");
+    } else {
+      const ok = await startVoiceControl(api, api.getSettings);
+      if (ok) toast("🎙 Voice Control ON — speak any ship command!");
+    }
   });
 
   // Top-bar quick profile switcher

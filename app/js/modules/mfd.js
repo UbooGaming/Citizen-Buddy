@@ -4,6 +4,8 @@
  * when AUTO is enabled, or lets you switch decks manually in 1 tap.
  */
 
+import { applySinkId } from "../voice.js";
+
 const CORE_DECKS = [
   {
     title: "Power & Core Systems",
@@ -894,6 +896,7 @@ export function mountMfd(container, api) {
       const vol = Number(container.querySelector("#snd-vol")?.value || 0.85);
       const audio = new Audio(`/api/sounds/file/${encodeURIComponent(fname)}`);
       audio.volume = Math.max(0.05, Math.min(1, vol));
+      await applySinkId(audio);
       activeAudios.add(audio);
       audio.addEventListener("ended", () => activeAudios.delete(audio));
       audio.play().catch(() => api.toast("Could not play audio clip"));
