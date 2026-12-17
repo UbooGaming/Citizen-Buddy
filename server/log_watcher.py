@@ -15,13 +15,37 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional
 
 TS_RE = re.compile(r"^<(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)>")
-HANDLE_RE = re.compile(r"(?:AccountLoginCharacterStatus|Nickname|PlayerName|handle)[=:\s\"']+([A-Za-z0-9_\-]{3,32})", re.IGNORECASE)
-SHARD_RE = re.compile(r"(?:shard|server|instance)[_\s]?(?:id|name)?[=:\s\"']+([A-Za-z0-9_\-\.]{4,48})", re.IGNORECASE)
+NICKNAME_RE = re.compile(r'nickname="([^"]{2,32})"', re.IGNORECASE)
+CHAR_NAME_RE = re.compile(r"<AccountLoginCharacterStatus_Character>.*?\-\s*name\s+([A-Za-z0-9_\-]{2,32})\s*\-", re.IGNORECASE)
+JOIN_SHARD_RE = re.compile(r"shard\[([A-Za-z0-9_\-]+)\]", re.IGNORECASE)
+UPDATE_SHARD_RE = re.compile(r"New Shard Id:\s*([A-Za-z0-9_\-]+)", re.IGNORECASE)
 ZONE_RE = re.compile(r"(?:RequestLocationInventory|Zone|Location|ObjectContainer)[=:\s\"'\[]+([A-Za-z0-9_\- ]{3,48})", re.IGNORECASE)
 DEATH_RE = re.compile(r"<Actor Death> CActor::Kill: '([^']+)' \[.*?\] in zone '([^']+)' killed by '([^']+)' \[.*?\] using '([^']+)'", re.IGNORECASE)
 DESTROY_RE = re.compile(r"<Vehicle Destruction> CVehicle::OnAdvanceDestroyLevel: Vehicle '([^']+)' .*? in zone '([^']+)' .*? caused by '([^']+)'", re.IGNORECASE)
 SPAWN_RE = re.compile(r"<Spawn Flow>.*?player '([^']+)'", re.IGNORECASE)
 MISSION_RE = re.compile(r"(?:Mission|Contract)\s+(?:Accepted|Completed|Failed|Updated|Shared)[^\r\n]{0,120}", re.IGNORECASE)
+
+
+def format_shard_info(shard_id: str) -> Dict[str, str]:
+    """Turn 'pub_use1b_13165946_410' into friendly region + short shard number."""
+    if not shard_id or shard_id == "—":
+        return {"region": "—", "short": "—"}
+    s = shard_id.strip().rstrip(".")
+    sl = s.lower()
+    region = "PU"
+    if "use1" in sl or "use2" in sl or "us_east" in sl:
+        region = "US-East"
+    elif "usw1" in sl or "usw2" in sl or "us_west" in sl:
+        region = "US-West"
+    elif "euw" in sl or "euc" in sl or "eu_" in sl:
+        region = "EU"
+    elif "apne" in sl or "apse" in sl or "asia" in sl:
+        region = "Asia"
+    elif "aus" in sl or "apse2" in sl:
+        region = "AUS"
+    parts = s.split("_")
+    num = f"#{parts[-1]}" if parts and parts[-1].isdigit() else s
+    return {"region": region, "short": f"{region} • Shard {num}"}
 
 
 class GameLogWatcher:
@@ -66,14 +90,20 @@ class GameLogWatcher:
         )
 
     def _parse_initial_tail(self) -> None:
-        """Read the last ~256KB of Game.log on startup so recent context is immediately populated."""
+        """Scan Game.log for session login/shard header, then parse recent tail events."""
         if not self.log_path or not self.log_path.exists():
             return
         try:
             size = self.log_path.stat().st_size
             read_from = max(0, size - 262_144)
             with self.log_path.open("r", encoding="utf-8", errors="ignore") as f:
+                # Quick pass over header/login lines for handle & shard even in large logs
                 if read_from > 0:
+                    for line in f:
+                        if "nickname=" in line or "AccountLoginCharacterStatus_Character" in line or "<Join PU>" in line or "<Update Shard Id>" in line:
+                            self._extract_identity_and_shard(line)
+                        if f.tell() >= read_from:
+                            break
                     f.seek(read_from)
                     f.readline()  # align to next full line
                 for line in f:
@@ -83,21 +113,22 @@ class GameLogWatcher:
         except OSError:
             pass
 
+    def _extract_identity_and_shard(self, line: str) -> None:
+        m = NICKNAME_RE.search(line) or CHAR_NAME_RE.search(line)
+        if m:
+            self.player_handle = m.group(1).strip()
+        sm = JOIN_SHARD_RE.search(line) or UPDATE_SHARD_RE.search(line)
+        if sm:
+            self.shard_id = sm.group(1).strip().rstrip(".")
+
     def _process_line(self, line: str) -> None:
         if not line:
             return
         ts_match = TS_RE.match(line)
         ts_short = ts_match.group(1)[11:19] if ts_match else time.strftime("%H:%M:%S")
 
-        if "AccountLoginCharacterStatus" in line or "Nickname" in line:
-            m = HANDLE_RE.search(line)
-            if m and len(m.group(1)) >= 3 and m.group(1).lower() not in ("true", "false", "null", "none"):
-                self.player_handle = m.group(1)
-
-        if "shard" in line.lower() and ("pub_" in line.lower() or "use1" in line.lower() or "euw1" in line.lower() or "apne" in line.lower() or "shard" in line.lower()):
-            m = SHARD_RE.search(line)
-            if m and len(m.group(1)) >= 5:
-                self.shard_id = m.group(1)
+        if "nickname=" in line or "AccountLoginCharacterStatus_Character" in line or "shard[" in line or "New Shard Id:" in line:
+            self._extract_identity_and_shard(line)
 
         dm = DEATH_RE.search(line)
         if dm:
@@ -166,11 +197,14 @@ class GameLogWatcher:
             await asyncio.sleep(1.0)
 
     def snapshot(self) -> Dict[str, Any]:
+        sinfo = format_shard_info(self.shard_id)
         return {
             "channel": self.channel,
             "log_path": str(self.log_path) if self.log_path else None,
             "player_handle": self.player_handle,
             "shard_id": self.shard_id,
+            "shard_region": sinfo["region"],
+            "shard_label": sinfo["short"],
             "last_zone": self.last_zone,
             "session_uptime_sec": int(time.time() - self.session_start),
             "kills": self.kills,

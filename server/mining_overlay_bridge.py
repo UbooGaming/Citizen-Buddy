@@ -168,7 +168,17 @@ class MiningOverlayBridge:
         """Match a live Star Citizen telemetry/Game.log location string to a 4.10.3 mining DB (system, place)."""
         if not raw_text or raw_text.strip() in ("—", "-"):
             return None
-        norm = re.sub(r"[^a-z0-9]+", " ", raw_text.lower()).strip()
+        # Expand internal SC station/zone codes (e.g. RR_P3_L1 -> PYR3-L1, RR_HUR_L1 -> HUR-L1)
+        expanded = raw_text
+        m_pyro_l = re.search(r"\b(?:rr_)?p([1-6])_?l([1-5])\b", raw_text, re.IGNORECASE)
+        if m_pyro_l:
+            expanded = f"PYR{m_pyro_l.group(1)}-L{m_pyro_l.group(2)}"
+        else:
+            m_st_l = re.search(r"\b(?:rr_)?(hur|cru|arc|mic)_?l([1-5])\b", raw_text, re.IGNORECASE)
+            if m_st_l:
+                expanded = f"{m_st_l.group(1).upper()}-L{m_st_l.group(2)}"
+
+        norm = re.sub(r"[^a-z0-9]+", " ", expanded.lower()).strip()
         if not norm:
             return None
         compact = norm.replace(" ", "")

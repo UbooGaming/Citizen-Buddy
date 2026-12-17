@@ -112,9 +112,14 @@ export function updateOnFoot(container, state) {
 
   setText("of-btemp", `${c.body_temp_c} °C`);
   setText("of-atemp", `${c.ambient_temp_c} °C`);
-  setText("of-loc", c.location || log.last_zone || "Stanton");
+  const detLoc = state.mining_overlay && state.mining_overlay.detected_location;
+  const friendlyLoc = (detLoc && detLoc.place_name)
+    ? `${detLoc.place_name} (${(detLoc.system || "").toUpperCase()})`
+    : (c.location || log.last_zone || "Stanton");
+  setText("of-loc", friendlyLoc);
   setText("of-auec", `${Number(c.auec || 0).toLocaleString()} aUEC`);
-  setText("of-handle-shard", `${log.player_handle || "Citizen"}  •  ${log.shard_id || "—"}`);
+  const shardDisp = log.shard_label && log.shard_label !== "—" ? `${log.shard_label} (${log.shard_id})` : (log.shard_id || "—");
+  setText("of-handle-shard", `${log.player_handle || "Citizen"}  •  ${shardDisp}`);
 
   const csBadge = container.querySelector("#of-cs");
   if (csBadge) {
