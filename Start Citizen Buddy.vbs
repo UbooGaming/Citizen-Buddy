@@ -10,9 +10,9 @@ sh.CurrentDirectory = root
 venvPyw = root & "\.venv\Scripts\pythonw.exe"
 port = "8765"
 
-' First-time setup (no .venv yet): run Start Citizen Buddy.cmd visibly so setup progress is shown
+' First-time setup (no .venv yet): run tools\first_time_setup.cmd visibly so setup progress is shown
 If Not fso.FileExists(venvPyw) Then
-    sh.Run "cmd.exe /c """ & root & "\Start Citizen Buddy.cmd""", 1, False
+    sh.Run "cmd.exe /c """ & root & "\tools\first_time_setup.cmd""", 1, False
     WScript.Quit 0
 End If
 

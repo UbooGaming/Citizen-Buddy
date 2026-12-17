@@ -1,7 +1,8 @@
 @echo off
 setlocal
-title Citizen Buddy - Star Citizen Live Cockpit
-cd /d "%~dp0"
+title Citizen Buddy - First-Time Setup
+cd /d "%~dp0.."
+set "ROOT=%CD%"
 
 set "PORT=8765"
 if not "%CITIZEN_BUDDY_PORT%"=="" set "PORT=%CITIZEN_BUDDY_PORT%"
@@ -15,8 +16,8 @@ echo.
 
 :: 1. Locate Python (prefer bundled signed runtime, else system Python)
 set "PY_CMD="
-if exist "%~dp0runtime\python.exe" (
-    set "PY_CMD=%~dp0runtime\python.exe"
+if exist "%ROOT%\runtime\python.exe" (
+    set "PY_CMD=%ROOT%\runtime\python.exe"
     goto :found_python
 )
 where python >nul 2>&1
@@ -56,16 +57,16 @@ exit /b 1
 
 :found_python
 :: 2. Auto-create isolated virtual environment and install deps on first launch
-set "VENV_PY=%~dp0.venv\Scripts\python.exe"
+set "VENV_PY=%ROOT%\.venv\Scripts\python.exe"
 if exist "%VENV_PY%" goto :launch_app
 
 echo [SETUP] First-time setup: creating local Python environment...
-%PY_CMD% -m venv "%~dp0.venv"
+%PY_CMD% -m venv "%ROOT%\.venv"
 if %errorlevel% neq 0 goto :venv_fail
 
 echo [SETUP] Installing dependencies: FastAPI, Uvicorn, gRPC...
 "%VENV_PY%" -m pip install --upgrade pip --quiet
-"%VENV_PY%" -m pip install -r "%~dp0requirements.txt" --quiet
+"%VENV_PY%" -m pip install -r "%ROOT%\requirements.txt" --quiet
 if %errorlevel% neq 0 goto :pip_fail
 
 echo [SETUP] Complete!
@@ -84,19 +85,19 @@ exit /b 1
 
 :launch_app
 set "URL=http://127.0.0.1:%PORT%"
-set "VENV_PYW=%~dp0.venv\Scripts\pythonw.exe"
+set "VENV_PYW=%ROOT%\.venv\Scripts\pythonw.exe"
 if not exist "%VENV_PYW%" set "VENV_PYW=%VENV_PY%"
 
 echo [INFO] Closing any previous Citizen Buddy session...
 powershell -NoProfile -Command "$c=Get-NetTCPConnection -LocalPort %PORT% -State Listen -ErrorAction SilentlyContinue; foreach($x in $c){ Stop-Process -Id $x.OwningProcess -Force -ErrorAction SilentlyContinue }; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'Citizen Buddy.*(run_silent\.py|app-profile)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 400" >nul 2>&1
 
 echo [INFO] Starting Citizen Buddy silently in the background...
-if not exist "%~dp0data" mkdir "%~dp0data"
+if not exist "%ROOT%\data" mkdir "%ROOT%\data"
 
 :: Start server silently with pythonw.exe (zero console window)
-start "" "%VENV_PYW%" "%~dp0server\run_silent.py" %PORT%
+start "" "%VENV_PYW%" "%ROOT%\server\run_silent.py" %PORT%
 
 :: Open the Edge/Chrome --app cockpit window silently and exit this console
-start "" "%VENV_PYW%" "%~dp0server\open_window.py" "%URL%"
+start "" "%VENV_PYW%" "%ROOT%\server\open_window.py" "%URL%"
 endlocal
 exit /b 0

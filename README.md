@@ -6,7 +6,7 @@ Works seamlessly on **PC monitors**, **32:9 ultrawide touchscreens** (e.g. Corsa
 
 ## Quick Start (Zero-EXE)
 
-1. Double-click **`Start Citizen Buddy.cmd`**.
+1. Double-click **`Start Citizen Buddy.vbs`** (no black console window!).
    - On first run, it automatically creates a local `.venv` and installs the lightweight Python packages (`fastapi`, `uvicorn`, `grpcio`).
    - It launches Citizen Buddy in a clean, frameless Edge/Chrome `--app` cockpit window.
 2. Open the **SETUP** tab:
