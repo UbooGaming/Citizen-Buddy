@@ -172,7 +172,7 @@ export function mountPhoto(container, api) {
     const camBtn = e.target.closest("[data-photo-keybind]");
     if (!camBtn) return;
     if (api.getSettings().cockpit_lock) {
-      api.toast("Cockpit is LOCKED — hold LOCKED button to unlock");
+      api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
       return;
     }
     const res = await fetch("/api/action", {

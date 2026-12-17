@@ -798,7 +798,7 @@ export function mountMfd(container, api) {
     const emoteTile = e.target.closest("[data-emote-cmd]");
     if (emoteTile) {
       if (api.getSettings().cockpit_lock) {
-        api.toast("Cockpit is LOCKED — hold LOCKED button to unlock");
+        api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
         return;
       }
       const cmd = emoteTile.dataset.emoteCmd;
@@ -840,7 +840,7 @@ export function mountMfd(container, api) {
     const combatBtn = e.target.closest("[data-combat-toggle]");
     if (combatBtn) {
       if (api.getSettings().cockpit_lock) {
-        api.toast("Cockpit is LOCKED — hold LOCKED button to unlock");
+        api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
         return;
       }
       const combatMacro = container._macros.find((m) => m.id === "combat") || DEFAULT_MACROS[0];
@@ -877,7 +877,7 @@ export function mountMfd(container, api) {
     const customBtn = e.target.closest("[data-custom-keybind]");
     if (customBtn) {
       if (api.getSettings().cockpit_lock) {
-        api.toast("Cockpit is LOCKED — hold LOCKED button to unlock");
+        api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
         return;
       }
       const res = await fetch("/api/action", {

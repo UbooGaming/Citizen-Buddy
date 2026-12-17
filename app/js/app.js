@@ -113,7 +113,7 @@ function applySettingsVisuals() {
   const lockBtn = document.getElementById("btn-cockpit-lock");
   if (lockBtn) {
     lockBtn.classList.toggle("locked", !!settings.cockpit_lock);
-    lockBtn.textContent = settings.cockpit_lock ? "🔒 Locked (Hold)" : "🔓 Unlocked";
+    lockBtn.textContent = settings.cockpit_lock ? "🔒 Locked (2× Tap)" : "🔓 Unlocked";
   }
 
   // Visually lock interactive MFD grids when cockpit lock is on
@@ -151,7 +151,7 @@ async function updateSettingsRemote(updates) {
 
 async function triggerAction(actionId) {
   if (settings.cockpit_lock && !actionId.startsWith("demo_mode_")) {
-    toast("Cockpit is LOCKED — hold LOCKED button for 1s to unlock");
+    toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
     return;
   }
   const res = await fetch("/api/action", {
@@ -449,28 +449,25 @@ async function init() {
     toast(`Auto-Switch ${!settings.auto_switch ? "ON" : "OFF"}`);
   });
 
-  // Cockpit Lock (instant lock, hold 0.8s to unlock so you never bump it!)
+  // Cockpit Lock (1 tap to lock, double-tap within 450ms to unlock — mobile friendly!)
   const lockBtn = document.getElementById("btn-cockpit-lock");
-  const startHold = () => {
+  let lastLockTap = 0;
+  lockBtn?.addEventListener("click", () => {
     if (!settings.cockpit_lock) {
       updateSettingsRemote({ cockpit_lock: true });
-      toast("Cockpit buttons LOCKED");
+      toast("Cockpit buttons LOCKED — double-tap to unlock");
       return;
     }
-    lockHoldTimer = setTimeout(() => {
+    const now = Date.now();
+    if (now - lastLockTap <= 450) {
+      lastLockTap = 0;
       updateSettingsRemote({ cockpit_lock: false });
       toast("Cockpit buttons UNLOCKED");
-    }, 800);
-  };
-  const cancelHold = () => {
-    if (lockHoldTimer) {
-      clearTimeout(lockHoldTimer);
-      lockHoldTimer = null;
+    } else {
+      lastLockTap = now;
+      toast("Tap once more to UNLOCK cockpit");
     }
-  };
-  lockBtn.addEventListener("mousedown", startHold);
-  lockBtn.addEventListener("touchstart", startHold, { passive: true });
-  ["mouseup", "mouseleave", "touchend", "touchcancel"].forEach((ev) => lockBtn.addEventListener(ev, cancelHold));
+  });
 
   // Pin Always-On-Top toggle (for floating over borderless Star Citizen)
   let pinned = false;

@@ -1176,6 +1176,12 @@ body.tablet-max .quickstart-strip {
 body.tablet-max .topbar {
   padding: 4px 10px;
 }
+.icon-btn, .tab-btn, .mfd-btn, .btn {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
 
 /* Friendly Top-Bar "More" Popover Menu */
 .more-menu-wrap {
