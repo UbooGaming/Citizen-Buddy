@@ -40,7 +40,7 @@ from .keybind_sender import CORE_ACTION_KEYBINDS, send_keybind
 from .log_watcher import GameLogWatcher
 from .mining_data import GADGETS, LASER_HEADS, RS_SIGNATURES, calculate_rock_break, identify_rs_signature
 from .mining_overlay_bridge import MiningOverlayBridge
-from .photo_studio import PhotoStudio
+from .photo_studio import PhotoStudio, browse_folder_dialog
 from .sc_detect import detect_installations, toggle_user_cfg_telemetry
 from .streamdeck_bridge import StreamDeckManager
 from .win_chrome import (
@@ -88,7 +88,11 @@ demo_sim = DemoSimulator()
 displayinfo_reader = DisplayInfoReader()
 mining_bridge = MiningOverlayBridge()
 streamdeck_mgr = StreamDeckManager()
-photo_studio = PhotoStudio(get_context_tag=lambda: (mining_bridge.detected_location.get("place_name") or log_watcher.last_zone or "SC"))
+photo_studio = PhotoStudio(
+    get_context_tag=lambda: (mining_bridge.detected_location.get("place_name") or log_watcher.last_zone or "SC"),
+    folder=settings_state.get("photo_folder", ""),
+    prefix=settings_state.get("photo_prefix", ""),
+)
 ws_clients: Set[WebSocket] = set()
 cached_installations: List[Dict[str, Any]] = []
 
@@ -273,6 +277,11 @@ class RefineryOrderReq(BaseModel):
 
 class TopmostReq(BaseModel):
     enabled: bool = True
+
+
+class PhotoConfigReq(BaseModel):
+    folder: str = ""
+    prefix: str = ""
 
 
 # --- REST API Routes ---
@@ -557,6 +566,23 @@ async def api_photo_file(filename: str) -> FileResponse:
 @app.post("/api/photo/open-folder")
 async def api_photo_open_folder() -> Dict[str, Any]:
     return photo_studio.open_folder()
+
+
+@app.post("/api/photo/settings")
+async def api_photo_settings(req: PhotoConfigReq) -> Dict[str, Any]:
+    settings_state.update(save_settings({"photo_folder": req.folder.strip(), "photo_prefix": req.prefix.strip()}))
+    snap = photo_studio.configure(folder=req.folder, prefix=req.prefix)
+    return {"ok": True, "photo_studio": snap, "message": f"Photo Studio saved ({snap['folder']})"}
+
+
+@app.post("/api/photo/browse-folder")
+async def api_photo_browse_folder() -> Dict[str, Any]:
+    chosen = await asyncio.to_thread(browse_folder_dialog, str(photo_studio.get_shots_dir()))
+    if not chosen:
+        return {"ok": False, "cancelled": True}
+    settings_state.update(save_settings({"photo_folder": chosen}))
+    snap = photo_studio.configure(folder=chosen)
+    return {"ok": True, "folder": chosen, "photo_studio": snap, "message": f"Screenshots folder set to {chosen}"}
 
 
 @app.websocket("/ws/streamdeck")

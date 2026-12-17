@@ -1,9 +1,9 @@
-"""
+r"""
 Citizen Buddy Lossless 4K PNG Photo Studio (ReShade Screenshot Replacement).
 
 Captures full native resolution (DPI-aware, e.g. 3840x2160) raw BGRA frames
-and encodes 100% lossless RGB PNGs directly to Pictures\Citizen Buddy Shots\
-using Python's stdlib zlib/struct (zero extra dependencies, zero JPEG artifacts).
+and encodes 100% lossless RGB PNGs directly to your chosen folder (default:
+Pictures\Citizen Buddy Shots\) using Python's stdlib zlib/struct.
 Also supports an optional Windows kernel PrtSc hotkey so pressing PrtSc in-game
 automatically snaps a lossless PNG.
 """
@@ -40,10 +40,35 @@ VK_SNAPSHOT = 0x2C  # Print Screen
 MOD_NOREPEAT = 0x4000
 
 
-def _shots_dir() -> Path:
+def _default_shots_dir() -> Path:
     pics = Path.home() / "Pictures" / "Citizen Buddy Shots"
     pics.mkdir(parents=True, exist_ok=True)
     return pics
+
+
+def browse_folder_dialog(initial_dir: str = "") -> Optional[str]:
+    """Open the native Windows FolderBrowserDialog and return the chosen path (or None)."""
+    init_escaped = str(initial_dir or _default_shots_dir()).replace("'", "''")
+    ps = (
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+        "$d.Description = 'Choose where Citizen Buddy saves lossless PNG screenshots'; "
+        f"$d.SelectedPath = '{init_escaped}'; "
+        "$d.ShowNewFolderButton = $true; "
+        "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath }"
+    )
+    try:
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", ps],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        chosen = (res.stdout or "").strip()
+        return chosen if chosen else None
+    except Exception:
+        return None
 
 
 def _enable_dpi() -> None:
@@ -92,13 +117,42 @@ def _safe_tag(text: str) -> str:
 
 
 class PhotoStudio:
-    def __init__(self, get_context_tag: Optional[Callable[[], str]] = None) -> None:
+    def __init__(
+        self,
+        get_context_tag: Optional[Callable[[], str]] = None,
+        folder: str = "",
+        prefix: str = "",
+    ) -> None:
         self._get_context_tag = get_context_tag
         self._lock = threading.Lock()
+        self.custom_folder: str = (folder or "").strip()
+        self.filename_prefix: str = (prefix or "").strip()
         self.prtsc_enabled: bool = False
         self.last_capture: Optional[Dict[str, Any]] = None
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+
+    def get_shots_dir(self) -> Path:
+        with self._lock:
+            cf = self.custom_folder
+        if cf:
+            try:
+                p = Path(cf).expanduser()
+                p.mkdir(parents=True, exist_ok=True)
+                return p
+            except OSError:
+                pass
+        return _default_shots_dir()
+
+    def configure(self, folder: Optional[str] = None, prefix: Optional[str] = None) -> Dict[str, Any]:
+        with self._lock:
+            if folder is not None:
+                self.custom_folder = folder.strip()
+            if prefix is not None:
+                self.filename_prefix = prefix.strip()
+        # Ensure directory exists
+        self.get_shots_dir()
+        return self.snapshot()
 
     def start_background(self) -> None:
         if self._thread is not None:
@@ -123,9 +177,12 @@ class PhotoStudio:
         png_bytes = _encode_bgra_to_lossless_png(bgra, mw, mh)
 
         ctx = _safe_tag(tag or (self._get_context_tag() if self._get_context_tag else ""))
+        with self._lock:
+            pref = _safe_tag(self.filename_prefix)
         ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        fname = f"{ts}_{ctx}.png" if ctx else f"{ts}.png"
-        out_path = _shots_dir() / fname
+        name_parts = [p for p in (pref, ts, ctx) if p]
+        fname = "_".join(name_parts) + ".png"
+        out_path = self.get_shots_dir() / fname
         out_path.write_bytes(png_bytes)
 
         elapsed_ms = int((time.time() - t0) * 1000)
@@ -145,7 +202,7 @@ class PhotoStudio:
         return info
 
     def list_recent(self, limit: int = 12) -> List[Dict[str, Any]]:
-        d = _shots_dir()
+        d = self.get_shots_dir()
         files = sorted(d.glob("*.png"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]
         out: List[Dict[str, Any]] = []
         for p in files:
@@ -165,13 +222,14 @@ class PhotoStudio:
 
     def get_file_path(self, filename: str) -> Optional[Path]:
         safe = Path(filename).name
-        p = (_shots_dir() / safe).resolve()
-        if str(p).startswith(str(_shots_dir().resolve())) and p.is_file():
+        d = self.get_shots_dir().resolve()
+        p = (d / safe).resolve()
+        if str(p).startswith(str(d)) and p.is_file():
             return p
         return None
 
     def open_folder(self) -> Dict[str, Any]:
-        d = _shots_dir()
+        d = self.get_shots_dir()
         try:
             subprocess.Popen(["explorer.exe", str(d)])
             return {"ok": True, "path": str(d), "message": f"Opened {d}"}
@@ -206,10 +264,12 @@ class PhotoStudio:
             user32.UnregisterHotKey(None, HK_PRTSC)
 
     def snapshot(self) -> Dict[str, Any]:
+        folder_str = str(self.get_shots_dir())
         with self._lock:
             return {
                 "capture_available": CAPTURE_AVAILABLE,
                 "prtsc_enabled": self.prtsc_enabled,
-                "folder": str(_shots_dir()),
+                "folder": folder_str,
+                "prefix": self.filename_prefix,
                 "last_capture": self.last_capture,
             }

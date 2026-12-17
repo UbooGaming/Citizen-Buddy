@@ -213,7 +213,23 @@ export function mountMfd(container, api) {
               <span class="badge badge-live">LOSSLESS RGB PNG</span>
             </div>
             <div class="muted" style="font-size:0.8rem;">
-              Captures full native resolution (4K / 1440p / 1080p) lossless PNGs directly to <code>Pictures\Citizen Buddy Shots\</code> with automatic timestamp &amp; location naming — zero JPEG compression.
+              Captures full native resolution (4K / 1440p / 1080p) lossless PNGs — zero JPEG compression.
+            </div>
+            <div class="col" style="gap:6px;">
+              <div>
+                <div class="kv-label">Save Folder</div>
+                <div class="row" style="gap:6px; flex-wrap:nowrap;">
+                  <input class="input" id="ph-folder" placeholder="Pictures\\Citizen Buddy Shots" style="flex:1;" />
+                  <button class="btn btn-sm" id="ph-btn-browse">BROWSE</button>
+                </div>
+              </div>
+              <div class="row" style="gap:6px; align-items:flex-end;">
+                <div style="flex:1;">
+                  <div class="kv-label">Filename Prefix (Optional)</div>
+                  <input class="input" id="ph-prefix" placeholder="e.g. Uboo_SC  →  Uboo_SC_2026-12-17_PYR3-L1.png" />
+                </div>
+                <button class="btn btn-sm btn-ok" id="ph-btn-save-cfg">SAVE</button>
+              </div>
             </div>
             <div class="row" style="gap:8px;">
               <button class="btn btn-ok" id="ph-btn-capture">CAPTURE LOSSLESS PNG</button>
@@ -293,6 +309,28 @@ export function mountMfd(container, api) {
   container.querySelector("#ph-btn-folder").addEventListener("click", async () => {
     const res = await fetch("/api/photo/open-folder", { method: "POST" }).then((r) => r.json());
     api.toast(res.message || res.error || "Opened folder");
+  });
+
+  container.querySelector("#ph-btn-browse").addEventListener("click", async () => {
+    api.toast("Choose a screenshots folder in the Windows dialog...");
+    const res = await fetch("/api/photo/browse-folder", { method: "POST" }).then((r) => r.json());
+    if (res.ok && res.folder) {
+      container.querySelector("#ph-folder").value = res.folder;
+      api.toast(res.message || "Folder updated");
+      refreshGallery();
+    }
+  });
+
+  container.querySelector("#ph-btn-save-cfg").addEventListener("click", async () => {
+    const folder = container.querySelector("#ph-folder").value.trim();
+    const prefix = container.querySelector("#ph-prefix").value.trim();
+    const res = await fetch("/api/photo/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folder, prefix }),
+    }).then((r) => r.json());
+    api.toast(res.message || "Photo Studio settings saved");
+    refreshGallery();
   });
 
   container._prtscEnabled = false;
@@ -429,9 +467,16 @@ export function updateMfd(container, state) {
     if (sub) sub.textContent = label;
   }
 
-  // Update Photo Studio PrtSc button & last capture readout
+  // Update Photo Studio PrtSc button, folder/prefix & last capture readout
   const ps = state.photo_studio || {};
   container._prtscEnabled = !!ps.prtsc_enabled;
+  if (!container._phSynced && ps.folder) {
+    container._phSynced = true;
+    const fInp = container.querySelector("#ph-folder");
+    const pInp = container.querySelector("#ph-prefix");
+    if (fInp && document.activeElement !== fInp) fInp.value = ps.folder || "";
+    if (pInp && document.activeElement !== pInp) pInp.value = ps.prefix || "";
+  }
   const prtBtn = container.querySelector("#ph-btn-prtsc");
   if (prtBtn) {
     prtBtn.textContent = ps.prtsc_enabled ? "PRTSC HOTKEY: ON" : "PRTSC HOTKEY: OFF";
