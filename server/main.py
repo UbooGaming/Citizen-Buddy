@@ -191,6 +191,14 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Citizen Buddy", version="0.1.0", lifespan=lifespan)
 
 
+@app.middleware("http")
+async def _no_cache_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
 # --- Pydantic Request Models ---
 
 class TelemetryToggleReq(BaseModel):
