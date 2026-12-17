@@ -39,7 +39,7 @@ def format_shard_info(shard_id: str) -> Dict[str, str]:
         region = "US-West"
     elif "euw" in sl or "euc" in sl or "eu_" in sl:
         region = "EU"
-    elif "apne" in sl or "apse" in sl or "asia" in sl:
+    elif "apne" in sl or "apse" in sl or "ape1" in sl or "ape2" in sl or "asia" in sl:
         region = "Asia"
     elif "aus" in sl or "apse2" in sl:
         region = "AUS"
