@@ -636,6 +636,16 @@ body.popout #btn-popout {
   height: 204px;
   filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.22));
 }
+.shield-tap {
+  cursor: pointer;
+  transition: opacity 0.12s ease, filter 0.12s ease;
+}
+.shield-tap:hover {
+  filter: drop-shadow(0 0 10px var(--accent)) brightness(1.22);
+}
+.shield-tap:active {
+  opacity: 0.65;
+}
 
 /* Master Caution Annunciator Panel */
 .annunciator-grid {

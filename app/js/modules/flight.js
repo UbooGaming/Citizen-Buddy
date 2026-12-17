@@ -107,36 +107,59 @@ export function mountFlight(container, api) {
           <span class="panel-sub" id="fl-ship-maker">ANVIL</span>
         </div>
 
-        <div class="holo-shield-wrap">
+        <div class="holo-shield-wrap" style="flex-direction:column; gap:2px;">
           <svg viewBox="0 0 280 216">
             <!-- Outer Radar Rings -->
             <circle cx="140" cy="108" r="76" fill="none" stroke="rgba(56,189,248,0.10)" stroke-width="1" stroke-dasharray="3 4"/>
             <circle cx="140" cy="108" r="54" fill="none" stroke="rgba(56,189,248,0.08)" stroke-width="1"/>
 
-            <!-- 4 Curved Shield Quadrant Arcs (radius 72 around 140,108) -->
-            <path id="arc-sh-f" d="M 96 51 A 72 72 0 0 1 184 51" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
-            <path id="arc-sh-b" d="M 184 165 A 72 72 0 0 1 96 165" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
-            <path id="arc-sh-l" d="M 83 152 A 72 72 0 0 1 83 64" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
-            <path id="arc-sh-r" d="M 197 64 A 72 72 0 0 1 197 152" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
-
-            <!-- Top-Down Fighter Hologram Silhouette -->
-            <g opacity="0.92">
-              <polygon points="140,55 152,87 180,121 176,133 152,121 148,145 140,139 132,145 128,121 104,133 100,121 128,87"
-                fill="rgba(56,189,248,0.18)" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/>
-              <polygon points="140,69 145,95 140,99 135,95" fill="rgba(125,211,252,0.45)"/>
-              <line x1="140" y1="55" x2="140" y2="139" stroke="rgba(125,211,252,0.3)" stroke-width="1"/>
+            <!-- Interactive Front Shield Tap Zone (NUM8) -->
+            <g class="shield-tap" data-action="shield_front">
+              <title>Tap to boost Front Shield (NUM8)</title>
+              <path d="M 90 46 A 78 78 0 0 1 190 46" fill="none" stroke="transparent" stroke-width="32"/>
+              <path id="arc-sh-f" d="M 96 51 A 72 72 0 0 1 184 51" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
+              <text id="fl-sh-f" x="140" y="20" text-anchor="middle" fill="#e6f1fb" font-family="Consolas,monospace" font-size="12" font-weight="700">F 100%</text>
             </g>
 
-            <!-- Shield % Labels (cleanly outside every arc) -->
-            <text id="fl-sh-f" x="140" y="20" text-anchor="middle" fill="#e6f1fb" font-family="Consolas,monospace" font-size="12" font-weight="700">F 100%</text>
-            <text id="fl-sh-b" x="140" y="204" text-anchor="middle" fill="#e6f1fb" font-family="Consolas,monospace" font-size="12" font-weight="700">B 100%</text>
-            <text id="fl-sh-l" x="28" y="112" text-anchor="middle" fill="#e6f1fb" font-family="Consolas,monospace" font-size="12" font-weight="700">L 100%</text>
-            <text id="fl-sh-r" x="252" y="112" text-anchor="middle" fill="#e6f1fb" font-family="Consolas,monospace" font-size="12" font-weight="700">R 100%</text>
+            <!-- Interactive Back Shield Tap Zone (NUM2) -->
+            <g class="shield-tap" data-action="shield_back">
+              <title>Tap to boost Back Shield (NUM2)</title>
+              <path d="M 190 170 A 78 78 0 0 1 90 170" fill="none" stroke="transparent" stroke-width="32"/>
+              <path id="arc-sh-b" d="M 184 165 A 72 72 0 0 1 96 165" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
+              <text id="fl-sh-b" x="140" y="204" text-anchor="middle" fill="#e6f1fb" font-family="Consolas,monospace" font-size="12" font-weight="700">B 100%</text>
+            </g>
 
-            <!-- Hull Pill -->
-            <rect x="106" y="105" width="68" height="22" rx="4" fill="rgba(6,12,20,0.92)" stroke="#22c55e" stroke-width="1.4" id="fl-hull-rect"/>
-            <text id="fl-hull-val" x="140" y="120" text-anchor="middle" fill="#4ade80" font-family="Consolas,monospace" font-size="11" font-weight="800">HULL 100%</text>
+            <!-- Interactive Left Shield Tap Zone (NUM4) -->
+            <g class="shield-tap" data-action="shield_left">
+              <title>Tap to boost Left Shield (NUM4)</title>
+              <path d="M 78 158 A 78 78 0 0 1 78 58" fill="none" stroke="transparent" stroke-width="34"/>
+              <path id="arc-sh-l" d="M 83 152 A 72 72 0 0 1 83 64" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
+              <text id="fl-sh-l" x="28" y="112" text-anchor="middle" fill="#e6f1fb" font-family="Consolas,monospace" font-size="12" font-weight="700">L 100%</text>
+            </g>
+
+            <!-- Interactive Right Shield Tap Zone (NUM6) -->
+            <g class="shield-tap" data-action="shield_right">
+              <title>Tap to boost Right Shield (NUM6)</title>
+              <path d="M 202 58 A 78 78 0 0 1 202 158" fill="none" stroke="transparent" stroke-width="34"/>
+              <path id="arc-sh-r" d="M 197 64 A 72 72 0 0 1 197 152" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
+              <text id="fl-sh-r" x="252" y="112" text-anchor="middle" fill="#e6f1fb" font-family="Consolas,monospace" font-size="12" font-weight="700">R 100%</text>
+            </g>
+
+            <!-- Interactive Center Ship / Hull Pill -> Reset Shields Balanced (NUM5) -->
+            <g class="shield-tap" data-action="shield_reset">
+              <title>Tap center to balance all shields (NUM5)</title>
+              <circle cx="140" cy="108" r="46" fill="transparent"/>
+              <g opacity="0.92">
+                <polygon points="140,55 152,87 180,121 176,133 152,121 148,145 140,139 132,145 128,121 104,133 100,121 128,87"
+                  fill="rgba(56,189,248,0.18)" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/>
+                <polygon points="140,69 145,95 140,99 135,95" fill="rgba(125,211,252,0.45)"/>
+                <line x1="140" y1="55" x2="140" y2="139" stroke="rgba(125,211,252,0.3)" stroke-width="1"/>
+              </g>
+              <rect x="106" y="105" width="68" height="22" rx="4" fill="rgba(6,12,20,0.92)" stroke="#22c55e" stroke-width="1.4" id="fl-hull-rect"/>
+              <text id="fl-hull-val" x="140" y="120" text-anchor="middle" fill="#4ade80" font-family="Consolas,monospace" font-size="11" font-weight="800">HULL 100%</text>
+            </g>
           </svg>
+          <div class="muted" style="font-size:0.68rem; text-align:center;">Tap any shield side to boost • Tap center to balance</div>
         </div>
 
         <div class="panel-head">
