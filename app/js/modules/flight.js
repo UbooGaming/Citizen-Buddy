@@ -189,8 +189,8 @@ export function mountFlight(container, api) {
         </div>
 
         <div class="mfd-grid" id="fl-quick-deck">
-          <button class="mfd-btn active" data-action="flight_ready">
-            <span>FLIGHT READY</span><span class="mfd-sub">R • START SHIP</span>
+          <button class="mfd-btn danger" data-action="flight_ready" data-sys="flight_ready">
+            <span>FLIGHT READY</span><span class="mfd-sub" id="sys-fr">OFF • R</span>
           </button>
           <button class="mfd-btn" data-action="toggle_power" data-sys="power_on">
             <span>POWER</span><span class="mfd-sub" id="sys-pwr">U</span>
@@ -363,11 +363,13 @@ export function updateFlight(container, state) {
   setText("fl-noise-cnt", `${noi}`);
   setBar("fl-noise-bar", (noi / 6) * 100, noi <= 1 ? "danger" : "");
 
-  // Update quick deck toggle states
+  // Update quick deck toggle states (RED when OFF, GREEN when ON)
+  const isFlightReady = !!(sys.power_on && sys.engines_on);
   const deckState = [
+    ["flight_ready", isFlightReady ? "active" : "danger", "sys-fr", isFlightReady ? "READY • R" : "OFF • R"],
     ["power_on", sys.power_on ? "active" : "danger", "sys-pwr", sys.power_on ? "ON • U" : "OFF • U"],
-    ["engines_on", sys.engines_on ? "active" : "", "sys-eng", sys.engines_on ? "ON • I" : "OFF • I"],
-    ["shields_on", sys.shields_on ? "active" : "warn", "sys-shd", sys.shields_on ? "UP • O" : "DOWN • O"],
+    ["engines_on", sys.engines_on ? "active" : "danger", "sys-eng", sys.engines_on ? "ON • I" : "OFF • I"],
+    ["shields_on", sys.shields_on ? "active" : "danger", "sys-shd", sys.shields_on ? "UP • O" : "OFF • O"],
     ["master_mode", s.master_mode === "NAV" ? "warn" : "active", "sys-mm", s.master_mode],
     ["landing_gear", sys.landing_gear ? "warn" : "", "sys-gear", sys.landing_gear ? "DOWN" : "UP"],
     ["vtol", sys.vtol ? "active" : "", "sys-vtol", sys.vtol ? "ON" : "OFF"],

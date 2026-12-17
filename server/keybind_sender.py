@@ -131,7 +131,8 @@ def _find_sc_hwnd() -> Optional[int]:
             return True
         buf = ctypes.create_unicode_buffer(ln + 1)
         user32.GetWindowTextW(hwnd, buf, ln + 1)
-        if buf.value.strip() == "Star Citizen":
+        title = buf.value.strip()
+        if title == "Star Citizen" or title.startswith("Star Citizen "):
             found.append(hwnd)
             return False
         return True
@@ -140,7 +141,32 @@ def _find_sc_hwnd() -> Optional[int]:
     return found[0] if found else None
 
 
-def send_keybind(combo: str, focus_game: bool = True, hold_ms: int = 55) -> Dict[str, object]:
+def _focus_sc_window(sc_hwnd: int) -> None:
+    """Reliably bring Star Citizen to the foreground even when triggered from a background server / mobile tap."""
+    try:
+        fg = user32.GetForegroundWindow()
+        if fg == sc_hwnd:
+            return
+        cur_tid = ctypes.windll.kernel32.GetCurrentThreadId()
+        fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+        sc_tid = user32.GetWindowThreadProcessId(sc_hwnd, None)
+        if fg_tid and fg_tid != cur_tid:
+            user32.AttachThreadInput(cur_tid, fg_tid, True)
+        if sc_tid and sc_tid != cur_tid:
+            user32.AttachThreadInput(cur_tid, sc_tid, True)
+        user32.ShowWindow(sc_hwnd, 9)  # SW_RESTORE if minimized
+        user32.BringWindowToTop(sc_hwnd)
+        user32.SetForegroundWindow(sc_hwnd)
+        if fg_tid and fg_tid != cur_tid:
+            user32.AttachThreadInput(cur_tid, fg_tid, False)
+        if sc_tid and sc_tid != cur_tid:
+            user32.AttachThreadInput(cur_tid, sc_tid, False)
+        time.sleep(0.08)
+    except Exception:
+        pass
+
+
+def send_keybind(combo: str, focus_game: bool = True, hold_ms: int = 80) -> Dict[str, object]:
     """Parse a single combo ('Alt+N') OR comma-separated macro sequence ('B, F5, O, P')
     and send hardware scan codes cleanly to Star Citizen."""
     steps = [s.strip() for s in str(combo or "").split(",") if s.strip()]
@@ -163,11 +189,7 @@ def send_keybind(combo: str, focus_game: bool = True, hold_ms: int = 55) -> Dict
         return {"ok": False, "error": "Star Citizen window is not running"}
 
     if focus_game and user32.GetForegroundWindow() != sc_hwnd:
-        try:
-            user32.SetForegroundWindow(sc_hwnd)
-            time.sleep(0.06)
-        except Exception:
-            pass
+        _focus_sc_window(sc_hwnd)
 
     for idx, codes in enumerate(parsed_steps):
         for scan, ext in codes:
@@ -207,11 +229,7 @@ def send_chat_command(command: str) -> Dict[str, object]:
         return {"ok": False, "error": "Star Citizen window is not running"}
 
     if user32.GetForegroundWindow() != sc_hwnd:
-        try:
-            user32.SetForegroundWindow(sc_hwnd)
-            time.sleep(0.08)
-        except Exception:
-            pass
+        _focus_sc_window(sc_hwnd)
 
     enter_scan, enter_ext = SCAN_CODES["enter"]
     # Open chat
