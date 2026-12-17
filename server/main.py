@@ -36,6 +36,7 @@ from pydantic import BaseModel
 from .demo_sim import DemoSimulator
 from .displayinfo_reader import DisplayInfoReader
 from .grpc_telemetry import SCGrpcTelemetryClient
+from .keybind_sender import CORE_ACTION_KEYBINDS, send_keybind
 from .log_watcher import GameLogWatcher
 from .mining_data import GADGETS, LASER_HEADS, RS_SIGNATURES, calculate_rock_break, identify_rs_signature
 from .mining_overlay_bridge import MiningOverlayBridge
@@ -49,8 +50,11 @@ from .win_chrome import (
     set_topmost as set_window_topmost,
 )
 from .storage import (
+    add_custom_button,
     add_refinery_order,
+    delete_custom_button,
     delete_refinery_order,
+    load_custom_buttons,
     load_refinery_orders,
     load_settings,
     save_settings,
@@ -137,6 +141,7 @@ def build_state_payload() -> Dict[str, Any]:
         "mining_overlay": mining_bridge.snapshot(),
         "streamdeck": streamdeck_mgr.snapshot(),
         "server_stats": displayinfo_reader.snapshot(),
+        "custom_buttons": load_custom_buttons(),
         "refinery_orders": load_refinery_orders(),
         "server_time": time.time(),
     }
@@ -225,6 +230,14 @@ class TelemetryToggleReq(BaseModel):
 
 class ActionReq(BaseModel):
     action_id: str
+    keybind: str = ""
+
+
+class CustomButtonReq(BaseModel):
+    label: str
+    keybind: str
+    category: str = "Custom"
+    tone: str = ""
 
 
 class SettingsUpdateReq(BaseModel):
@@ -322,13 +335,37 @@ async def api_save_settings(req: SettingsUpdateReq) -> Dict[str, Any]:
 
 @app.post("/api/action")
 async def api_trigger_action(req: ActionReq) -> Dict[str, Any]:
+    # 1. Explicit custom keybind button
+    if req.keybind:
+        return await asyncio.to_thread(send_keybind, req.keybind)
+
+    # 2. Live mode: try native TriggerGameActions first, then fall back to hardware scan-code keybind
     if grpc_client.connected and settings_state.get("demo_mode_override") != "force_demo":
-        # Demo-only context toggles shouldn't hit live gRPC
         if not req.action_id.startswith("demo_mode_"):
             res = await grpc_client.trigger_action(req.action_id)
             if res.get("ok"):
                 return res
+            combo = CORE_ACTION_KEYBINDS.get(req.action_id)
+            if combo:
+                return await asyncio.to_thread(send_keybind, combo)
+            return res
     return demo_sim.trigger_action(req.action_id)
+
+
+@app.get("/api/mfd/custom")
+async def api_get_custom_buttons() -> Dict[str, Any]:
+    return {"buttons": load_custom_buttons()}
+
+
+@app.post("/api/mfd/custom")
+async def api_add_custom_button(req: CustomButtonReq) -> Dict[str, Any]:
+    btn = add_custom_button(req.label, req.keybind, req.category, req.tone)
+    return {"ok": True, "button": btn, "buttons": load_custom_buttons()}
+
+
+@app.delete("/api/mfd/custom/{btn_id}")
+async def api_delete_custom_button(btn_id: str) -> Dict[str, Any]:
+    return {"ok": True, "buttons": delete_custom_button(btn_id)}
 
 
 @app.get("/api/telemetry/raw")

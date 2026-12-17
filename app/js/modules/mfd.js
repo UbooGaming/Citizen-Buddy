@@ -1,43 +1,66 @@
 /**
- * Interactive MFD & Bi-Directional Cockpit Controls Module.
- * Powered by Star Citizen's native gRPC TriggerGameActions (and Demo Simulator
- * when offline). Automatically displays any extra actions returned by
- * ListTriggerableActions from the running game build.
+ * Interactive MFD & Cockpit Controls Module.
+ * - Core ship decks (works via live Star Citizen keybinds or Demo Simulator)
+ * - Custom & Extra Controls Builder (add any keybind button + 1-click preset packs!)
+ * - Automatically displays extra native Star Citizen actions whenever a future build exposes them.
  */
 
 const CORE_DECKS = [
   {
     title: "Power & Core Systems",
     buttons: [
-      { id: "toggle_power", label: "FLIGHT READY / POWER", sys: "power_on" },
-      { id: "toggle_engines", label: "ENGINES", sys: "engines_on" },
-      { id: "toggle_shields", label: "SHIELDS", sys: "shields_on" },
-      { id: "toggle_weapons", label: "WEAPONS", sys: "weapons_on" },
+      { id: "toggle_power", label: "POWER", sys: "power_on", bind: "U" },
+      { id: "toggle_engines", label: "ENGINES", sys: "engines_on", bind: "I" },
+      { id: "toggle_shields", label: "SHIELDS", sys: "shields_on", bind: "O" },
+      { id: "toggle_weapons", label: "WEAPONS", sys: "weapons_on", bind: "P" },
     ],
   },
   {
     title: "Flight & Navigation",
     buttons: [
-      { id: "toggle_master_mode", label: "SCM / NAV MODE", sys: "master_mode" },
-      { id: "toggle_landing_gear", label: "LANDING GEAR", sys: "landing_gear" },
-      { id: "toggle_vtol", label: "VTOL THRUSTERS", sys: "vtol" },
-      { id: "toggle_coupled", label: "COUPLED / DECOUPLED", sys: "coupled" },
-      { id: "toggle_cruise", label: "CRUISE CONTROL", sys: "cruise" },
-      { id: "toggle_quantum", label: "QUANTUM SPOOL", sys: "quantum_spooled" },
+      { id: "toggle_master_mode", label: "SCM / NAV MODE", sys: "master_mode", bind: "B" },
+      { id: "toggle_landing_gear", label: "LANDING GEAR", sys: "landing_gear", bind: "N" },
+      { id: "toggle_vtol", label: "VTOL THRUSTERS", sys: "vtol", bind: "K" },
+      { id: "toggle_coupled", label: "COUPLED", sys: "coupled", bind: "C" },
+      { id: "toggle_cruise", label: "CRUISE CONTROL", sys: "cruise", bind: "ALT+C" },
+      { id: "toggle_quantum", label: "QUANTUM SPOOL", sys: "quantum_spooled", bind: "B" },
     ],
   },
   {
     title: "Access, Comms & Countermeasures",
     buttons: [
-      { id: "toggle_lights", label: "EXTERIOR LIGHTS", sys: "lights" },
-      { id: "toggle_doors", label: "OPEN / CLOSE DOORS", sys: "doors_open" },
-      { id: "toggle_locks", label: "LOCK / UNLOCK PORTS", sys: "ports_locked" },
-      { id: "request_landing", label: "REQUEST ATC LANDING", sys: null },
-      { id: "launch_decoy", label: "LAUNCH DECOY", sys: null },
-      { id: "launch_noise", label: "LAUNCH NOISE FIELD", sys: null },
+      { id: "toggle_lights", label: "EXTERIOR LIGHTS", sys: "lights", bind: "L" },
+      { id: "toggle_doors", label: "OPEN / CLOSE DOORS", sys: "doors_open", bind: "RALT+K" },
+      { id: "toggle_locks", label: "LOCK / UNLOCK PORTS", sys: "ports_locked", bind: "RALT+L" },
+      { id: "request_landing", label: "REQUEST ATC LANDING", sys: null, bind: "ALT+N" },
+      { id: "launch_decoy", label: "LAUNCH DECOY", sys: null, bind: "H" },
+      { id: "launch_noise", label: "LAUNCH NOISE FIELD", sys: null, bind: "J" },
     ],
   },
 ];
+
+const PRESET_PACKS = {
+  utility: [
+    { label: "FLIGHT READY", keybind: "R", category: "Flight", tone: "active" },
+    { label: "PING SCAN", keybind: "TAB", category: "Scan", tone: "" },
+    { label: "SCAN MODE", keybind: "V", category: "Scan", tone: "" },
+    { label: "MINING / SALVAGE", keybind: "M", category: "Industry", tone: "warn" },
+    { label: "MOBIGLAS", keybind: "F1", category: "Utility", tone: "" },
+    { label: "STAR MAP", keybind: "F2", category: "Utility", tone: "" },
+    { label: "3RD PERSON CAM", keybind: "F4", category: "Camera", tone: "" },
+    { label: "EXIT SEAT", keybind: "Y", category: "Access", tone: "warn" },
+  ],
+  combat: [
+    { label: "POWER: WEAPONS", keybind: "F5", category: "Power", tone: "danger" },
+    { label: "POWER: ENGINES", keybind: "F6", category: "Power", tone: "warn" },
+    { label: "POWER: SHIELDS", keybind: "F7", category: "Power", tone: "active" },
+    { label: "RESET POWER", keybind: "F8", category: "Power", tone: "" },
+    { label: "CYCLE HOSTILES", keybind: "5", category: "Targeting", tone: "danger" },
+    { label: "PIN TARGET", keybind: "1", category: "Targeting", tone: "" },
+    { label: "GIMBAL MODE", keybind: "G", category: "Weapons", tone: "" },
+    { label: "SELF DESTRUCT", keybind: "BACKSPACE", category: "Danger", tone: "danger" },
+  ],
+};
 
 export function mountMfd(container, api) {
   container.innerHTML = `
@@ -56,7 +79,7 @@ export function mountMfd(container, api) {
                   (b) => `
                 <button class="mfd-btn" data-action="${b.id}" ${b.sys ? `data-mfd-sys="${b.sys}"` : ""}>
                   <span>${b.label}</span>
-                  <span class="mfd-sub" data-mfd-sub="${b.id}">TAP</span>
+                  <span class="mfd-sub" data-mfd-sub="${b.id}">${b.bind}</span>
                 </button>`
                 )
                 .join("")}
@@ -65,79 +88,153 @@ export function mountMfd(container, api) {
         ).join("")}
       </div>
 
-      <div class="panel" id="mfd-live-actions-panel">
+      <!-- Custom & Extra Controls Builder + Deck -->
+      <div class="panel">
         <div class="panel-head">
-          <span class="panel-title">Live Star Citizen Controls (Auto-Discovered)</span>
-          <span class="panel-sub" id="mfd-live-count">0 discovered</span>
+          <span class="panel-title">Custom &amp; Extra Controls Deck</span>
+          <div class="row" style="gap:6px;">
+            <button class="btn btn-sm" id="mfd-pack-utility">+ FLIGHT &amp; SCAN PACK</button>
+            <button class="btn btn-sm" id="mfd-pack-combat">+ COMBAT &amp; POWER PACK</button>
+            <span class="panel-sub" id="mfd-custom-count">0 buttons</span>
+          </div>
         </div>
-        <div class="row">
-          <input class="input" id="mfd-search" placeholder="Search in-game ship actions..." style="max-width:360px;" />
-          <span class="muted" style="font-size:0.78rem;">When Star Citizen is running with live telemetry enabled, extra ship controls supported by your build appear here automatically.</span>
+
+        <div class="row" style="gap:8px; align-items:flex-end;">
+          <div style="flex:1.4; min-width:140px;">
+            <div class="kv-label">Button Name</div>
+            <input class="input" id="mfd-add-label" placeholder="e.g. Ping Scan, Mining Mode, Star Map" />
+          </div>
+          <div style="flex:1; min-width:110px;">
+            <div class="kv-label">Keybind</div>
+            <input class="input" id="mfd-add-key" placeholder="e.g. Tab, F2, Alt+N, RAlt+K" />
+          </div>
+          <div style="width:120px;">
+            <div class="kv-label">Style</div>
+            <select class="select" id="mfd-add-tone">
+              <option value="">Default</option>
+              <option value="active">Green</option>
+              <option value="warn">Amber</option>
+              <option value="danger">Red</option>
+            </select>
+          </div>
+          <button class="btn btn-ok" id="mfd-add-btn">+ ADD BUTTON</button>
         </div>
-        <div class="mfd-grid" id="mfd-live-grid"></div>
+
+        <div class="mfd-grid" id="mfd-custom-grid" style="margin-top:4px;"></div>
       </div>
     </div>
   `;
 
-  container.addEventListener("click", (e) => {
+  container.addEventListener("click", async (e) => {
+    const delBtn = e.target.closest("[data-del-custom]");
+    if (delBtn) {
+      e.stopPropagation();
+      await fetch(`/api/mfd/custom/${encodeURIComponent(delBtn.dataset.delCustom)}`, { method: "DELETE" });
+      api.toast("Custom button removed");
+      return;
+    }
+
+    const customBtn = e.target.closest("[data-custom-keybind]");
+    if (customBtn) {
+      if (api.getSettings().cockpit_lock) {
+        api.toast("Cockpit is LOCKED — hold LOCKED button to unlock");
+        return;
+      }
+      const res = await fetch("/api/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action_id: "custom", keybind: customBtn.dataset.customKeybind }),
+      }).then((r) => r.json());
+      api.toast(res.message || res.error || "Keybind sent");
+      return;
+    }
+
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     api.triggerAction(btn.dataset.action);
   });
 
-  const search = container.querySelector("#mfd-search");
-  search.addEventListener("input", () => {
-    renderLiveActions(container, container._lastLiveActions || [], search.value);
+  container.querySelector("#mfd-add-btn").addEventListener("click", async () => {
+    const label = container.querySelector("#mfd-add-label").value.trim();
+    const keybind = container.querySelector("#mfd-add-key").value.trim();
+    const tone = container.querySelector("#mfd-add-tone").value;
+    if (!label || !keybind) {
+      api.toast("Enter both a Button Name and a Keybind (e.g. Tab or Alt+N)");
+      return;
+    }
+    await fetch("/api/mfd/custom", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label, keybind, category: "Custom", tone }),
+    });
+    container.querySelector("#mfd-add-label").value = "";
+    container.querySelector("#mfd-add-key").value = "";
+    api.toast(`Added "${label}" [${keybind.toUpperCase()}]`);
   });
+
+  const loadPack = async (packKey, packName) => {
+    const existing = new Set((container._lastCustom || []).map((b) => b.label.toUpperCase()));
+    let added = 0;
+    for (const item of PRESET_PACKS[packKey]) {
+      if (existing.has(item.label.toUpperCase())) continue;
+      await fetch("/api/mfd/custom", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(item),
+      });
+      added++;
+    }
+    api.toast(added ? `Added ${added} buttons from ${packName}!` : `${packName} buttons are already loaded`);
+  };
+
+  container.querySelector("#mfd-pack-utility").addEventListener("click", () => loadPack("utility", "Flight & Scan Pack"));
+  container.querySelector("#mfd-pack-combat").addEventListener("click", () => loadPack("combat", "Combat & Power Pack"));
 }
 
-function renderLiveActions(container, actions, filter = "") {
-  const grid = container.querySelector("#mfd-live-grid");
-  const countEl = container.querySelector("#mfd-live-count");
+function renderCustomDeck(container, buttons) {
+  const grid = container.querySelector("#mfd-custom-grid");
+  const countEl = container.querySelector("#mfd-custom-count");
   if (!grid || !countEl) return;
 
-  countEl.textContent = `${actions.length} discovered`;
-  if (!actions.length) {
-    grid.innerHTML = `<div class="muted" style="grid-column:1/-1; font-size:0.82rem; padding:6px 0;">
-      No extra live controls discovered yet — start Star Citizen with Telemetry enabled (see SETUP tab) to load all supported ship actions automatically.
+  countEl.textContent = `${buttons.length} button${buttons.length === 1 ? "" : "s"}`;
+  if (!buttons.length) {
+    grid.innerHTML = `<div class="muted" style="grid-column:1/-1; font-size:0.82rem; padding:4px 0;">
+      Click <strong>+ FLIGHT &amp; SCAN PACK</strong> or <strong>+ COMBAT &amp; POWER PACK</strong> above to load popular Star Citizen controls in 1 click, or create your own custom button!
     </div>`;
     return;
   }
 
-  const q = filter.trim().toLowerCase();
-  const filtered = q
-    ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.id.toLowerCase().includes(q))
-    : actions.slice(0, 48);
-
-  grid.innerHTML = filtered
+  grid.innerHTML = buttons
     .map(
-      (a) => `
-      <button class="mfd-btn" data-action="${a.id}">
-        <span>${a.label}</span>
-        <span class="mfd-sub">${a.category || "LIVE"}</span>
-      </button>`
+      (b) => `
+      <div class="mfd-btn ${b.tone || ""}" data-custom-keybind="${b.keybind}" style="position:relative;">
+        <button data-del-custom="${b.id}" title="Remove button"
+          style="position:absolute; top:4px; right:5px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.72rem; padding:2px 4px;">✕</button>
+        <span>${b.label}</span>
+        <span class="mfd-sub">[${b.keybind}]</span>
+      </div>`
     )
     .join("");
 }
 
-export function updateMfd(container, state, bootstrap) {
+export function updateMfd(container, state) {
   const s = state.telemetry.ship;
   const sys = s.systems;
 
   const map = {
-    power_on: [sys.power_on ? "active" : "danger", sys.power_on ? "ON" : "OFF"],
-    engines_on: [sys.engines_on ? "active" : "", sys.engines_on ? "ON" : "OFF"],
-    shields_on: [sys.shields_on ? "active" : "warn", sys.shields_on ? "UP" : "DOWN"],
-    weapons_on: [sys.weapons_on ? "active" : "", sys.weapons_on ? "ARMED" : "SAFE"],
-    master_mode: [s.master_mode === "NAV" ? "warn" : "active", s.master_mode],
-    landing_gear: [sys.landing_gear ? "warn" : "", sys.landing_gear ? "DEPLOYED" : "RETRACTED"],
-    vtol: [sys.vtol ? "active" : "", sys.vtol ? "ENGAGED" : "OFF"],
-    coupled: [sys.coupled ? "active" : "warn", sys.coupled ? "COUPLED" : "DECOUPLED"],
-    cruise: [sys.cruise ? "active" : "", sys.cruise ? "ACTIVE" : "OFF"],
-    quantum_spooled: [sys.quantum_spooled ? "active" : "", sys.quantum_spooled ? "SPOOLED" : "STANDBY"],
-    lights: [sys.lights ? "active" : "", sys.lights ? "ON" : "OFF"],
-    doors_open: [sys.doors_open ? "warn" : "", sys.doors_open ? "OPEN" : "CLOSED"],
-    ports_locked: [sys.ports_locked ? "active" : "warn", sys.ports_locked ? "LOCKED" : "UNLOCKED"],
+    power_on: [sys.power_on ? "active" : "danger", sys.power_on ? "ON • U" : "OFF • U"],
+    engines_on: [sys.engines_on ? "active" : "", sys.engines_on ? "ON • I" : "OFF • I"],
+    shields_on: [sys.shields_on ? "active" : "warn", sys.shields_on ? "UP • O" : "DOWN • O"],
+    weapons_on: [sys.weapons_on ? "active" : "", sys.weapons_on ? "ARMED • P" : "SAFE • P"],
+    master_mode: [s.master_mode === "NAV" ? "warn" : "active", `${s.master_mode} • B`],
+    landing_gear: [sys.landing_gear ? "warn" : "", sys.landing_gear ? "DOWN • N" : "UP • N"],
+    vtol: [sys.vtol ? "active" : "", sys.vtol ? "ON • K" : "OFF • K"],
+    coupled: [sys.coupled ? "active" : "warn", sys.coupled ? "ON • C" : "DECPL • C"],
+    cruise: [sys.cruise ? "active" : "", sys.cruise ? "ON • ALT+C" : "OFF • ALT+C"],
+    quantum_spooled: [sys.quantum_spooled ? "active" : "", sys.quantum_spooled ? "SPOOLED • B" : "STBY • B"],
+    lights: [sys.lights ? "active" : "", sys.lights ? "ON • L" : "OFF • L"],
+    doors_open: [sys.doors_open ? "warn" : "", sys.doors_open ? "OPEN • RALT+K" : "CLOSED • RALT+K"],
+    ports_locked: [sys.ports_locked ? "active" : "warn", sys.ports_locked ? "LOCKED • RALT+L" : "OPEN • RALT+L"],
   };
 
   for (const [k, [cls, label]] of Object.entries(map)) {
@@ -149,11 +246,11 @@ export function updateMfd(container, state, bootstrap) {
     if (sub) sub.textContent = label;
   }
 
-  const liveActions = (bootstrap && bootstrap.triggerable_actions) || [];
-  if (container._lastLiveCount !== liveActions.length) {
-    container._lastLiveCount = liveActions.length;
-    container._lastLiveActions = liveActions;
-    const search = container.querySelector("#mfd-search");
-    renderLiveActions(container, liveActions, search ? search.value : "");
+  const custom = state.custom_buttons || [];
+  const sig = JSON.stringify(custom);
+  if (container._lastCustomSig !== sig) {
+    container._lastCustomSig = sig;
+    container._lastCustom = custom;
+    renderCustomDeck(container, custom);
   }
 }

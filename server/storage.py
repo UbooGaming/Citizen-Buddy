@@ -15,6 +15,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 SETTINGS_FILE = DATA_DIR / "settings.json"
 REFINERY_FILE = DATA_DIR / "refinery_orders.json"
+CUSTOM_BUTTONS_FILE = DATA_DIR / "custom_buttons.json"
 
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "theme": "aegis",           # aegis | rsi | drake | anvil | crusader
@@ -94,3 +95,37 @@ def add_refinery_order(
 def delete_refinery_order(order_id: str) -> List[Dict[str, Any]]:
     orders = [o for o in load_refinery_orders() if o.get("id") != order_id]
     return save_refinery_orders(orders)
+
+
+def load_custom_buttons() -> List[Dict[str, Any]]:
+    if not CUSTOM_BUTTONS_FILE.exists():
+        return []
+    try:
+        data = json.loads(CUSTOM_BUTTONS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def save_custom_buttons(buttons: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    CUSTOM_BUTTONS_FILE.write_text(json.dumps(buttons, indent=2), encoding="utf-8")
+    return buttons
+
+
+def add_custom_button(label: str, keybind: str, category: str = "Custom", tone: str = "") -> Dict[str, Any]:
+    buttons = load_custom_buttons()
+    btn = {
+        "id": f"cb_{str(uuid.uuid4())[:8]}",
+        "label": (label or "Custom Action").strip()[:32],
+        "keybind": (keybind or "").strip().upper()[:24],
+        "category": (category or "Custom").strip()[:20],
+        "tone": tone if tone in ("", "active", "warn", "danger") else "",
+    }
+    buttons.append(btn)
+    save_custom_buttons(buttons)
+    return btn
+
+
+def delete_custom_button(btn_id: str) -> List[Dict[str, Any]]:
+    buttons = [b for b in load_custom_buttons() if b.get("id") != btn_id]
+    return save_custom_buttons(buttons)
