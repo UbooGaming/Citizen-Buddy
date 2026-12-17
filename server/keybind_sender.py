@@ -145,6 +145,48 @@ def _get_process_exe_name(hwnd: int) -> str:
     return ""
 
 
+def _is_pid_elevated(pid: int) -> Optional[bool]:
+    if not pid:
+        return None
+    k32 = ctypes.windll.kernel32
+    advapi = ctypes.windll.advapi32
+    hproc = k32.OpenProcess(0x1000, False, pid)
+    if not hproc:
+        return True  # Access denied to non-elevated caller -> target is elevated
+    htok = ctypes.c_void_p()
+    try:
+        if not advapi.OpenProcessToken(hproc, 0x0008, ctypes.byref(htok)):
+            return True
+        elev = ctypes.c_uint32(0)
+        ret_len = ctypes.c_uint32(0)
+        if advapi.GetTokenInformation(htok, 20, ctypes.byref(elev), 4, ctypes.byref(ret_len)):
+            return bool(elev.value)
+        return None
+    finally:
+        if htok:
+            k32.CloseHandle(htok)
+        k32.CloseHandle(hproc)
+
+
+def is_current_process_elevated() -> bool:
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def controls_need_admin() -> bool:
+    """True if StarCitizen.exe is running elevated (Admin) while Citizen Buddy is not."""
+    if is_current_process_elevated():
+        return False
+    sc_hwnd = _find_sc_hwnd()
+    if not sc_hwnd:
+        return False
+    pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(sc_hwnd, ctypes.byref(pid))
+    return _is_pid_elevated(pid.value) is True
+
+
 def _find_sc_hwnd() -> Optional[int]:
     """Find the actual StarCitizen.exe game window (never a browser tab or IDE titled 'Star Citizen ...')."""
     found: List[int] = []
@@ -209,6 +251,13 @@ def send_keybind(combo: str, focus_game: bool = True, hold_ms: int = 80) -> Dict
     if not sc_hwnd:
         return {"ok": False, "error": "Star Citizen window is not running"}
 
+    if controls_need_admin():
+        return {
+            "ok": False,
+            "needs_admin": True,
+            "error": "Star Citizen is running as Administrator — click '🛡 Enable Controls' in the top bar on your PC to allow Citizen Buddy to send ship commands.",
+        }
+
     if focus_game and user32.GetForegroundWindow() != sc_hwnd:
         _focus_sc_window(sc_hwnd)
 
@@ -248,6 +297,13 @@ def send_chat_command(command: str) -> Dict[str, object]:
     sc_hwnd = _find_sc_hwnd()
     if not sc_hwnd:
         return {"ok": False, "error": "Star Citizen window is not running"}
+
+    if controls_need_admin():
+        return {
+            "ok": False,
+            "needs_admin": True,
+            "error": "Star Citizen is running as Administrator — click '🛡 Enable Controls' in the top bar on your PC to allow Citizen Buddy to send ship commands.",
+        }
 
     if user32.GetForegroundWindow() != sc_hwnd:
         _focus_sc_window(sc_hwnd)

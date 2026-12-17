@@ -270,6 +270,12 @@ function handleStateUpdate(state) {
     }
   }
 
+  // Top-bar "Enable Controls (Admin)" pill when Star Citizen is running elevated
+  const adminPill = document.getElementById("btn-admin-pill");
+  if (adminPill) {
+    adminPill.classList.toggle("hidden", !state.controls_need_admin);
+  }
+
   // Update all mounted modules
   updateFlight(panes.flight, state);
   updateMfd(panes.mfd, state, bootstrapData);
@@ -386,6 +392,25 @@ async function init() {
     panes.settings._switchSection?.("updates");
     const det = panes.settings.querySelector("#set-diag-details");
     if (det) det.open = true;
+  });
+
+  // Top-bar Admin elevation pill (when StarCitizen.exe is running as Administrator)
+  document.getElementById("btn-admin-pill")?.addEventListener("click", async () => {
+    toast("Approve the Windows UAC prompt on your PC to enable game controls...");
+    const res = await fetch("/api/system/restart-admin", { method: "POST" }).then((r) => r.json()).catch(() => ({ ok: false }));
+    if (res.ok) {
+      const poll = setInterval(async () => {
+        try {
+          const b = await fetch("/api/bootstrap", { cache: "no-store" }).then((r) => r.json());
+          if (b && b.version) {
+            clearInterval(poll);
+            window.location.reload();
+          }
+        } catch {}
+      }, 1500);
+    } else if (res.error) {
+      toast(res.error);
+    }
   });
 
   // Top-bar update pill -> jump straight to Setup -> Updates

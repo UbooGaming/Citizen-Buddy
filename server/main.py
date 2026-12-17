@@ -36,7 +36,7 @@ from pydantic import BaseModel
 from .demo_sim import DemoSimulator
 from .displayinfo_reader import DisplayInfoReader
 from .grpc_telemetry import SCGrpcTelemetryClient
-from .keybind_sender import CORE_ACTION_KEYBINDS, send_chat_command, send_keybind
+from .keybind_sender import CORE_ACTION_KEYBINDS, controls_need_admin, send_chat_command, send_keybind
 from .log_watcher import GameLogWatcher
 from .mining_data import GADGETS, LASER_HEADS, RS_SIGNATURES, calculate_rock_break, identify_rs_signature
 from .mining_overlay_bridge import MiningOverlayBridge
@@ -48,6 +48,7 @@ from .win_chrome import (
     allow_firewall_rule_elevated,
     check_firewall_rule,
     get_startup_status,
+    restart_as_admin,
     set_startup_enabled,
     set_topmost as set_window_topmost,
 )
@@ -187,6 +188,7 @@ def build_state_payload() -> Dict[str, Any]:
         "server_stats": displayinfo_reader.snapshot(),
         "photo_studio": photo_studio.snapshot(),
         "updater": app_updater.snapshot(),
+        "controls_need_admin": controls_need_admin(),
         "mode_macros": settings_state.get("mode_macros") or [],
         "custom_buttons": load_custom_buttons(),
         "emotes": load_emotes(),
@@ -676,6 +678,17 @@ async def api_allow_firewall() -> Dict[str, Any]:
 @app.post("/api/system/startup")
 async def api_toggle_startup(req: TopmostReq) -> Dict[str, Any]:
     return set_startup_enabled(req.enabled, SERVER_PORT)
+
+
+@app.post("/api/system/restart-admin")
+async def api_restart_admin() -> Dict[str, Any]:
+    res = restart_as_admin()
+    if res.get("ok"):
+        async def _bye() -> None:
+            await asyncio.sleep(0.9)
+            os._exit(0)
+        asyncio.create_task(_bye())
+    return res
 
 
 @app.post("/api/server/shutdown")

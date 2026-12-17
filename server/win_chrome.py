@@ -153,6 +153,25 @@ def allow_firewall_rule_elevated(port: int = 8765) -> dict:
     }
 
 
+def restart_as_admin() -> dict:
+    """Relaunch Citizen Buddy with standard Windows UAC elevation so SendInput reaches elevated StarCitizen.exe."""
+    root = Path(__file__).resolve().parent.parent
+    vbs = root / "Start Citizen Buddy.vbs"
+    if not vbs.is_file():
+        return {"ok": False, "error": "Start Citizen Buddy.vbs not found"}
+    ret = ctypes.windll.shell32.ShellExecuteW(
+        None,
+        "runas",
+        "wscript.exe",
+        f'//B //Nologo "{vbs}"',
+        str(root),
+        0,
+    )
+    if ret <= 32:
+        return {"ok": False, "error": "Windows Administrator prompt was cancelled"}
+    return {"ok": True, "restarting": True, "message": "Restarting Citizen Buddy with Administrator permission..."}
+
+
 def _startup_vbs_path() -> Path:
     import os
 
