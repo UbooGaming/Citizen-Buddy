@@ -217,6 +217,21 @@ export function mountSettings(container, api, bootstrap) {
               <button class="btn btn-sm" id="set-add-root-btn">ADD FOLDER</button>
             </div>
           </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Star Citizen Keybinds Auto-Sync (actionmaps.xml)</span>
+              <button class="btn btn-sm btn-ok" id="set-sync-kb">🔄 SYNC MY SC KEYBINDS</button>
+            </div>
+            <div class="muted" style="font-size:0.8rem;">
+              Automatically reads your custom keyboard binds from Star Citizen's <code>actionmaps.xml</code> so every button in Citizen Buddy matches your exact in-game bindings.
+            </div>
+            <div class="mono muted" id="set-kb-status" style="font-size:0.76rem; margin-top:4px;">
+              ${(bootstrap.keybinds && bootstrap.keybinds.imported_count)
+                ? `Synced ${bootstrap.keybinds.imported_count} custom keybind(s) from Star Citizen`
+                : "Using default Star Citizen keybinds (click Sync after changing binds in-game)"}
+            </div>
+          </div>
         </section>
 
         <!-- 3. TABLET & PHONE -->
@@ -575,6 +590,20 @@ export function mountSettings(container, api, bootstrap) {
   container.querySelector("#sd-restart")?.addEventListener("click", async () => {
     const res = await fetch("/api/streamdeck/restart", { method: "POST" }).then((r) => r.json());
     api.toast(res.message || res.error || "Stream Deck restarted");
+  });
+
+  container.querySelector("#set-sync-kb")?.addEventListener("click", async () => {
+    const res = await fetch("/api/keybinds/sync", { method: "POST" }).then((r) => r.json());
+    const st = container.querySelector("#set-kb-status");
+    if (st) {
+      if (res.ok) {
+        const pairs = Object.entries(res.imported_map || {}).map(([k, v]) => `${k}=${v}`).join(", ");
+        st.textContent = `Synced ${res.imported_count} custom bind(s)${pairs ? `: ${pairs}` : ""}`;
+      } else {
+        st.textContent = res.error || "Could not read actionmaps.xml";
+      }
+    }
+    api.toast(res.message || res.error || "Keybinds synced!");
   });
 
   // --- User Profiles & Custom Overrides ---

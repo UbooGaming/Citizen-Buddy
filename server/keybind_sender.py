@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import ctypes
 import time
+import xml.etree.ElementTree as ET
 from ctypes import wintypes
-from typing import Dict, List, Optional, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 user32 = ctypes.windll.user32
 
@@ -50,6 +52,10 @@ SCAN_CODES: Dict[str, Tuple[int, bool]] = {
     "num7": (0x47, False), "num8": (0x48, False), "num9": (0x49, False),
     "num*": (0x37, False), "num-": (0x4A, False), "num+": (0x4E, False), "num/": (0x35, True),
     "prtsc": (0x37, True),
+    "scrolllock": (0x46, False), "capslock": (0x3A, False), "numlock": (0x45, False),
+    "minus": (0x0C, False), "equals": (0x0D, False), "apostrophe": (0x28, False),
+    "period": (0x34, False), "comma": (0x33, False), "semicolon": (0x27, False),
+    "slash": (0x35, False), "backslash": (0x2B, False),
 }
 
 # Default Star Citizen 4.x keyboard binds for core MFD actions
@@ -81,7 +87,136 @@ CORE_ACTION_KEYBINDS: Dict[str, str] = {
     "shield_right": "num6",
     "shield_reset": "num5",
     "toggle_advanced_hud": "ralt+h",
+    "cfg_gsafe": "alt+g",
+    "cfg_grav": "alt+v",
+    "cfg_gimbals": "g",
+    "cfg_prec": "alt+p",
+    "cfg_pips": "alt+t",
 }
+
+DEFAULT_CORE_KEYBINDS: Dict[str, str] = dict(CORE_ACTION_KEYBINDS)
+LAST_IMPORTED_BINDS: Dict[str, str] = {}
+LAST_ACTIONMAPS_PATH: str = ""
+
+# Maps Star Citizen actionmaps.xml <action name="..."> -> Citizen Buddy action_id
+SC_XML_ACTION_MAP: Dict[str, str] = {
+    "v_flightready": "flight_ready",
+    "v_power_toggle": "toggle_power",
+    "v_power_toggle_thrusters": "toggle_engines",
+    "v_power_toggle_shields": "toggle_shields",
+    "v_power_toggle_weapons": "toggle_weapons",
+    "v_master_mode_cycle": "toggle_master_mode",
+    "v_master_mode_set_nav": "toggle_master_mode",
+    "v_toggle_landing_system": "toggle_landing_gear",
+    "v_toggle_vtol": "toggle_vtol",
+    "v_ifcs_toggle_vector_decoupling": "toggle_coupled",
+    "v_ifcs_toggle_cruise_control": "toggle_cruise",
+    "v_lights": "toggle_lights",
+    "v_toggle_all_doors": "toggle_doors",
+    "v_toggle_all_doorlocks": "toggle_locks",
+    "v_atc_request": "request_landing",
+    "v_weapon_countermeasure_decoy_launch": "launch_decoy",
+    "v_weapon_countermeasure_noise_launch": "launch_noise",
+    "v_engineering_assignment_weapons_max": "power_weapons",
+    "v_engineering_assignment_weapons_increase": "power_weapons",
+    "v_engineering_assignment_engine_max": "power_engines",
+    "v_engineering_assignment_engine_increase": "power_engines",
+    "v_engineering_assignment_shields_max": "power_shields",
+    "v_engineering_assignment_shields_increase": "power_shields",
+    "v_engineering_assignment_reset": "power_reset",
+    "v_shield_raise_level_forward": "shield_front",
+    "v_shield_raise_level_back": "shield_back",
+    "v_shield_raise_level_left": "shield_left",
+    "v_shield_raise_level_right": "shield_right",
+    "v_shield_reset_level": "shield_reset",
+    "v_ifcs_toggle_gforce_safety": "cfg_gsafe",
+    "v_ifcs_toggle_gravity_compensation": "cfg_grav",
+    "v_weapon_gimbal_mode_cycle_all": "cfg_gimbals",
+    "v_weapon_pip_prec_line_toggle": "cfg_prec",
+    "v_weapon_pip_toggle_lead_lag": "cfg_pips",
+}
+
+_SC_TOKEN_ALIASES: Dict[str, str] = {
+    "lalt": "lalt", "ralt": "ralt", "lctrl": "lctrl", "rctrl": "rctrl",
+    "lshift": "lshift", "rshift": "rshift",
+    "np_0": "num0", "np_1": "num1", "np_2": "num2", "np_3": "num3",
+    "np_4": "num4", "np_5": "num5", "np_6": "num6", "np_7": "num7",
+    "np_8": "num8", "np_9": "num9",
+    "np_subtract": "num-", "np_add": "num+", "np_multiply": "num*", "np_divide": "num/",
+    "minus": "-", "equals": "=", "apostrophe": "'", "period": ".", "comma": ",",
+    "semicolon": ";", "slash": "/", "backslash": "\\",
+    "lbracket": "[", "rbracket": "]", "escape": "esc", "return": "enter",
+    "pgup": "pgup", "pgdn": "pgdn", "scrolllock": "scrolllock",
+    "insert": "insert", "delete": "delete", "home": "home", "end": "end",
+}
+
+
+def _sc_input_to_combo(sc_input: str) -> Optional[str]:
+    raw = (sc_input or "").strip().lower()
+    if not raw.startswith("kb1_"):
+        return None
+    body = raw[4:].strip()
+    if not body:
+        return None
+    parts = [p.strip() for p in body.split("+") if p.strip()]
+    out: List[str] = []
+    for p in parts:
+        mapped = _SC_TOKEN_ALIASES.get(p, p)
+        if mapped not in SCAN_CODES:
+            return None
+        out.append(mapped)
+    return "+".join(out) if out else None
+
+
+def sync_keybinds_from_actionmaps(channel_path: str) -> Dict[str, Any]:
+    """Read Star Citizen's actionmaps.xml and automatically update CORE_ACTION_KEYBINDS."""
+    global LAST_ACTIONMAPS_PATH
+    CORE_ACTION_KEYBINDS.clear()
+    CORE_ACTION_KEYBINDS.update(DEFAULT_CORE_KEYBINDS)
+    LAST_IMPORTED_BINDS.clear()
+
+    if not channel_path:
+        return {"ok": False, "imported_count": 0, "error": "No Star Citizen channel folder configured"}
+
+    xml_path = Path(channel_path) / "user" / "client" / "0" / "Profiles" / "default" / "actionmaps.xml"
+    if not xml_path.is_file():
+        return {"ok": False, "imported_count": 0, "error": f"actionmaps.xml not found in {channel_path}"}
+
+    LAST_ACTIONMAPS_PATH = str(xml_path)
+    try:
+        root = ET.parse(xml_path).getroot()
+    except Exception as exc:
+        return {"ok": False, "imported_count": 0, "error": f"Could not parse actionmaps.xml: {exc}"}
+
+    for act in root.findall(".//action"):
+        sc_name = act.attrib.get("name", "")
+        cb_id = SC_XML_ACTION_MAP.get(sc_name)
+        if not cb_id:
+            continue
+        for rb in act.findall("rebind"):
+            combo = _sc_input_to_combo(rb.attrib.get("input", ""))
+            if combo:
+                CORE_ACTION_KEYBINDS[cb_id] = combo
+                LAST_IMPORTED_BINDS[cb_id] = combo.upper()
+                break
+
+    return {
+        "ok": True,
+        "imported_count": len(LAST_IMPORTED_BINDS),
+        "imported_map": dict(LAST_IMPORTED_BINDS),
+        "active_keybinds": {k: v.upper() for k, v in CORE_ACTION_KEYBINDS.items()},
+        "path": str(xml_path),
+        "message": f"Synced {len(LAST_IMPORTED_BINDS)} custom keybind(s) from Star Citizen actionmaps.xml!",
+    }
+
+
+def get_keybind_status() -> Dict[str, Any]:
+    return {
+        "imported_count": len(LAST_IMPORTED_BINDS),
+        "imported_map": dict(LAST_IMPORTED_BINDS),
+        "active_keybinds": {k: v.upper() for k, v in CORE_ACTION_KEYBINDS.items()},
+        "path": LAST_ACTIONMAPS_PATH,
+    }
 
 
 class KEYBDINPUT(ctypes.Structure):

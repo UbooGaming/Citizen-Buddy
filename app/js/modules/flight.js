@@ -246,7 +246,7 @@ export function mountFlight(container, api) {
             <span>EXT DOORS</span><span class="mfd-sub" id="sys-doors">CLOSED</span>
           </button>
           <button class="mfd-btn" data-action="request_landing">
-            <span>ATC LANDING</span><span class="mfd-sub">ALT+N</span>
+            <span>ATC LANDING</span><span class="mfd-sub" id="sys-atc">ALT+N</span>
           </button>
         </div>
 
@@ -293,23 +293,24 @@ export function mountFlight(container, api) {
     hud: [
       { id: "adv_hud_scm", label: "ADVANCED HUD - SCM", key: "RALT+H", note: "SCM Adv HUD" },
       { id: "adv_hud_nav", label: "ADVANCED HUD - NAV", key: "RALT+J", note: "NAV Adv HUD" },
-      { id: "mfd_casts", label: "MFD CASTS", key: "RALT+M", note: "Cast MFD to HUD" },
-      { id: "hud_labels", label: "ADV HUD - LABELS", key: "RALT+L", note: "HUD Labels" },
+      { id: "mfd_casts", label: "MFD CASTS", key: "", note: "Cast MFD to HUD" },
+      { id: "hud_labels", label: "ADV HUD - LABELS", key: "", note: "HUD Labels" },
     ],
     flight: [
-      { id: "cfg_coupled", label: "COUPLED MODE", key: "C", note: "Flight Assist" },
-      { id: "cfg_cruise", label: "CRUISE MODE", key: "ALT+C", note: "Cruise Control" },
-      { id: "cfg_gsafe", label: "G-SAFE", key: "ALT+G", note: "G-Force Limiter" },
-      { id: "cfg_grav", label: "GRAVITY COMP", key: "ALT+V", note: "Gravity Assist" },
+      { id: "cfg_coupled", label: "COUPLED MODE", key: "C", kbId: "toggle_coupled" },
+      { id: "cfg_cruise", label: "CRUISE MODE", key: "ALT+C", kbId: "toggle_cruise" },
+      { id: "cfg_gsafe", label: "G-SAFE", key: "ALT+G", kbId: "cfg_gsafe" },
+      { id: "cfg_grav", label: "GRAVITY COMP", key: "ALT+V", kbId: "cfg_grav" },
     ],
     gunnery: [
-      { id: "cfg_gimbals", label: "GIMBALS LOCKED", key: "G", note: "Cycle Gimbal" },
-      { id: "cfg_prec", label: "PRECISION LINES", key: "ALT+P", note: "Crosshair Lines" },
-      { id: "cfg_pips", label: "LAG / LEAD PIPS", key: "ALT+T", note: "Toggle Pip Mode" },
+      { id: "cfg_gimbals", label: "GIMBALS LOCKED", key: "G", kbId: "cfg_gimbals" },
+      { id: "cfg_prec", label: "PRECISION LINES", key: "ALT+P", kbId: "cfg_prec" },
+      { id: "cfg_pips", label: "LAG / LEAD PIPS", key: "ALT+T", kbId: "cfg_pips" },
     ],
   };
 
   let activeCfgTab = "hud";
+  container._scSyncedKeys = {};
   const loadCfgMap = () => {
     try { return JSON.parse(localStorage.getItem("cb_mfd_cfg_keys") || "{}"); } catch { return {}; }
   };
@@ -318,6 +319,12 @@ export function mountFlight(container, api) {
   };
   const cfgKeys = loadCfgMap();
   const cfgStates = loadCfgStates();
+
+  const resolveCfgKey = (it) => {
+    if (cfgKeys[it.id]) return cfgKeys[it.id];
+    if (it.kbId && container._scSyncedKeys[it.kbId]) return container._scSyncedKeys[it.kbId];
+    return it.key || "";
+  };
 
   const renderMfdCfg = () => {
     const grid = container.querySelector("#fl-mfd-cfg-grid");
@@ -330,18 +337,19 @@ export function mountFlight(container, api) {
     const items = MFD_CFG_DEFAULTS[activeCfgTab] || [];
     grid.innerHTML = items
       .map((it) => {
-        const key = cfgKeys[it.id] || it.key;
+        const key = resolveCfgKey(it);
         const isOn = !!cfgStates[it.id];
         return `
           <div class="mfd-btn ${isOn ? "active" : ""}" data-mfd-cfg-id="${it.id}" style="position:relative; min-height:58px; padding:10px 8px;">
             <button data-mfd-cfg-edit="${it.id}" title="Set Star Citizen keybind for ${it.label}"
               style="position:absolute; top:3px; right:4px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.72rem; padding:2px 4px;">✎</button>
             <span>${it.label}</span>
-            <span class="mfd-sub">${isOn ? "ON" : "OFF"} • ${key}</span>
+            <span class="mfd-sub">${key ? `${isOn ? "ON" : "OFF"} • ${key}` : "TAP ✎ TO SET KEY"}</span>
           </div>`;
       })
       .join("");
   };
+  container._renderMfdCfg = renderMfdCfg;
   renderMfdCfg();
 
   container.addEventListener("click", async (e) => {
@@ -376,7 +384,11 @@ export function mountFlight(container, api) {
       }
       const id = cfgBtn.dataset.mfdCfgId;
       const item = Object.values(MFD_CFG_DEFAULTS).flat().find((x) => x.id === id);
-      const key = cfgKeys[id] || item?.key || "";
+      const key = item ? resolveCfgKey(item) : "";
+      if (!key) {
+        api.toast(`Click ✎ on "${item?.label || id}" to set your Star Citizen keybind first`);
+        return;
+      }
       const res = await fetch("/api/action", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -502,21 +514,33 @@ export function updateFlight(container, state) {
   setText("fl-noise-cnt", `${noi}`);
   setBar("fl-noise-bar", (noi / 6) * 100, noi <= 1 ? "danger" : "");
 
+  // Sync live actionmaps.xml keybinds onto Flight quick controls
+  const kb = (state.keybinds && state.keybinds.active_keybinds) || {};
+  const kbSig = JSON.stringify(kb);
+  if (kbSig !== container._lastKbSig) {
+    container._lastKbSig = kbSig;
+    container._scSyncedKeys = kb;
+    container._renderMfdCfg?.();
+  }
+  const k = (id, fb) => kb[id] || fb;
+
   // Update quick deck toggle states (RED when OFF, GREEN when ON)
   const isFlightReady = !!(sys.power_on && sys.engines_on);
+  const isNav = s.master_mode === "NAV";
   const deckState = [
-    ["flight_ready", isFlightReady ? "active" : "danger", "sys-fr", isFlightReady ? "READY • R" : "OFF • R"],
-    ["power_on", sys.power_on ? "active" : "danger", "sys-pwr", sys.power_on ? "ON • U" : "OFF • U"],
-    ["engines_on", sys.engines_on ? "active" : "danger", "sys-eng", sys.engines_on ? "ON • I" : "OFF • I"],
-    ["shields_on", sys.shields_on ? "active" : "danger", "sys-shd", sys.shields_on ? "UP • O" : "OFF • O"],
-    ["master_mode", s.master_mode === "NAV" ? "warn" : "active", "sys-mm", s.master_mode],
-    ["landing_gear", sys.landing_gear ? "warn" : "", "sys-gear", sys.landing_gear ? "DOWN" : "UP"],
-    ["vtol", sys.vtol ? "active" : "", "sys-vtol", sys.vtol ? "ON" : "OFF"],
-    ["coupled", sys.coupled ? "active" : "warn", "sys-coupled", sys.coupled ? "ON" : "DECOUPLED"],
-    ["lights", sys.lights ? "active" : "", "sys-lights", sys.lights ? "ON" : "OFF"],
-    ["quantum_spooled", sys.quantum_spooled ? "active" : "", "sys-qt", sys.quantum_spooled ? "SPOOLED" : "STBY"],
-    ["doors_open", sys.doors_open ? "warn" : "", "sys-doors", sys.doors_open ? "OPEN" : "CLOSED"],
+    ["flight_ready", isFlightReady ? "active" : "danger", "sys-fr", `${isFlightReady ? "READY" : "OFF"} • ${k("flight_ready", "R")}`],
+    ["power_on", sys.power_on ? "active" : "danger", "sys-pwr", `${sys.power_on ? "ON" : "OFF"} • ${k("toggle_power", "U")}`],
+    ["engines_on", sys.engines_on ? "active" : "danger", "sys-eng", `${sys.engines_on ? "ON" : "OFF"} • ${k("toggle_engines", "I")}`],
+    ["shields_on", sys.shields_on ? "active" : "danger", "sys-shd", `${sys.shields_on ? "UP" : "OFF"} • ${k("toggle_shields", "O")}`],
+    ["master_mode", isNav ? "warn" : "active", "sys-mm", `${isNav ? "NAV ↔ SCM" : "SCM ↔ NAV"} • ${k("toggle_master_mode", "B")}`],
+    ["landing_gear", sys.landing_gear ? "warn" : "", "sys-gear", `${sys.landing_gear ? "DOWN" : "UP"} • ${k("toggle_landing_gear", "N")}`],
+    ["vtol", sys.vtol ? "active" : "", "sys-vtol", `${sys.vtol ? "ON" : "OFF"} • ${k("toggle_vtol", "K")}`],
+    ["coupled", sys.coupled ? "active" : "warn", "sys-coupled", `${sys.coupled ? "ON" : "DECOUPLED"} • ${k("toggle_coupled", "C")}`],
+    ["lights", sys.lights ? "active" : "", "sys-lights", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
+    ["quantum_spooled", sys.quantum_spooled ? "active" : "", "sys-qt", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
+    ["doors_open", sys.doors_open ? "warn" : "", "sys-doors", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
   ];
+  setText("sys-atc", k("request_landing", "ALT+N"));
 
   for (const [key, cls, subId, subText] of deckState) {
     const btn = container.querySelector(`[data-sys="${key}"]`);

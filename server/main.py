@@ -36,7 +36,14 @@ from pydantic import BaseModel
 from .demo_sim import DemoSimulator
 from .displayinfo_reader import DisplayInfoReader
 from .grpc_telemetry import SCGrpcTelemetryClient
-from .keybind_sender import CORE_ACTION_KEYBINDS, controls_need_admin, send_chat_command, send_keybind
+from .keybind_sender import (
+    CORE_ACTION_KEYBINDS,
+    controls_need_admin,
+    get_keybind_status,
+    send_chat_command,
+    send_keybind,
+    sync_keybinds_from_actionmaps,
+)
 from .log_watcher import GameLogWatcher
 from .mining_data import GADGETS, LASER_HEADS, RS_SIGNATURES, calculate_rock_break, identify_rs_signature
 from .mining_overlay_bridge import MiningOverlayBridge
@@ -153,6 +160,8 @@ def refresh_installations() -> List[Dict[str, Any]]:
 
     if chosen and chosen.get("game_log_path"):
         log_watcher.set_log_path(chosen["game_log_path"], chosen["channel"])
+    if chosen and chosen.get("path"):
+        sync_keybinds_from_actionmaps(chosen["path"])
     return cached_installations
 
 
@@ -189,6 +198,7 @@ def build_state_payload() -> Dict[str, Any]:
         "photo_studio": photo_studio.snapshot(),
         "updater": app_updater.snapshot(),
         "controls_need_admin": controls_need_admin(),
+        "keybinds": get_keybind_status(),
         "mode_macros": settings_state.get("mode_macros") or [],
         "custom_buttons": load_custom_buttons(),
         "emotes": load_emotes(),
@@ -419,6 +429,7 @@ async def api_bootstrap() -> Dict[str, Any]:
         "mining_db": mining_bridge.db,
         "mining_overlay": mining_bridge.snapshot(),
         "streamdeck": streamdeck_mgr.snapshot(),
+        "keybinds": get_keybind_status(),
         "profiles": load_profiles(),
         "refinery_orders": load_refinery_orders(),
         "state": build_state_payload(),
@@ -445,6 +456,13 @@ async def api_toggle_telemetry(req: TelemetryToggleReq) -> Dict[str, Any]:
     if not res.get("ok"):
         raise HTTPException(status_code=400, detail=res.get("error", "Failed to update USER.cfg"))
     return {**res, "installations": refresh_installations()}
+
+
+@app.post("/api/keybinds/sync")
+async def api_sync_keybinds() -> Dict[str, Any]:
+    installs = refresh_installations()
+    active_path = settings_state.get("active_channel_path") or (installs[0]["path"] if installs else "")
+    return sync_keybinds_from_actionmaps(active_path)
 
 
 @app.post("/api/settings")
