@@ -1,5 +1,7 @@
 /**
- * Interactive MFD Controls & Multi-Key Combat/Flight Macros Module.
+ * Context-Aware Interactive MFD Controls & Multi-Key Macros.
+ * Automatically adapts button decks to what you're doing (PILOT, TURRET, ON FOOT, MINING)
+ * when AUTO is enabled, or lets you switch decks manually in 1 tap.
  */
 
 const CORE_DECKS = [
@@ -45,6 +47,114 @@ const QUICK_MACROS = [
   { label: "DECLINE INVITE", keybind: "]", sub: "KEY ]", tone: "danger" },
 ];
 
+const TURRET_DECKS = [
+  {
+    title: "Turret Systems & Aim",
+    buttons: [
+      { label: "TURRET POWER", keybind: "U", sub: "U", tone: "active" },
+      { label: "GYRO STABILIZATION", keybind: "G", sub: "G", tone: "active" },
+      { label: "SPEED LIMITER MODE", keybind: "Q", sub: "Q", tone: "" },
+      { label: "TURRET LIGHTS", keybind: "L", sub: "L", tone: "warn" },
+      { label: "CENTER / RECENTER", keybind: "C", sub: "C", tone: "" },
+      { label: "EXIT TURRET", keybind: "Y", sub: "Y", tone: "danger" },
+    ],
+  },
+  {
+    title: "Targeting & Fire Control",
+    buttons: [
+      { label: "TARGET UNDER RETICLE", keybind: "T", sub: "T", tone: "danger" },
+      { label: "CYCLE HOSTILES", keybind: "5", sub: "5", tone: "danger" },
+      { label: "CYCLE ATTACKERS", keybind: "4", sub: "4", tone: "warn" },
+      { label: "PIN TARGET 1", keybind: "1", sub: "1", tone: "" },
+      { label: "PING SCAN", keybind: "TAB", sub: "TAB", tone: "" },
+      { label: "STAGGERED FIRE", keybind: "F", sub: "F", tone: "" },
+    ],
+  },
+  {
+    title: "Comms & Survival",
+    buttons: [
+      { label: "ACCEPT INVITE", keybind: "[", sub: "[", tone: "active" },
+      { label: "DECLINE INVITE", keybind: "]", sub: "]", tone: "danger" },
+      { label: "WIPE VISOR", keybind: "ALT+X", sub: "ALT+X", tone: "" },
+      { label: "HELMET TOGGLE", keybind: "ALT+H", sub: "ALT+H", tone: "warn" },
+      { label: "MOBIGLAS", keybind: "F1", sub: "F1", tone: "" },
+      { label: "HIDE CHAT HUD", keybind: "F12", sub: "F12", tone: "" },
+    ],
+  },
+];
+
+const ONFOOT_DECKS = [
+  {
+    title: "Gear & Combat",
+    buttons: [
+      { label: "MEDPEN", keybind: "C", sub: "C", tone: "active" },
+      { label: "RELOAD", keybind: "R", sub: "R", tone: "" },
+      { label: "MULTITOOL", keybind: "4", sub: "4", tone: "warn" },
+      { label: "INVENTORY", keybind: "I", sub: "I", tone: "" },
+      { label: "FLASHLIGHT", keybind: "T", sub: "T", tone: "warn" },
+      { label: "HOLSTER / DRAW", keybind: "R", sub: "HOLD R", tone: "" },
+    ],
+  },
+  {
+    title: "Suit & Survival",
+    buttons: [
+      { label: "WIPE VISOR", keybind: "ALT+X", sub: "ALT+X", tone: "" },
+      { label: "HELMET STORE / EQUIP", keybind: "ALT+H", sub: "ALT+H", tone: "warn" },
+      { label: "REQUEST RESCUE", keybind: "M", sub: "M", tone: "danger" },
+      { label: "MOBIGLAS", keybind: "F1", sub: "F1", tone: "" },
+      { label: "STAR MAP", keybind: "F2", sub: "F2", tone: "" },
+      { label: "3RD PERSON", keybind: "F4", sub: "F4", tone: "" },
+    ],
+  },
+  {
+    title: "Quick Actions",
+    buttons: [
+      { label: "ACCEPT INVITE", keybind: "[", sub: "[", tone: "active" },
+      { label: "DECLINE INVITE", keybind: "]", sub: "]", tone: "danger" },
+      { label: "HIDE CHAT HUD", keybind: "F12", sub: "F12", tone: "" },
+      { label: "EXIT SEAT", keybind: "Y", sub: "Y", tone: "warn" },
+    ],
+  },
+];
+
+const MINING_DECKS = [
+  {
+    title: "Mining & Salvage Laser",
+    buttons: [
+      { label: "MINING / SALVAGE MODE", keybind: "M", sub: "M", tone: "warn" },
+      { label: "PING SCAN", keybind: "TAB", sub: "TAB", tone: "active" },
+      { label: "SCAN MODE", keybind: "V", sub: "V", tone: "" },
+      { label: "CYCLE GIMBAL", keybind: "G", sub: "G", tone: "" },
+      { label: "CONSUMABLE 1", keybind: "ALT+1", sub: "ALT+1", tone: "active" },
+      { label: "CONSUMABLE 2", keybind: "ALT+2", sub: "ALT+2", tone: "active" },
+      { label: "CONSUMABLE 3", keybind: "ALT+3", sub: "ALT+3", tone: "active" },
+      { label: "JETTISON CARGO", keybind: "ALT+J", sub: "ALT+J", tone: "danger" },
+    ],
+  },
+  {
+    title: "Shield Face Distribution",
+    buttons: [
+      { label: "SHIELD FRONT", keybind: "NUM8", sub: "NUM8", tone: "" },
+      { label: "SHIELD BACK", keybind: "NUM2", sub: "NUM2", tone: "" },
+      { label: "SHIELD LEFT", keybind: "NUM4", sub: "NUM4", tone: "" },
+      { label: "SHIELD RIGHT", keybind: "NUM6", sub: "NUM6", tone: "" },
+      { label: "SHIELD TOP", keybind: "NUM7", sub: "NUM7", tone: "" },
+      { label: "SHIELD RESET", keybind: "NUM5", sub: "NUM5", tone: "active" },
+    ],
+  },
+  {
+    title: "Utility & Safety",
+    buttons: [
+      { label: "LIGHTS", keybind: "L", sub: "L", tone: "" },
+      { label: "LANDING GEAR", keybind: "N", sub: "N", tone: "" },
+      { label: "VTOL", keybind: "K", sub: "K", tone: "" },
+      { label: "EXIT SEAT", keybind: "Y", sub: "Y", tone: "warn" },
+      { label: "ACCEPT INVITE", keybind: "[", sub: "[", tone: "active" },
+      { label: "DECLINE INVITE", keybind: "]", sub: "]", tone: "danger" },
+    ],
+  },
+];
+
 const PRESET_PACKS = {
   utility: [
     { label: "FLIGHT READY", keybind: "R", category: "Flight", tone: "active" },
@@ -66,50 +176,13 @@ const PRESET_PACKS = {
     { label: "GIMBAL MODE", keybind: "G", category: "Weapons", tone: "" },
     { label: "SELF DESTRUCT", keybind: "BACKSPACE", category: "Danger", tone: "danger" },
   ],
-  onfoot: [
-    { label: "MEDPEN", keybind: "C", category: "On Foot", tone: "active" },
-    { label: "INVENTORY", keybind: "I", category: "On Foot", tone: "" },
-    { label: "FLASHLIGHT", keybind: "T", category: "On Foot", tone: "warn" },
-    { label: "WIPE VISOR", keybind: "ALT+X", category: "On Foot", tone: "" },
-    { label: "HELMET TOGGLE", keybind: "ALT+H", category: "On Foot", tone: "warn" },
-    { label: "RELOAD", keybind: "R", category: "On Foot", tone: "" },
-    { label: "MULTITOOL", keybind: "4", category: "On Foot", tone: "" },
-    { label: "REQUEST RESCUE", keybind: "M", category: "On Foot", tone: "danger" },
-  ],
-  mining: [
-    { label: "MINING MODE", keybind: "M", category: "Mining", tone: "warn" },
-    { label: "CONSUMABLE 1", keybind: "ALT+1", category: "Mining", tone: "active" },
-    { label: "CONSUMABLE 2", keybind: "ALT+2", category: "Mining", tone: "active" },
-    { label: "CONSUMABLE 3", keybind: "ALT+3", category: "Mining", tone: "active" },
-    { label: "JETTISON CARGO", keybind: "ALT+J", category: "Mining", tone: "danger" },
-    { label: "SHIELD FRONT", keybind: "NUM8", category: "Shields", tone: "" },
-    { label: "SHIELD BACK", keybind: "NUM2", category: "Shields", tone: "" },
-    { label: "SHIELD RESET", keybind: "NUM5", category: "Shields", tone: "active" },
-  ],
 };
 
-export function mountMfd(container, api) {
-  container.innerHTML = `
-    <div class="col" style="gap:10px;">
-      <!-- 1-Click Multi-Key Flight & Combat Macros -->
-      <div class="panel" style="padding:10px 14px;">
-        <div class="panel-head">
-          <span class="panel-title">1-Tap Multi-Key Mode Macros</span>
-          <span class="panel-sub">COMBINED SEQUENCES</span>
-        </div>
-        <div class="mfd-grid" style="grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));">
-          ${QUICK_MACROS.map(
-            (m) => `
-            <button class="mfd-btn ${m.tone}" data-custom-keybind="${m.keybind}">
-              <span>${m.label}</span>
-              <span class="mfd-sub">${m.sub}</span>
-            </button>`
-          ).join("")}
-        </div>
-      </div>
-
-      <div class="grid-3">
-        ${CORE_DECKS.map(
+function renderKeybindDeckGroup(decks) {
+  return `
+    <div class="grid-3">
+      ${decks
+        .map(
           (deck) => `
           <div class="panel">
             <div class="panel-head">
@@ -120,26 +193,97 @@ export function mountMfd(container, api) {
               ${deck.buttons
                 .map(
                   (b) => `
-                <button class="mfd-btn" data-action="${b.id}" ${b.sys ? `data-mfd-sys="${b.sys}"` : ""}>
+                <button class="mfd-btn ${b.tone || ""}" data-custom-keybind="${b.keybind}">
                   <span>${b.label}</span>
-                  <span class="mfd-sub" data-mfd-sub="${b.id}">${b.bind}</span>
+                  <span class="mfd-sub">${b.sub}</span>
                 </button>`
                 )
                 .join("")}
             </div>
           </div>`
-        ).join("")}
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+export function mountMfd(container, api) {
+  container.innerHTML = `
+    <div class="col" style="gap:10px;">
+      <!-- Context-Aware Deck Selector -->
+      <div class="panel" style="padding:9px 14px;">
+        <div class="row" style="justify-content:space-between; align-items:center; gap:8px;">
+          <div class="row" style="gap:6px;">
+            <button class="tab-btn active" data-deck="pilot">PILOT</button>
+            <button class="tab-btn" data-deck="turret">TURRET</button>
+            <button class="tab-btn" data-deck="onfoot">ON FOOT</button>
+            <button class="tab-btn" data-deck="mining">MINING</button>
+          </div>
+          <div class="row" style="gap:8px; align-items:center;">
+            <span class="muted" id="mfd-ctx-hint" style="font-size:0.75rem;">Follows Pilot / Turret / On-Foot automatically</span>
+            <button class="btn btn-sm btn-ok" id="mfd-btn-auto">AUTO-DECK: ON</button>
+          </div>
+        </div>
       </div>
 
-      <!-- Custom & Extra Controls Builder + Preset Packs -->
+      <!-- PILOT DECK -->
+      <div id="mfd-deck-pilot" class="col" style="gap:10px;">
+        <div class="panel" style="padding:10px 14px;">
+          <div class="panel-head">
+            <span class="panel-title">1-Tap Multi-Key Mode Macros</span>
+            <span class="panel-sub">COMBINED SEQUENCES</span>
+          </div>
+          <div class="mfd-grid" style="grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));">
+            ${QUICK_MACROS.map(
+              (m) => `
+              <button class="mfd-btn ${m.tone}" data-custom-keybind="${m.keybind}">
+                <span>${m.label}</span>
+                <span class="mfd-sub">${m.sub}</span>
+              </button>`
+            ).join("")}
+          </div>
+        </div>
+
+        <div class="grid-3">
+          ${CORE_DECKS.map(
+            (deck) => `
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title">${deck.title}</span>
+                <span class="panel-sub">TOUCH MFD</span>
+              </div>
+              <div class="mfd-grid">
+                ${deck.buttons
+                  .map(
+                    (b) => `
+                  <button class="mfd-btn" data-action="${b.id}" ${b.sys ? `data-mfd-sys="${b.sys}"` : ""}>
+                    <span>${b.label}</span>
+                    <span class="mfd-sub" data-mfd-sub="${b.id}">${b.bind}</span>
+                  </button>`
+                  )
+                  .join("")}
+              </div>
+            </div>`
+          ).join("")}
+        </div>
+      </div>
+
+      <!-- TURRET DECK -->
+      <div id="mfd-deck-turret" class="hidden">${renderKeybindDeckGroup(TURRET_DECKS)}</div>
+
+      <!-- ON FOOT DECK -->
+      <div id="mfd-deck-onfoot" class="hidden">${renderKeybindDeckGroup(ONFOOT_DECKS)}</div>
+
+      <!-- MINING DECK -->
+      <div id="mfd-deck-mining" class="hidden">${renderKeybindDeckGroup(MINING_DECKS)}</div>
+
+      <!-- Always-Available Custom Buttons & Multi-Key Macro Deck -->
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">Custom Buttons &amp; Multi-Key Macro Deck</span>
           <div class="row" style="gap:5px;">
             <button class="mini-btn" data-pack="utility">+ Flight &amp; Scan</button>
             <button class="mini-btn" data-pack="combat">+ Combat &amp; Power</button>
-            <button class="mini-btn" data-pack="onfoot">+ On Foot</button>
-            <button class="mini-btn" data-pack="mining">+ Mining &amp; Shields</button>
             <span class="panel-sub" id="mfd-custom-count">0 buttons</span>
           </div>
         </div>
@@ -169,6 +313,31 @@ export function mountMfd(container, api) {
       </div>
     </div>
   `;
+
+  container._autoDeck = true;
+  container._activeDeck = "pilot";
+
+  const showDeck = (deckName) => {
+    container._activeDeck = deckName;
+    container.querySelectorAll("[data-deck]").forEach((b) => b.classList.toggle("active", b.dataset.deck === deckName));
+    ["pilot", "turret", "onfoot", "mining"].forEach((d) => {
+      container.querySelector(`#mfd-deck-${d}`)?.classList.toggle("hidden", d !== deckName);
+    });
+  };
+  container._showDeck = showDeck;
+
+  container.querySelectorAll("[data-deck]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      showDeck(btn.dataset.deck);
+    });
+  });
+
+  container.querySelector("#mfd-btn-auto").addEventListener("click", (e) => {
+    container._autoDeck = !container._autoDeck;
+    e.target.textContent = container._autoDeck ? "AUTO-DECK: ON" : "AUTO-DECK: OFF";
+    e.target.className = `btn btn-sm ${container._autoDeck ? "btn-ok" : ""}`;
+    api.toast(container._autoDeck ? "MFD Auto-Deck ON (follows Pilot / Turret / On-Foot)" : "MFD Auto-Deck OFF (manual)");
+  });
 
   container.addEventListener("click", async (e) => {
     const delBtn = e.target.closest("[data-del-custom]");
@@ -244,7 +413,7 @@ function renderCustomDeck(container, buttons) {
   countEl.textContent = `${buttons.length} button${buttons.length === 1 ? "" : "s"}`;
   if (!buttons.length) {
     grid.innerHTML = `<div class="muted" style="grid-column:1/-1; font-size:0.82rem; padding:4px 0;">
-      Click any 1-click Pack above (<strong>+ Flight &amp; Scan</strong>, <strong>+ Combat &amp; Power</strong>, <strong>+ On Foot</strong>, <strong>+ Mining &amp; Shields</strong>) or add your own custom button/macro!
+      Click a 1-click Pack above or add your own custom button/macro (separate multiple keys with commas, e.g. <code>B, F5, O, P</code>)!
     </div>`;
     return;
   }
@@ -263,8 +432,20 @@ function renderCustomDeck(container, buttons) {
 }
 
 export function updateMfd(container, state) {
-  const s = state.telemetry.ship;
+  const t = state.telemetry;
+  const s = t.ship;
   const sys = s.systems;
+
+  // Auto-switch MFD deck when context changes (Pilot / Turret / On-Foot)
+  if (container._autoDeck && t.context_mode !== container._lastCtx) {
+    container._lastCtx = t.context_mode;
+    const mapped =
+      t.context_mode === "turret" ? "turret" :
+      t.context_mode === "onfoot" ? "onfoot" : "pilot";
+    if (container._activeDeck !== "mining") {
+      container._showDeck?.(mapped);
+    }
+  }
 
   const map = {
     power_on: [sys.power_on ? "active" : "danger", sys.power_on ? "ON • U" : "OFF • U"],

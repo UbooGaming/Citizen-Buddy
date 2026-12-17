@@ -345,8 +345,9 @@ class SCGrpcTelemetryClient:
 
         if in_ship:
             lower_name = (ship_name + " " + ship_class).lower()
+            is_turret = any(k in lower_name for k in ("turret", "gunner", "remote_turret"))
             is_ground = any(k in lower_name for k in ("ursa", "cyclone", "roc", "ptv", "stv", "nova", "ballista", "centurion", "spartan", "mule", "lynx", "storm", "rover", "ground"))
-            context_mode = "ground" if is_ground else "flight"
+            context_mode = "turret" if is_turret else ("ground" if is_ground else "flight")
         else:
             context_mode = "onfoot"
 
