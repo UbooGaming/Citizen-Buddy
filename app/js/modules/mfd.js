@@ -233,7 +233,7 @@ export function mountMfd(container, api) {
           <div class="panel-head">
             <span class="panel-title">1-Tap Multi-Key Mode Macros</span>
             <div class="row" style="gap:6px;">
-              <span class="panel-sub">COMBINED SEQUENCES</span>
+              <button class="mini-btn" id="mfd-combat-decouple-btn" title="Turn OFF around asteroids to keep Coupled flight during Combat Mode">DECPL IN COMBAT: ON</button>
               <button class="mini-btn" id="mfd-edit-macros-btn">✎ EDIT KEYS</button>
             </div>
           </div>
@@ -352,19 +352,45 @@ export function mountMfd(container, api) {
   container._autoDeck = true;
   container._activeDeck = "pilot";
   container._macros = DEFAULT_MACROS.map((m) => ({ ...m }));
+  container._combatOn = localStorage.getItem("cb_combat_on") === "1";
+  container._combatDecouple = localStorage.getItem("cb_combat_decouple") !== "0";
+
+  const syncDecouplePill = () => {
+    const btn = container.querySelector("#mfd-combat-decouple-btn");
+    if (!btn) return;
+    btn.textContent = container._combatDecouple ? "DECPL IN COMBAT: ON" : "DECPL IN COMBAT: OFF (ASTEROID SAFE)";
+    btn.style.borderColor = container._combatDecouple ? "" : "var(--warn)";
+    btn.style.color = container._combatDecouple ? "" : "var(--warn)";
+  };
+  syncDecouplePill();
 
   const renderMacros = (macros) => {
     container._macros = macros;
     const grid = container.querySelector("#mfd-macros-grid");
     if (grid) {
       grid.innerHTML = macros
-        .map(
-          (m) => `
-          <button class="mfd-btn ${m.tone || ""}" data-custom-keybind="${m.keybind}">
-            <span>${m.label}</span>
-            <span class="mfd-sub">${m.sub || m.keybind}</span>
-          </button>`
-        )
+        .map((m) => {
+          if (m.id === "combat") {
+            const on = container._combatOn;
+            const label = on ? "COMBAT MODE: ON" : "COMBAT MODE: OFF";
+            const sub = on
+              ? "ACTIVE — TAP TO TOGGLE OFF"
+              : container._combatDecouple
+                ? (m.sub || "G-SAFE • GRAV • PREC • DECPL")
+                : "G-SAFE • GRAV • PREC (COUPLED)";
+            const tone = on ? "danger" : "warn";
+            return `
+              <button class="mfd-btn ${tone}" data-combat-toggle="1">
+                <span>${label}</span>
+                <span class="mfd-sub">${sub}</span>
+              </button>`;
+          }
+          return `
+            <button class="mfd-btn ${m.tone || ""}" data-custom-keybind="${m.keybind}">
+              <span>${m.label}</span>
+              <span class="mfd-sub">${m.sub || m.keybind}</span>
+            </button>`;
+        })
         .join("");
     }
     const rows = container.querySelector("#mfd-macros-edit-rows");
@@ -375,6 +401,10 @@ export function mountMfd(container, api) {
           <div class="list-item" style="padding:6px 8px;">
             <div class="kv-label">${m.label} <span class="muted">(${m.sub || ""})</span></div>
             <input class="input" data-macro-idx="${idx}" value="${m.keybind}" style="margin-top:4px;" />
+            ${m.id === "combat" ? `
+              <div class="kv-label" style="margin-top:6px;">Combat OFF Keys <span class="muted">(optional — leave blank to toggle same keys)</span></div>
+              <input class="input" data-macro-off-idx="${idx}" value="${m.off_keybind || ""}" placeholder="Same as ON (toggle)" style="margin-top:3px;" />
+            ` : ""}
           </div>`
         )
         .join("");
@@ -383,6 +413,18 @@ export function mountMfd(container, api) {
   container._renderMacros = renderMacros;
   renderMacros(container._macros);
 
+  container.querySelector("#mfd-combat-decouple-btn").addEventListener("click", () => {
+    container._combatDecouple = !container._combatDecouple;
+    localStorage.setItem("cb_combat_decouple", container._combatDecouple ? "1" : "0");
+    syncDecouplePill();
+    renderMacros(container._macros);
+    api.toast(
+      container._combatDecouple
+        ? "Combat Mode will include Decoupled (C)"
+        : "Asteroid Safe: Combat Mode will skip Decoupled (stays Coupled)"
+    );
+  });
+
   container.querySelector("#mfd-edit-macros-btn").addEventListener("click", () => {
     container.querySelector("#mfd-macros-editor").classList.toggle("hidden");
   });
@@ -390,7 +432,10 @@ export function mountMfd(container, api) {
   container.querySelector("#mfd-save-macros-btn").addEventListener("click", async () => {
     const updated = container._macros.map((m, idx) => {
       const inp = container.querySelector(`[data-macro-idx="${idx}"]`);
-      return { ...m, keybind: (inp ? inp.value.trim().toUpperCase() : m.keybind) || m.keybind };
+      const offInp = container.querySelector(`[data-macro-off-idx="${idx}"]`);
+      const next = { ...m, keybind: (inp ? inp.value.trim().toUpperCase() : m.keybind) || m.keybind };
+      if (offInp) next.off_keybind = offInp.value.trim().toUpperCase();
+      return next;
     });
     const res = await fetch("/api/mfd/macros", {
       method: "POST",
@@ -640,6 +685,43 @@ export function mountMfd(container, api) {
         added++;
       }
       api.toast(added ? `Added ${added} buttons to your Custom Deck!` : "Those pack buttons are already in your deck");
+      return;
+    }
+
+    const combatBtn = e.target.closest("[data-combat-toggle]");
+    if (combatBtn) {
+      if (api.getSettings().cockpit_lock) {
+        api.toast("Cockpit is LOCKED — hold LOCKED button to unlock");
+        return;
+      }
+      const combatMacro = container._macros.find((m) => m.id === "combat") || DEFAULT_MACROS[0];
+      const turningOn = !container._combatOn;
+      let rawKeys = (!turningOn && combatMacro.off_keybind) ? combatMacro.off_keybind : combatMacro.keybind;
+      let keyList = rawKeys.split(",").map((k) => k.trim()).filter(Boolean);
+      if (!container._combatDecouple) {
+        keyList = keyList.filter((k) => k.toUpperCase() !== "C");
+      }
+      if (!keyList.length) {
+        api.toast("Asteroid Safe skipped Decouple (C) — add your G-Safe / Grav / Precision keys in ✎ EDIT KEYS");
+        return;
+      }
+      const res = await fetch("/api/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action_id: "custom", keybind: keyList.join(", ") }),
+      }).then((r) => r.json());
+      if (res.ok !== false) {
+        container._combatOn = turningOn;
+        localStorage.setItem("cb_combat_on", turningOn ? "1" : "0");
+        renderMacros(container._macros);
+        api.toast(
+          turningOn
+            ? `COMBAT MODE ON (${keyList.join(" → ")})`
+            : `COMBAT MODE OFF — flight assists restored (${keyList.join(" → ")})`
+        );
+      } else {
+        api.toast(res.error || "Could not send Combat Mode keys");
+      }
       return;
     }
 
