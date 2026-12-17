@@ -181,6 +181,7 @@ export function mountSettings(container, api, bootstrap) {
                   ["mfd", "MFD CONTROLS"],
                   ["onfoot", "ON FOOT"],
                   ["mining", "MINING"],
+                  ["nav", "NAV"],
                   ["ops", "OPS & TRADE"],
                   ["photo", "PHOTO MODE"],
                   ["server", "SERVER"],
