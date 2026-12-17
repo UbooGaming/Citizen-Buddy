@@ -449,7 +449,8 @@ export function updateOps(container, state) {
 
   // Live X/Y/Z GPS readout from r_DisplayInfo OCR
   const ss = state.server_stats || {};
-  const hasPos = typeof ss.pos_x === "number" && typeof ss.pos_y === "number" && typeof ss.pos_z === "number";
+  const sm = ss.metrics || {};
+  const hasPos = typeof sm.pos_x === "number" && typeof sm.pos_y === "number" && typeof sm.pos_z === "number";
   const gpsBadge = container.querySelector("#gps-status-badge");
   const gpsNotice = container.querySelector("#gps-req-notice");
   const gpsLiveEl = container.querySelector("#gps-live-xyz");
@@ -457,7 +458,7 @@ export function updateOps(container, state) {
 
   if (gpsOcrBtn) gpsOcrBtn.classList.toggle("hidden", !!ss.enabled);
   if (hasPos) {
-    const nextPos = { x: ss.pos_x, y: ss.pos_y, z: ss.pos_z, zone: ss.pos_zone || ss.location || "" };
+    const nextPos = { x: sm.pos_x, y: sm.pos_y, z: sm.pos_z, zone: sm.pos_zone || sm.location || "" };
     if (container._livePos) {
       const mx = nextPos.x - container._livePos.x;
       const my = nextPos.y - container._livePos.y;
