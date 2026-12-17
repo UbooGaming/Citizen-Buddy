@@ -14,6 +14,10 @@ dist/
 server/mining_overlay/web/data.js
 mining-data.json
 
+# Private owner-only release publisher
+Publish Release.cmd
+tools/publish_release.py
+
 # OS / IDE clutter
 .DS_Store
 Thumbs.db
