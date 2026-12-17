@@ -74,6 +74,7 @@ CORE_ACTION_KEYBINDS: Dict[str, str] = {
     "power_engines": "f6",
     "power_shields": "f7",
     "power_reset": "f8",
+    "flight_ready": "r",
 }
 
 

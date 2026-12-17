@@ -189,6 +189,18 @@ export function mountFlight(container, api) {
         </div>
 
         <div class="mfd-grid" id="fl-quick-deck">
+          <button class="mfd-btn active" data-action="flight_ready">
+            <span>FLIGHT READY</span><span class="mfd-sub">R • START SHIP</span>
+          </button>
+          <button class="mfd-btn" data-action="toggle_power" data-sys="power_on">
+            <span>POWER</span><span class="mfd-sub" id="sys-pwr">U</span>
+          </button>
+          <button class="mfd-btn" data-action="toggle_engines" data-sys="engines_on">
+            <span>ENGINES</span><span class="mfd-sub" id="sys-eng">I</span>
+          </button>
+          <button class="mfd-btn" data-action="toggle_shields" data-sys="shields_on">
+            <span>SHIELDS</span><span class="mfd-sub" id="sys-shd">O</span>
+          </button>
           <button class="mfd-btn" data-action="toggle_master_mode" data-sys="master_mode">
             <span>MASTER MODE</span><span class="mfd-sub" id="sys-mm">SCM</span>
           </button>
@@ -353,6 +365,9 @@ export function updateFlight(container, state) {
 
   // Update quick deck toggle states
   const deckState = [
+    ["power_on", sys.power_on ? "active" : "danger", "sys-pwr", sys.power_on ? "ON • U" : "OFF • U"],
+    ["engines_on", sys.engines_on ? "active" : "", "sys-eng", sys.engines_on ? "ON • I" : "OFF • I"],
+    ["shields_on", sys.shields_on ? "active" : "warn", "sys-shd", sys.shields_on ? "UP • O" : "DOWN • O"],
     ["master_mode", s.master_mode === "NAV" ? "warn" : "active", "sys-mm", s.master_mode],
     ["landing_gear", sys.landing_gear ? "warn" : "", "sys-gear", sys.landing_gear ? "DOWN" : "UP"],
     ["vtol", sys.vtol ? "active" : "", "sys-vtol", sys.vtol ? "ON" : "OFF"],
