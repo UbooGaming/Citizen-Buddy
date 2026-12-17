@@ -25,6 +25,8 @@ let settings = {};
 let activeTab = initialTab;
 let lastContextMode = null;
 let lastMiningDbVersion = 1;
+let lastProfilesSig = "";
+let lastSettingsSig = "";
 let ws = null;
 let lockHoldTimer = null;
 
@@ -59,9 +61,41 @@ function setActiveTab(tab) {
   });
 }
 
+function hexToRgba(hex, alpha) {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || "");
+  if (!m) return null;
+  return `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})`;
+}
+
 function applySettingsVisuals() {
   document.documentElement.setAttribute("data-theme", settings.theme || "aegis");
   document.documentElement.setAttribute("data-layout", settings.layout || "auto");
+
+  // Custom Accent Color override
+  const accent = (settings.custom_accent || "").trim();
+  const soft = accent ? hexToRgba(accent, 0.16) : null;
+  if (accent && soft) {
+    document.documentElement.style.setProperty("--accent", accent);
+    document.documentElement.style.setProperty("--accent-soft", soft);
+  } else {
+    document.documentElement.style.removeProperty("--accent");
+    document.documentElement.style.removeProperty("--accent-soft");
+  }
+
+  // UI Scale (85% - 130%)
+  const scale = Math.max(85, Math.min(130, Number(settings.ui_scale) || 100));
+  document.documentElement.style.fontSize = `${(scale / 100) * 16}px`;
+
+  // Show / Hide Top Tabs (never hide Setup/settings)
+  const hidden = new Set(Array.isArray(settings.hidden_tabs) ? settings.hidden_tabs : []);
+  hidden.delete("settings");
+  document.querySelectorAll("#tab-bar .tab-btn").forEach((b) => {
+    b.classList.toggle("hidden", hidden.has(b.dataset.tab));
+  });
+  if (hidden.has(activeTab)) {
+    const firstVis = document.querySelector("#tab-bar .tab-btn:not(.hidden)");
+    if (firstVis) setActiveTab(firstVis.dataset.tab);
+  }
 
   const autoBtn = document.getElementById("btn-auto-switch");
   if (autoBtn) autoBtn.classList.toggle("on", !!settings.auto_switch);
@@ -76,6 +110,17 @@ function applySettingsVisuals() {
   document.querySelectorAll(".mfd-grid").forEach((g) => {
     g.classList.toggle("locked-overlay", !!settings.cockpit_lock);
   });
+}
+
+function syncTopProfileSelect(profiles, activeId) {
+  const sel = document.getElementById("top-profile-select");
+  if (!sel || !Array.isArray(profiles) || !profiles.length) return;
+  const sig = JSON.stringify(profiles.map((p) => [p.id, p.name])) + "|" + (activeId || "");
+  if (sig === lastProfilesSig) return;
+  lastProfilesSig = sig;
+  sel.innerHTML = profiles
+    .map((p) => `<option value="${p.id}" ${p.id === activeId ? "selected" : ""}>${p.name}</option>`)
+    .join("");
 }
 
 async function updateSettingsRemote(updates) {
@@ -112,6 +157,13 @@ const api = {
   toast,
   triggerAction,
   updateSettings: updateSettingsRemote,
+  applyRemoteSettings: (newSettings) => {
+    if (newSettings && typeof newSettings === "object") {
+      settings = { ...settings, ...newSettings };
+      lastSettingsSig = JSON.stringify(settings);
+      applySettingsVisuals();
+    }
+  },
   getSettings: () => settings,
 };
 
@@ -179,6 +231,19 @@ function handleStateUpdate(state) {
         }
       })
       .catch(() => {});
+  }
+
+  // Sync settings & profile dropdown if changed on another window/tablet or via profile load
+  if (state.settings) {
+    const sSig = JSON.stringify(state.settings);
+    if (sSig !== lastSettingsSig) {
+      lastSettingsSig = sSig;
+      settings = state.settings;
+      applySettingsVisuals();
+    }
+  }
+  if (state.profiles) {
+    syncTopProfileSelect(state.profiles, state.active_profile || settings.active_profile);
   }
 
   // Update all mounted modules
@@ -264,6 +329,25 @@ async function init() {
     document.getElementById("qs-dismiss")?.addEventListener("click", () => {
       localStorage.setItem("cb_qs_dismissed", "1");
       qsStrip.classList.add("hidden");
+    });
+  }
+
+  // Top-bar quick profile switcher
+  const profSel = document.getElementById("top-profile-select");
+  if (profSel) {
+    syncTopProfileSelect(bootstrapData.profiles || [], settings.active_profile);
+    profSel.addEventListener("change", async () => {
+      const pid = profSel.value;
+      const res = await fetch("/api/profiles/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile_id: pid }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        api.applyRemoteSettings(res.settings);
+        syncTopProfileSelect(res.profiles, pid);
+        toast(`Switched to profile: ${res.profile?.name || pid}`);
+      }
     });
   }
 

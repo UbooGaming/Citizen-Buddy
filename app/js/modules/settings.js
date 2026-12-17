@@ -18,6 +18,9 @@ export function mountSettings(container, api, bootstrap) {
         <button class="settings-nav-btn active" data-sec="general">
           <span>GENERAL &amp; LOOK</span>
         </button>
+        <button class="settings-nav-btn" data-sec="profiles">
+          <span>PROFILES &amp; CUSTOMIZE</span>
+        </button>
         <button class="settings-nav-btn" data-sec="game">
           <span>GAME CONNECTION</span>
           <span class="dot-mini" id="nav-dot-game"></span>
@@ -99,7 +102,82 @@ export function mountSettings(container, api, bootstrap) {
           </div>
         </section>
 
-        <!-- 2. GAME CONNECTION -->
+        <!-- 2. PROFILES & CUSTOMIZE -->
+        <section class="settings-section" id="sec-profiles">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">User Profiles (Save, Switch &amp; Share)</span>
+              <div class="row" style="gap:6px;">
+                <button class="btn btn-sm" id="prof-import-btn">IMPORT .JSON</button>
+                <input type="file" id="prof-import-file" accept=".json,application/json" style="display:none;" />
+              </div>
+            </div>
+            <div class="muted" style="font-size:0.8rem;">
+              Save your complete cockpit setup — theme, custom color, visible tabs, Combat/Mode macros, custom MFD buttons, emotes order, and Photo Studio settings — into named profiles you can swap in 1 click from the top bar or share with friends.
+            </div>
+
+            <div class="row" style="gap:8px; margin-top:4px;">
+              <input class="input" id="prof-new-name" placeholder="New profile name (e.g. PvP Combat, Mining Rig, Hauler)" style="flex:1;" />
+              <button class="btn btn-ok" id="prof-save-new">+ SAVE CURRENT AS PROFILE</button>
+            </div>
+
+            <div class="col" id="prof-list" style="gap:8px; margin-top:6px;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Make It Yours — Custom Overrides</span>
+              <span class="panel-sub">APPLIES INSTANTLY</span>
+            </div>
+
+            <div class="grid-2" style="gap:12px;">
+              <div>
+                <div class="kv-label">Custom Accent Color</div>
+                <div class="row" style="gap:8px; margin-top:4px; align-items:center;">
+                  <input type="color" id="set-accent-color" value="${s.custom_accent || "#38bdf8"}" style="width:44px; height:34px; border:1px solid var(--panel-border); border-radius:6px; background:transparent; cursor:pointer;" />
+                  <span class="mono muted" id="set-accent-hex" style="font-size:0.8rem;">${s.custom_accent || "Theme default"}</span>
+                  <button class="mini-btn" id="set-accent-reset">RESET TO THEME</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="kv-label">UI Size / Text Scale</div>
+                <select class="select" id="set-ui-scale" style="margin-top:4px;">
+                  <option value="90" ${Number(s.ui_scale) === 90 ? "selected" : ""}>Compact (90%)</option>
+                  <option value="100" ${!s.ui_scale || Number(s.ui_scale) === 100 ? "selected" : ""}>Normal (100%)</option>
+                  <option value="112" ${Number(s.ui_scale) === 112 ? "selected" : ""}>Large / Tablet (112%)</option>
+                  <option value="125" ${Number(s.ui_scale) === 125 ? "selected" : ""}>Extra Large (125%)</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-top:8px;">
+              <div class="kv-label" style="margin-bottom:6px;">Show / Hide Top Navigation Tabs (hide anything you don't use)</div>
+              <div class="row" id="set-tab-toggles" style="gap:12px; flex-wrap:wrap;">
+                ${[
+                  ["flight", "FLIGHT"],
+                  ["mfd", "MFD CONTROLS"],
+                  ["onfoot", "ON FOOT"],
+                  ["mining", "MINING"],
+                  ["photo", "PHOTO MODE"],
+                  ["server", "SERVER"],
+                  ["logs", "LOGS & CONTRACTS"],
+                ]
+                  .map(([tid, tlabel]) => {
+                    const isHidden = (s.hidden_tabs || []).includes(tid);
+                    return `
+                      <label class="row" style="font-size:0.8rem; cursor:pointer; gap:5px;">
+                        <input type="checkbox" data-tab-vis="${tid}" ${isHidden ? "" : "checked"} />
+                        <span>${tlabel}</span>
+                      </label>`;
+                  })
+                  .join("")}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. GAME CONNECTION -->
         <section class="settings-section" id="sec-game">
           <div class="panel">
             <div class="panel-head">
@@ -440,6 +518,218 @@ export function mountSettings(container, api, bootstrap) {
     const res = await fetch("/api/streamdeck/restart", { method: "POST" }).then((r) => r.json());
     api.toast(res.message || res.error || "Stream Deck restarted");
   });
+
+  // --- User Profiles & Custom Overrides ---
+  const renderProfilesList = (profiles, activeId) => {
+    const listEl = container.querySelector("#prof-list");
+    if (!listEl) return;
+    const list = Array.isArray(profiles) ? profiles : [];
+    container._profiles = list;
+    container._activeProfileId = activeId;
+
+    listEl.innerHTML = list
+      .map((p) => {
+        const isActive = p.id === activeId;
+        const ps = p.settings || {};
+        const btnCount = (p.custom_buttons || []).length;
+        const emCount = (p.emotes || []).length;
+        return `
+          <div class="list-item ${isActive ? "contract" : ""}" style="padding:10px 12px;">
+            <div class="kv-row" style="gap:8px; flex-wrap:wrap;">
+              <div>
+                <strong style="color:var(--accent); font-size:0.95rem;">${p.name}</strong>
+                ${isActive ? `<span class="badge badge-live" style="margin-left:6px;">ACTIVE</span>` : ""}
+                <div class="muted" style="font-size:0.74rem; margin-top:2px;">
+                  Theme: <span class="mono">${ps.theme || "default"}</span> • ${btnCount} custom btn${btnCount === 1 ? "" : "s"} • ${emCount} emotes
+                  ${ps.custom_accent ? ` • Accent <span class="mono">${ps.custom_accent}</span>` : ""}
+                </div>
+              </div>
+              <div class="row" style="gap:5px;">
+                ${!isActive ? `<button class="btn btn-sm btn-ok" data-prof-load="${p.id}">LOAD</button>` : ""}
+                <button class="btn btn-sm" data-prof-update="${p.id}" title="Save current setup into this profile">SAVE</button>
+                <button class="mini-btn" data-prof-rename="${p.id}">RENAME</button>
+                <button class="mini-btn" data-prof-export="${p.id}">EXPORT</button>
+                ${list.length > 1 ? `<button class="mini-btn" data-prof-del="${p.id}" style="color:var(--danger);">✕</button>` : ""}
+              </div>
+            </div>
+          </div>`;
+      })
+      .join("");
+  };
+  container._renderProfilesList = renderProfilesList;
+  renderProfilesList(bootstrap.profiles || [], s.active_profile || "default");
+
+  const syncCustomControls = (st) => {
+    const themeSel = container.querySelector("#set-theme");
+    if (themeSel && st.theme) themeSel.value = st.theme;
+    const layoutSel = container.querySelector("#set-layout");
+    if (layoutSel && st.layout) layoutSel.value = st.layout;
+    const accInput = container.querySelector("#set-accent-color");
+    const accHex = container.querySelector("#set-accent-hex");
+    if (accInput && st.custom_accent) accInput.value = st.custom_accent;
+    if (accHex) accHex.textContent = st.custom_accent || "Theme default";
+    const scaleSel = container.querySelector("#set-ui-scale");
+    if (scaleSel) scaleSel.value = String(st.ui_scale || 100);
+    const hidden = new Set(st.hidden_tabs || []);
+    container.querySelectorAll("[data-tab-vis]").forEach((cb) => {
+      cb.checked = !hidden.has(cb.dataset.tabVis);
+    });
+  };
+  container._syncCustomControls = syncCustomControls;
+
+  container.querySelector("#prof-save-new")?.addEventListener("click", async () => {
+    const inp = container.querySelector("#prof-new-name");
+    const name = (inp?.value || "").trim();
+    if (!name) {
+      api.toast("Enter a name for your new profile first");
+      return;
+    }
+    const res = await fetch("/api/profiles/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).then((r) => r.json());
+    if (res.ok) {
+      inp.value = "";
+      renderProfilesList(res.profiles, res.profile.id);
+      api.toast(`Saved new profile "${res.profile.name}"!`);
+    }
+  });
+
+  container.querySelector("#prof-list")?.addEventListener("click", async (e) => {
+    const loadBtn = e.target.closest("[data-prof-load]");
+    if (loadBtn) {
+      const pid = loadBtn.dataset.profLoad;
+      const res = await fetch("/api/profiles/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile_id: pid }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        api.applyRemoteSettings(res.settings);
+        syncCustomControls(res.settings);
+        renderProfilesList(res.profiles, pid);
+        api.toast(`Loaded profile "${res.profile.name}"!`);
+      }
+      return;
+    }
+
+    const updBtn = e.target.closest("[data-prof-update]");
+    if (updBtn) {
+      const pid = updBtn.dataset.profUpdate;
+      const existing = (container._profiles || []).find((x) => x.id === pid);
+      const res = await fetch("/api/profiles/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile_id: pid, name: existing?.name || "" }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        renderProfilesList(res.profiles, res.profile.id);
+        api.toast(`Updated profile "${res.profile.name}" with current setup!`);
+      }
+      return;
+    }
+
+    const renBtn = e.target.closest("[data-prof-rename]");
+    if (renBtn) {
+      const pid = renBtn.dataset.profRename;
+      const existing = (container._profiles || []).find((x) => x.id === pid);
+      const newName = window.prompt("Rename profile:", existing?.name || "");
+      if (!newName || !newName.trim()) return;
+      const res = await fetch("/api/profiles/rename", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile_id: pid, name: newName.trim() }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        renderProfilesList(res.profiles, container._activeProfileId);
+        api.toast(`Renamed profile to "${res.profile.name}"`);
+      }
+      return;
+    }
+
+    const expBtn = e.target.closest("[data-prof-export]");
+    if (expBtn) {
+      const pid = expBtn.dataset.profExport;
+      const prof = (container._profiles || []).find((x) => x.id === pid);
+      if (!prof) return;
+      const blob = new Blob([JSON.stringify(prof, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `citizen-buddy-profile-${prof.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      api.toast(`Exported "${prof.name}" as JSON!`);
+      return;
+    }
+
+    const delBtn = e.target.closest("[data-prof-del]");
+    if (delBtn) {
+      const pid = delBtn.dataset.profDel;
+      const res = await fetch(`/api/profiles/${encodeURIComponent(pid)}`, { method: "DELETE" }).then((r) => r.json());
+      if (res.ok) {
+        renderProfilesList(res.profiles, res.settings?.active_profile || res.profiles[0]?.id);
+        api.toast("Profile deleted");
+      } else {
+        api.toast(res.error || "Could not delete profile");
+      }
+    }
+  });
+
+  const importInput = container.querySelector("#prof-import-file");
+  container.querySelector("#prof-import-btn")?.addEventListener("click", () => importInput?.click());
+  importInput?.addEventListener("change", async () => {
+    const file = importInput.files?.[0];
+    importInput.value = "";
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const res = await fetch("/api/profiles/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile: parsed, activate: true }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        api.applyRemoteSettings(res.settings);
+        syncCustomControls(res.settings);
+        renderProfilesList(res.profiles, res.profile.id);
+        api.toast(`Imported & loaded "${res.profile.name}"!`);
+      } else {
+        api.toast(res.error || "Import failed");
+      }
+    } catch {
+      api.toast("Invalid JSON profile file");
+    }
+  });
+
+  // Custom Accent Color, UI Scale, and Show/Hide Tabs
+  container.querySelector("#set-accent-color")?.addEventListener("input", (e) => {
+    const hex = e.target.value;
+    const hexEl = container.querySelector("#set-accent-hex");
+    if (hexEl) hexEl.textContent = hex;
+    api.updateSettings({ custom_accent: hex });
+  });
+
+  container.querySelector("#set-accent-reset")?.addEventListener("click", () => {
+    const hexEl = container.querySelector("#set-accent-hex");
+    if (hexEl) hexEl.textContent = "Theme default";
+    api.updateSettings({ custom_accent: "" });
+    api.toast("Accent color reset to theme default");
+  });
+
+  container.querySelector("#set-ui-scale")?.addEventListener("change", (e) => {
+    api.updateSettings({ ui_scale: Number(e.target.value) || 100 });
+    api.toast(`UI scale set to ${e.target.value}%`);
+  });
+
+  container.querySelector("#set-tab-toggles")?.addEventListener("change", () => {
+    const hidden = [];
+    container.querySelectorAll("[data-tab-vis]").forEach((cb) => {
+      if (!cb.checked) hidden.push(cb.dataset.tabVis);
+    });
+    api.updateSettings({ hidden_tabs: hidden });
+  });
 }
 
 function renderInstallCard(inst, isActive) {
@@ -537,5 +827,15 @@ export function updateSettings(container, state) {
   }
   if (sdDot) {
     sdDot.style.color = sd.connected ? "var(--ok)" : "var(--muted)";
+  }
+
+  if (state.profiles) {
+    const activeId = state.active_profile || (state.settings && state.settings.active_profile) || "default";
+    const pSig = JSON.stringify(state.profiles.map((p) => [p.id, p.name, p.updated_at])) + "|" + activeId;
+    if (container._lastProfSig !== pSig) {
+      container._lastProfSig = pSig;
+      container._renderProfilesList?.(state.profiles, activeId);
+      if (state.settings) container._syncCustomControls?.(state.settings);
+    }
   }
 }

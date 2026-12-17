@@ -972,6 +972,23 @@ body.popout #btn-popout {
 }
 .sep { opacity: 0.4; }
 .lan-pill { color: var(--accent); cursor: pointer; }
+.top-profile-select {
+  background: var(--bg-2);
+  color: var(--accent);
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  max-width: 145px;
+  cursor: pointer;
+}
+.top-profile-select:hover,
+.top-profile-select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
 .mini-btn {
   background: var(--bg-2);
   color: var(--text);

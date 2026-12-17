@@ -51,16 +51,22 @@ from .win_chrome import (
     set_topmost as set_window_topmost,
 )
 from .storage import (
+    activate_profile,
     add_custom_button,
     add_emote,
     add_refinery_order,
     delete_custom_button,
     delete_emote,
+    delete_profile,
     delete_refinery_order,
+    import_profile,
     load_custom_buttons,
     load_emotes,
+    load_profiles,
     load_refinery_orders,
     load_settings,
+    rename_profile,
+    save_current_to_profile,
     save_emotes,
     save_settings,
 )
@@ -155,6 +161,9 @@ def build_state_payload() -> Dict[str, Any]:
         "mode_macros": settings_state.get("mode_macros") or [],
         "custom_buttons": load_custom_buttons(),
         "emotes": load_emotes(),
+        "profiles": load_profiles(),
+        "active_profile": settings_state.get("active_profile", "default"),
+        "settings": settings_state,
         "refinery_orders": load_refinery_orders(),
         "server_time": time.time(),
     }
@@ -307,6 +316,25 @@ class EmotesReorderReq(BaseModel):
     emotes: List[Dict[str, Any]]
 
 
+class ProfileSaveReq(BaseModel):
+    name: str = ""
+    profile_id: str = ""
+
+
+class ProfileActivateReq(BaseModel):
+    profile_id: str
+
+
+class ProfileRenameReq(BaseModel):
+    profile_id: str
+    name: str
+
+
+class ProfileImportReq(BaseModel):
+    profile: Dict[str, Any]
+    activate: bool = True
+
+
 # --- REST API Routes ---
 
 @app.get("/api/bootstrap")
@@ -333,6 +361,7 @@ async def api_bootstrap() -> Dict[str, Any]:
         "mining_db": mining_bridge.db,
         "mining_overlay": mining_bridge.snapshot(),
         "streamdeck": streamdeck_mgr.snapshot(),
+        "profiles": load_profiles(),
         "refinery_orders": load_refinery_orders(),
         "state": build_state_payload(),
     }
@@ -433,6 +462,59 @@ async def api_emotes_add(req: EmoteAddReq) -> Dict[str, Any]:
 @app.delete("/api/emotes/{emote_id}")
 async def api_emotes_delete(emote_id: str) -> Dict[str, Any]:
     return {"ok": True, "emotes": delete_emote(emote_id)}
+
+
+# --- User Profiles (Save, Switch, Rename, Delete, Export & Import) ---
+
+@app.get("/api/profiles")
+async def api_profiles_list() -> Dict[str, Any]:
+    return {"profiles": load_profiles(), "active_profile": settings_state.get("active_profile", "default")}
+
+
+@app.post("/api/profiles/save")
+async def api_profiles_save(req: ProfileSaveReq) -> Dict[str, Any]:
+    res = save_current_to_profile(req.name, req.profile_id)
+    settings_state.update(load_settings())
+    return {**res, "settings": settings_state}
+
+
+@app.post("/api/profiles/activate")
+async def api_profiles_activate(req: ProfileActivateReq) -> Dict[str, Any]:
+    res = activate_profile(req.profile_id)
+    if res.get("ok"):
+        settings_state.clear()
+        settings_state.update(load_settings())
+        photo_studio.configure(
+            folder=settings_state.get("photo_folder", ""),
+            prefix=settings_state.get("photo_prefix", ""),
+        )
+    return {**res, "settings": settings_state}
+
+
+@app.post("/api/profiles/rename")
+async def api_profiles_rename(req: ProfileRenameReq) -> Dict[str, Any]:
+    return rename_profile(req.profile_id, req.name)
+
+
+@app.delete("/api/profiles/{profile_id}")
+async def api_profiles_delete(profile_id: str) -> Dict[str, Any]:
+    res = delete_profile(profile_id)
+    if res.get("ok"):
+        settings_state.update(load_settings())
+    return {**res, "settings": settings_state}
+
+
+@app.post("/api/profiles/import")
+async def api_profiles_import(req: ProfileImportReq) -> Dict[str, Any]:
+    res = import_profile(req.profile, activate=req.activate)
+    if res.get("ok"):
+        settings_state.clear()
+        settings_state.update(load_settings())
+        photo_studio.configure(
+            folder=settings_state.get("photo_folder", ""),
+            prefix=settings_state.get("photo_prefix", ""),
+        )
+    return {**res, "settings": settings_state}
 
 
 @app.get("/api/telemetry/raw")

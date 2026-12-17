@@ -17,6 +17,19 @@ SETTINGS_FILE = DATA_DIR / "settings.json"
 REFINERY_FILE = DATA_DIR / "refinery_orders.json"
 CUSTOM_BUTTONS_FILE = DATA_DIR / "custom_buttons.json"
 EMOTES_FILE = DATA_DIR / "emotes.json"
+PROFILES_FILE = DATA_DIR / "profiles.json"
+
+PROFILE_SETTINGS_KEYS = (
+    "theme",
+    "layout",
+    "custom_accent",
+    "ui_scale",
+    "hidden_tabs",
+    "auto_switch",
+    "mode_macros",
+    "photo_folder",
+    "photo_prefix",
+)
 
 DEFAULT_EMOTES: List[Dict[str, Any]] = [
     {"id": "salute", "label": "Salute", "cmd": "/salute", "fav": True},
@@ -67,6 +80,10 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "mining_auto_update": True,
     "photo_folder": "",
     "photo_prefix": "",
+    "custom_accent": "",
+    "ui_scale": 100,
+    "hidden_tabs": [],
+    "active_profile": "default",
     "mode_macros": [
         {"id": "combat", "label": "COMBAT MODE", "keybind": "C", "sub": "G-SAFE • GRAV • PREC • DECPL", "tone": "danger"},
         {"id": "travel", "label": "QT TRAVEL MODE", "keybind": "B, F6", "sub": "NAV + MAX ENG", "tone": "active"},
@@ -211,3 +228,135 @@ def add_emote(label: str, cmd: str) -> Dict[str, Any]:
 def delete_emote(emote_id: str) -> List[Dict[str, Any]]:
     emotes = [e for e in load_emotes() if e.get("id") != emote_id]
     return save_emotes(emotes)
+
+
+# --- User Profiles (Save, Switch, Rename, Delete, Export & Import) ---
+
+def _snapshot_current_profile(profile_id: str, name: str) -> Dict[str, Any]:
+    cur_settings = load_settings()
+    return {
+        "id": profile_id,
+        "name": (name or "My Profile").strip()[:36],
+        "updated_at": int(time.time()),
+        "settings": {k: cur_settings.get(k, DEFAULT_SETTINGS.get(k)) for k in PROFILE_SETTINGS_KEYS},
+        "custom_buttons": load_custom_buttons(),
+        "emotes": load_emotes(),
+    }
+
+
+def _write_profiles(profiles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    PROFILES_FILE.write_text(json.dumps(profiles, indent=2), encoding="utf-8")
+    return profiles
+
+
+def load_profiles() -> List[Dict[str, Any]]:
+    if PROFILES_FILE.exists():
+        try:
+            data = json.loads(PROFILES_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, list) and data:
+                return data
+        except (OSError, json.JSONDecodeError):
+            pass
+    default_prof = _snapshot_current_profile("default", "Default Pilot")
+    return _write_profiles([default_prof])
+
+
+def save_current_to_profile(name: str, profile_id: str = "") -> Dict[str, Any]:
+    profiles = load_profiles()
+    pid = (profile_id or "").strip()
+    if pid:
+        for i, p in enumerate(profiles):
+            if p.get("id") == pid:
+                updated = _snapshot_current_profile(pid, name or p.get("name", "Profile"))
+                profiles[i] = updated
+                _write_profiles(profiles)
+                save_settings({"active_profile": pid})
+                return {"ok": True, "profile": updated, "profiles": profiles}
+    new_id = f"prof_{str(uuid.uuid4())[:8]}"
+    created = _snapshot_current_profile(new_id, name or f"Profile {len(profiles) + 1}")
+    profiles.append(created)
+    _write_profiles(profiles)
+    save_settings({"active_profile": new_id})
+    return {"ok": True, "profile": created, "profiles": profiles}
+
+
+def activate_profile(profile_id: str) -> Dict[str, Any]:
+    profiles = load_profiles()
+    target = next((p for p in profiles if p.get("id") == profile_id), None)
+    if not target:
+        return {"ok": False, "error": "Profile not found"}
+
+    prof_settings = target.get("settings") or {}
+    updates: Dict[str, Any] = {"active_profile": target["id"]}
+    for k in PROFILE_SETTINGS_KEYS:
+        if k in prof_settings:
+            updates[k] = prof_settings[k]
+    applied_settings = save_settings(updates)
+
+    if isinstance(target.get("custom_buttons"), list):
+        save_custom_buttons(target["custom_buttons"])
+    if isinstance(target.get("emotes"), list) and target["emotes"]:
+        save_emotes(target["emotes"])
+
+    return {
+        "ok": True,
+        "profile": target,
+        "profiles": profiles,
+        "settings": applied_settings,
+    }
+
+
+def rename_profile(profile_id: str, new_name: str) -> Dict[str, Any]:
+    profiles = load_profiles()
+    clean = (new_name or "").strip()[:36]
+    if not clean:
+        return {"ok": False, "error": "Enter a profile name"}
+    for p in profiles:
+        if p.get("id") == profile_id:
+            p["name"] = clean
+            p["updated_at"] = int(time.time())
+            _write_profiles(profiles)
+            return {"ok": True, "profile": p, "profiles": profiles}
+    return {"ok": False, "error": "Profile not found"}
+
+
+def delete_profile(profile_id: str) -> Dict[str, Any]:
+    profiles = load_profiles()
+    if len(profiles) <= 1:
+        return {"ok": False, "error": "You must keep at least 1 profile"}
+    remaining = [p for p in profiles if p.get("id") != profile_id]
+    if len(remaining) == len(profiles):
+        return {"ok": False, "error": "Profile not found"}
+    _write_profiles(remaining)
+    cur = load_settings()
+    if cur.get("active_profile") == profile_id:
+        save_settings({"active_profile": remaining[0]["id"]})
+    return {"ok": True, "profiles": remaining}
+
+
+def import_profile(raw_profile: Dict[str, Any], activate: bool = True) -> Dict[str, Any]:
+    if not isinstance(raw_profile, dict):
+        return {"ok": False, "error": "Invalid profile JSON"}
+    profiles = load_profiles()
+    new_id = f"prof_{str(uuid.uuid4())[:8]}"
+    raw_settings = raw_profile.get("settings") if isinstance(raw_profile.get("settings"), dict) else {}
+    safe_settings = {}
+    for k in PROFILE_SETTINGS_KEYS:
+        if k in raw_settings:
+            safe_settings[k] = raw_settings[k]
+    safe_buttons = raw_profile.get("custom_buttons") if isinstance(raw_profile.get("custom_buttons"), list) else []
+    safe_emotes = raw_profile.get("emotes") if isinstance(raw_profile.get("emotes"), list) and raw_profile.get("emotes") else [dict(e) for e in DEFAULT_EMOTES]
+    imported = {
+        "id": new_id,
+        "name": str(raw_profile.get("name") or "Imported Profile").strip()[:36],
+        "updated_at": int(time.time()),
+        "settings": safe_settings,
+        "custom_buttons": safe_buttons[:80],
+        "emotes": safe_emotes[:80],
+    }
+    profiles.append(imported)
+    _write_profiles(profiles)
+    if activate:
+        res = activate_profile(new_id)
+        return {**res, "imported": imported}
+    return {"ok": True, "profile": imported, "profiles": profiles}
