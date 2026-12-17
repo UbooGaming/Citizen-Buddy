@@ -43,6 +43,7 @@ from .mining_overlay_bridge import MiningOverlayBridge
 from .photo_studio import PhotoStudio, browse_folder_dialog
 from .sc_detect import detect_installations, toggle_user_cfg_telemetry
 from .streamdeck_bridge import StreamDeckManager
+from .updater import APP_VERSION, AppUpdater
 from .win_chrome import (
     allow_firewall_rule_elevated,
     check_firewall_rule,
@@ -98,6 +99,7 @@ demo_sim = DemoSimulator()
 displayinfo_reader = DisplayInfoReader()
 mining_bridge = MiningOverlayBridge()
 streamdeck_mgr = StreamDeckManager()
+app_updater = AppUpdater()
 photo_studio = PhotoStudio(
     get_context_tag=lambda: (mining_bridge.detected_location.get("place_name") or log_watcher.last_zone or "SC"),
     folder=settings_state.get("photo_folder", ""),
@@ -158,6 +160,7 @@ def build_state_payload() -> Dict[str, Any]:
         "streamdeck": streamdeck_mgr.snapshot(),
         "server_stats": displayinfo_reader.snapshot(),
         "photo_studio": photo_studio.snapshot(),
+        "updater": app_updater.snapshot(),
         "mode_macros": settings_state.get("mode_macros") or [],
         "custom_buttons": load_custom_buttons(),
         "emotes": load_emotes(),
@@ -218,6 +221,8 @@ async def lifespan(_app: FastAPI):
     # Automatic background pull of signed mining .cbdata on startup
     if settings_state.get("mining_auto_update", True):
         asyncio.create_task(asyncio.to_thread(mining_bridge.pull_remote_data))
+    # Automatic background check for newer GitHub release
+    asyncio.create_task(asyncio.to_thread(app_updater.check_for_updates))
     t_grpc = asyncio.create_task(grpc_client.run_forever())
     t_log = asyncio.create_task(log_watcher.run_forever())
     t_bcast = asyncio.create_task(broadcast_loop())
@@ -232,7 +237,7 @@ async def lifespan(_app: FastAPI):
         t.cancel()
 
 
-app = FastAPI(title="Citizen Buddy", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Citizen Buddy", version=APP_VERSION, lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -342,7 +347,8 @@ async def api_bootstrap() -> Dict[str, Any]:
     installs = refresh_installations()
     lan_ip = get_lan_ip()
     return {
-        "version": "0.1.0",
+        "version": APP_VERSION,
+        "updater": app_updater.snapshot(),
         "local_url": f"http://127.0.0.1:{SERVER_PORT}",
         "lan_url": f"http://{lan_ip}:{SERVER_PORT}",
         "lan_ip": lan_ip,
@@ -629,6 +635,18 @@ async def api_server_shutdown() -> Dict[str, Any]:
 
     asyncio.create_task(_bye())
     return {"ok": True, "message": "Shutting down Citizen Buddy..."}
+
+
+# --- 1-Click GitHub App Auto-Updater Routes ---
+
+@app.post("/api/app/check-update")
+async def api_app_check_update() -> Dict[str, Any]:
+    return await asyncio.to_thread(app_updater.check_for_updates)
+
+
+@app.post("/api/app/apply-update")
+async def api_app_apply_update() -> Dict[str, Any]:
+    return await asyncio.to_thread(app_updater.apply_update)
 
 
 # --- Elgato Stream Deck Auto-Switcher Routes ---

@@ -246,6 +246,16 @@ function handleStateUpdate(state) {
     syncTopProfileSelect(state.profiles, state.active_profile || settings.active_profile);
   }
 
+  // Top-bar GitHub Update Available pill
+  const upd = state.updater;
+  const updPill = document.getElementById("btn-update-pill");
+  if (updPill && upd) {
+    updPill.classList.toggle("hidden", !upd.update_available);
+    if (upd.update_available) {
+      updPill.textContent = `↑ UPDATE v${upd.latest_version}`;
+    }
+  }
+
   // Update all mounted modules
   updateFlight(panes.flight, state);
   updateMfd(panes.mfd, state, bootstrapData);
@@ -331,6 +341,12 @@ async function init() {
       qsStrip.classList.add("hidden");
     });
   }
+
+  // Top-bar update pill -> jump straight to Setup -> Updates
+  document.getElementById("btn-update-pill")?.addEventListener("click", () => {
+    setActiveTab("settings");
+    panes.settings._switchSection?.("updates");
+  });
 
   // Top-bar quick profile switcher
   const profSel = document.getElementById("top-profile-select");

@@ -264,6 +264,25 @@ export function mountSettings(container, api, bootstrap) {
         <section class="settings-section" id="sec-updates">
           <div class="panel">
             <div class="panel-head">
+              <span class="panel-title">Citizen Buddy App Updates (GitHub)</span>
+              <span class="badge badge-live" id="app-upd-badge">v${bootstrap.version || "0.1.0"}</span>
+            </div>
+            <div class="muted" style="font-size:0.8rem;">
+              Automatically checks <strong>GitHub Releases</strong> for newer versions of Citizen Buddy. Updating downloads, unzips, and restarts in 1 click while keeping all your profiles, settings, custom buttons, emotes, and screenshots untouched.
+            </div>
+            <div class="row" style="gap:8px; margin-top:4px;">
+              <button class="btn btn-sm" id="app-upd-check">CHECK GITHUB</button>
+              <button class="btn btn-ok btn-sm hidden" id="app-upd-apply">⬇ 1-CLICK UPDATE &amp; RESTART</button>
+              <a class="mini-btn" id="app-upd-link" href="https://github.com/UbooGaming/Citizen-Buddy/releases" target="_blank" rel="noopener" style="text-decoration:none;">VIEW RELEASES ↗</a>
+            </div>
+            <div class="mono muted" id="app-upd-status" style="font-size:0.76rem; margin-top:4px;">
+              ${(bootstrap.updater && bootstrap.updater.status) || "Ready to check GitHub"}
+            </div>
+            <pre class="raw-pre hidden" id="app-upd-notes" style="max-height:130px; margin-top:4px;"></pre>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
               <span class="panel-title">Mining Data Updates</span>
               <span class="badge badge-live" id="set-mn-patch">PATCH ${(bootstrap.mining_db && bootstrap.mining_db.patch) || "4.10.3"}</span>
             </div>
@@ -703,6 +722,84 @@ export function mountSettings(container, api, bootstrap) {
     }
   });
 
+  // --- 1-Click GitHub App Auto-Updater ---
+  const syncUpdaterUI = (u) => {
+    if (!u) return;
+    const badge = container.querySelector("#app-upd-badge");
+    const status = container.querySelector("#app-upd-status");
+    const applyBtn = container.querySelector("#app-upd-apply");
+    const notes = container.querySelector("#app-upd-notes");
+    const link = container.querySelector("#app-upd-link");
+
+    if (badge) {
+      if (u.update_available) {
+        badge.textContent = `NEW: v${u.latest_version} (HAVE v${u.current_version})`;
+        badge.className = "badge badge-demo";
+      } else {
+        badge.textContent = `UP TO DATE • v${u.current_version}`;
+        badge.className = "badge badge-live";
+      }
+    }
+    if (status) status.textContent = u.status || "";
+    if (link && u.release_url) link.href = u.release_url;
+    if (applyBtn) {
+      applyBtn.classList.toggle("hidden", !u.update_available);
+      applyBtn.disabled = !!u.updating;
+      applyBtn.textContent = u.updating
+        ? "UPDATING & RESTARTING..."
+        : `⬇ 1-CLICK UPDATE TO v${u.latest_version} & RESTART`;
+    }
+    if (notes) {
+      if (u.update_available && u.release_notes) {
+        notes.classList.remove("hidden");
+        notes.textContent = u.release_notes;
+      } else {
+        notes.classList.add("hidden");
+      }
+    }
+  };
+  container._syncUpdaterUI = syncUpdaterUI;
+  syncUpdaterUI(bootstrap.updater);
+
+  container.querySelector("#app-upd-check")?.addEventListener("click", async () => {
+    const st = container.querySelector("#app-upd-status");
+    if (st) st.textContent = "Checking GitHub for updates...";
+    const res = await fetch("/api/app/check-update", { method: "POST" }).then((r) => r.json());
+    if (res.updater) syncUpdaterUI(res.updater);
+    api.toast(res.updater?.status || res.error || "Check complete");
+  });
+
+  container.querySelector("#app-upd-apply")?.addEventListener("click", async () => {
+    const applyBtn = container.querySelector("#app-upd-apply");
+    const st = container.querySelector("#app-upd-status");
+    if (applyBtn) {
+      applyBtn.disabled = true;
+      applyBtn.textContent = "DOWNLOADING & INSTALLING...";
+    }
+    if (st) st.textContent = "Downloading release from GitHub, extracting, and restarting...";
+    api.toast("Downloading update from GitHub — Citizen Buddy will restart automatically!");
+    const res = await fetch("/api/app/apply-update", { method: "POST" }).then((r) => r.json()).catch(() => ({ ok: true, restarting: true }));
+    if (res.ok) {
+      if (st) st.textContent = res.message || "Restarting into new version — waiting for server...";
+      // Poll until the updated server comes back online, then reload cleanly
+      const poll = setInterval(async () => {
+        try {
+          const b = await fetch("/api/bootstrap", { cache: "no-store" }).then((r) => r.json());
+          if (b && b.version) {
+            clearInterval(poll);
+            window.location.reload();
+          }
+        } catch {
+          // still restarting
+        }
+      }, 1500);
+    } else {
+      if (applyBtn) applyBtn.disabled = false;
+      if (res.updater) syncUpdaterUI(res.updater);
+      api.toast(res.error || "Update failed");
+    }
+  });
+
   // Custom Accent Color, UI Scale, and Show/Hide Tabs
   container.querySelector("#set-accent-color")?.addEventListener("input", (e) => {
     const hex = e.target.value;
@@ -827,6 +924,14 @@ export function updateSettings(container, state) {
   }
   if (sdDot) {
     sdDot.style.color = sd.connected ? "var(--ok)" : "var(--muted)";
+  }
+
+  if (state.updater) {
+    const uSig = JSON.stringify([state.updater.update_available, state.updater.latest_version, state.updater.status, state.updater.updating]);
+    if (container._lastUpdSig !== uSig) {
+      container._lastUpdSig = uSig;
+      container._syncUpdaterUI?.(state.updater);
+    }
   }
 
   if (state.profiles) {
