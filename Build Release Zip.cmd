@@ -23,6 +23,7 @@ mkdir "%STAGE_DIR%"
 robocopy "%~dp0app" "%STAGE_DIR%\app" /E /NFL /NDL /NJH /NJS /NC /NS /NP >nul
 robocopy "%~dp0server" "%STAGE_DIR%\server" /E /XD __pycache__ /XF *.pyc data.js /NFL /NDL /NJH /NJS /NC /NS /NP >nul
 
+copy /y "%~dp0Start Citizen Buddy.vbs" "%STAGE_DIR%\" >nul
 copy /y "%~dp0Start Citizen Buddy.cmd" "%STAGE_DIR%\" >nul
 copy /y "%~dp0Stop Citizen Buddy.cmd" "%STAGE_DIR%\" >nul
 copy /y "%~dp0Enable Tablet Access.cmd" "%STAGE_DIR%\" >nul
