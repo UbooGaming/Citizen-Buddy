@@ -105,6 +105,10 @@ def load_mining_database() -> tuple[Dict[str, Any], str]:
 
 def _primary_monitor_rect() -> tuple[int, int, int, int]:
     try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        pass
+    try:
         user32 = ctypes.windll.user32
         w = int(user32.GetSystemMetrics(0))
         h = int(user32.GetSystemMetrics(1))

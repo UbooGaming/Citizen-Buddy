@@ -34,7 +34,19 @@ except Exception as exc:  # pragma: no cover
     logger.warning("DisplayInfo OCR modules unavailable: %s", exc)
 
 
+def _enable_dpi_awareness() -> None:
+    try:
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            pass
+
+
 def _primary_monitor() -> tuple[int, int, int, int]:
+    _enable_dpi_awareness()
     try:
         u32 = ctypes.windll.user32
         w = int(u32.GetSystemMetrics(0))
@@ -94,18 +106,22 @@ def parse_display_info_text(full_text: str) -> Dict[str, Any]:
     if m:
         res["shard_id"] = m.group(1).strip()
 
-    # Players: "Players: 342" or "P: 342" or "Players 12 / 540" or "DGS: ... Players: ..."
-    m = re.search(r"Players[:\s]+(\d+)(?:\s*/\s*(\d+))?", full_text, re.IGNORECASE)
-    if m:
-        res["local_players"] = int(m.group(1))
-        if m.group(2):
-            res["shard_players"] = int(m.group(2))
+    # Players: Star Citizen 4.x prints `pop: [Shard 192, Srv 28]` or `Players: 12 / 540`
+    m_pop = re.search(r"Shard[:\s]+(\d+)[,\s]+(?:Srv|Server|DGS)[:\s]+(\d+)", full_text, re.IGNORECASE)
+    if m_pop:
+        res["shard_players"] = int(m_pop.group(1))
+        res["local_players"] = int(m_pop.group(2))
     else:
-        # Also check "Shard ... Players" or "DGS ... Srv: 18" style
-        m2 = re.search(r"\b(\d{1,3})\s*/\s*(\d{2,4})\b", full_text)
-        if m2 and "players" in full_text.lower():
-            res["local_players"] = int(m2.group(1))
-            res["shard_players"] = int(m2.group(2))
+        m = re.search(r"Players[:\s]+(\d+)(?:\s*/\s*(\d+))?", full_text, re.IGNORECASE)
+        if m:
+            res["local_players"] = int(m.group(1))
+            if m.group(2):
+                res["shard_players"] = int(m.group(2))
+        else:
+            m2 = re.search(r"\b(\d{1,3})\s*/\s*(\d{2,4})\b", full_text)
+            if m2 and "players" in full_text.lower():
+                res["local_players"] = int(m2.group(1))
+                res["shard_players"] = int(m2.group(2))
 
     # Network: "Net: ping 37.8ms, loss 0.0%, BwIn 57.877kbps, BwOut 35.978kbps"
     m = re.search(r"ping[:\s]+(\d+(?:\.\d+)?)\s*ms", full_text, re.IGNORECASE)
