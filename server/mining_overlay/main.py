@@ -815,7 +815,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(HOST.reader.reading()), "application/json")
             return
         if path == "/data.js":
-            js_body = f"window.MINING = {json.dumps(HOST.mining)};"
+            data = getattr(HOST, "mining", None)
+            if data is None:
+                data = load_mining(WEB / "data.js")
+                HOST.mining = data
+            js_body = f"window.MINING = {json.dumps(data)};"
             self._send(200, js_body, "text/javascript; charset=utf-8")
             return
         if path == "/":
@@ -1398,6 +1402,7 @@ def main():
     apply_saved_screen(saved_keys)
     threading.Thread(target=hotkey_loop, daemon=True).start()
     mining = load_mining(WEB / "data.js")
+    HOST.mining = mining
     hud = Hud()
     screen = active_monitor()
     hud.open(screen["x"], screen["y"], screen["width"], screen["height"])
