@@ -36,7 +36,7 @@ from pydantic import BaseModel
 from .demo_sim import DemoSimulator
 from .displayinfo_reader import DisplayInfoReader
 from .grpc_telemetry import SCGrpcTelemetryClient
-from .keybind_sender import CORE_ACTION_KEYBINDS, send_keybind
+from .keybind_sender import CORE_ACTION_KEYBINDS, send_chat_command, send_keybind
 from .log_watcher import GameLogWatcher
 from .mining_data import GADGETS, LASER_HEADS, RS_SIGNATURES, calculate_rock_break, identify_rs_signature
 from .mining_overlay_bridge import MiningOverlayBridge
@@ -52,12 +52,16 @@ from .win_chrome import (
 )
 from .storage import (
     add_custom_button,
+    add_emote,
     add_refinery_order,
     delete_custom_button,
+    delete_emote,
     delete_refinery_order,
     load_custom_buttons,
+    load_emotes,
     load_refinery_orders,
     load_settings,
+    save_emotes,
     save_settings,
 )
 
@@ -150,6 +154,7 @@ def build_state_payload() -> Dict[str, Any]:
         "photo_studio": photo_studio.snapshot(),
         "mode_macros": settings_state.get("mode_macros") or [],
         "custom_buttons": load_custom_buttons(),
+        "emotes": load_emotes(),
         "refinery_orders": load_refinery_orders(),
         "server_time": time.time(),
     }
@@ -289,6 +294,19 @@ class ModeMacrosReq(BaseModel):
     macros: List[Dict[str, Any]]
 
 
+class EmoteTriggerReq(BaseModel):
+    cmd: str
+
+
+class EmoteAddReq(BaseModel):
+    label: str
+    cmd: str
+
+
+class EmotesReorderReq(BaseModel):
+    emotes: List[Dict[str, Any]]
+
+
 # --- REST API Routes ---
 
 @app.get("/api/bootstrap")
@@ -391,6 +409,30 @@ async def api_delete_custom_button(btn_id: str) -> Dict[str, Any]:
 async def api_save_mode_macros(req: ModeMacrosReq) -> Dict[str, Any]:
     settings_state.update(save_settings({"mode_macros": req.macros}))
     return {"ok": True, "mode_macros": settings_state.get("mode_macros") or [], "message": "Mode macros saved!"}
+
+
+# --- Star Citizen Emotes Routes (Drag & Drop Favorites) ---
+
+@app.post("/api/emotes/trigger")
+async def api_emote_trigger(req: EmoteTriggerReq) -> Dict[str, Any]:
+    return await asyncio.to_thread(send_chat_command, req.cmd)
+
+
+@app.post("/api/emotes/reorder")
+async def api_emotes_reorder(req: EmotesReorderReq) -> Dict[str, Any]:
+    saved = save_emotes(req.emotes)
+    return {"ok": True, "emotes": saved}
+
+
+@app.post("/api/emotes/add")
+async def api_emotes_add(req: EmoteAddReq) -> Dict[str, Any]:
+    item = add_emote(req.label, req.cmd)
+    return {"ok": True, "emote": item, "emotes": load_emotes()}
+
+
+@app.delete("/api/emotes/{emote_id}")
+async def api_emotes_delete(emote_id: str) -> Dict[str, Any]:
+    return {"ok": True, "emotes": delete_emote(emote_id)}
 
 
 @app.get("/api/telemetry/raw")

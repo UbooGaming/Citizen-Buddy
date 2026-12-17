@@ -791,6 +791,71 @@ body.popout #btn-popout {
   color: var(--muted);
 }
 
+/* Draggable Emote Tiles */
+.emote-tile {
+  cursor: grab;
+  padding-top: 18px;
+}
+.emote-tile:active {
+  cursor: grabbing;
+}
+.emote-tile.dragging {
+  opacity: 0.42;
+  transform: scale(0.96);
+}
+.emote-tile.drag-over {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px var(--accent-soft);
+  transform: translateY(-2px);
+}
+.emote-pin {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 1px 4px;
+  line-height: 1;
+}
+.emote-pin:hover,
+.emote-pin.pinned {
+  color: var(--warn);
+  opacity: 1;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.55);
+}
+.emote-del {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: pointer;
+  font-size: 0.72rem;
+  padding: 2px 4px;
+  line-height: 1;
+}
+.emote-del:hover {
+  color: var(--danger);
+  opacity: 1;
+}
+.emote-grip {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.64rem;
+  letter-spacing: 1px;
+  color: var(--muted);
+  opacity: 0.4;
+  pointer-events: none;
+}
+
 .locked-overlay {
   opacity: 0.55;
   pointer-events: none;

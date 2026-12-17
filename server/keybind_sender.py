@@ -16,6 +16,7 @@ user32 = ctypes.windll.user32
 INPUT_KEYBOARD = 1
 KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_UNICODE = 0x0004
 KEYEVENTF_SCANCODE = 0x0008
 
 # Hardware Make Scan Codes (Set 1) + extended flag
@@ -180,3 +181,53 @@ def send_keybind(combo: str, focus_game: bool = True, hold_ms: int = 55) -> Dict
 
     label = " → ".join(s.upper() for s in steps)
     return {"ok": True, "mode": "macro" if len(steps) > 1 else "keybind", "combo": label, "message": f"Sent [{label}] to Star Citizen"}
+
+
+def _send_unicode_char(ch: str) -> None:
+    code = ord(ch)
+    down = INPUT(type=INPUT_KEYBOARD)
+    down.u.ki = KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE, time=0, dwExtraInfo=0)
+    up = INPUT(type=INPUT_KEYBOARD)
+    up.u.ki = KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, time=0, dwExtraInfo=0)
+    user32.SendInput(1, ctypes.byref(down), ctypes.sizeof(INPUT))
+    user32.SendInput(1, ctypes.byref(up), ctypes.sizeof(INPUT))
+
+
+def send_chat_command(command: str) -> Dict[str, object]:
+    """Focus Star Citizen, open chat (Enter), type a slash emote/command, and submit (Enter)."""
+    text = str(command or "").strip()
+    if not text:
+        return {"ok": False, "error": "Empty command"}
+    if not text.startswith("/"):
+        text = "/" + text
+
+    sc_hwnd = _find_sc_hwnd()
+    if not sc_hwnd:
+        return {"ok": False, "error": "Star Citizen window is not running"}
+
+    if user32.GetForegroundWindow() != sc_hwnd:
+        try:
+            user32.SetForegroundWindow(sc_hwnd)
+            time.sleep(0.08)
+        except Exception:
+            pass
+
+    enter_scan, enter_ext = SCAN_CODES["enter"]
+    # Open chat
+    _send_scan(enter_scan, enter_ext, keyup=False)
+    time.sleep(0.04)
+    _send_scan(enter_scan, enter_ext, keyup=True)
+    time.sleep(0.09)
+
+    # Type slash command via Unicode events
+    for ch in text:
+        _send_unicode_char(ch)
+        time.sleep(0.008)
+
+    time.sleep(0.05)
+    # Submit chat
+    _send_scan(enter_scan, enter_ext, keyup=False)
+    time.sleep(0.04)
+    _send_scan(enter_scan, enter_ext, keyup=True)
+
+    return {"ok": True, "mode": "emote", "command": text, "message": f"Triggered emote {text}"}

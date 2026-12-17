@@ -218,6 +218,7 @@ export function mountMfd(container, api) {
             <button class="tab-btn" data-deck="turret">TURRET</button>
             <button class="tab-btn" data-deck="onfoot">ON FOOT</button>
             <button class="tab-btn" data-deck="mining">MINING</button>
+            <button class="tab-btn" data-deck="emotes">EMOTES</button>
           </div>
           <div class="row" style="gap:8px; align-items:center;">
             <span class="muted" id="mfd-ctx-hint" style="font-size:0.75rem;">Follows Pilot / Turret / On-Foot automatically</span>
@@ -280,6 +281,36 @@ export function mountMfd(container, api) {
 
       <!-- MINING DECK -->
       <div id="mfd-deck-mining" class="hidden">${renderKeybindDeckGroup(MINING_DECKS)}</div>
+
+      <!-- EMOTES DECK (Drag & Drop Favorites) -->
+      <div id="mfd-deck-emotes" class="hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Star Citizen Emotes — Drag &amp; Drop Favorites</span>
+            <div class="row" style="gap:8px; align-items:center;">
+              <input class="input" id="em-search" placeholder="Search emotes..." style="width:170px; padding:4px 8px; font-size:0.76rem;" />
+              <span class="panel-sub" id="mfd-emotes-count">0 emotes</span>
+            </div>
+          </div>
+          <div class="muted" style="font-size:0.75rem; margin-bottom:4px;">
+            Click any tile to perform that emote in Star Citizen. <strong>Drag &amp; drop</strong> tiles to put your favorites on top, or tap <strong>★</strong> on touchscreens to pin straight to the top.
+          </div>
+
+          <div class="mfd-grid" id="mfd-emotes-grid" style="grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));"></div>
+
+          <div class="row" style="gap:8px; align-items:flex-end; margin-top:10px; padding-top:10px; border-top:1px solid var(--panel-border);">
+            <div style="flex:1.2; min-width:130px;">
+              <div class="kv-label">Add Custom Emote Name</div>
+              <input class="input" id="em-add-label" placeholder="e.g. Salute 2" />
+            </div>
+            <div style="flex:1; min-width:130px;">
+              <div class="kv-label">Slash Command</div>
+              <input class="input" id="em-add-cmd" placeholder="e.g. /salute2" />
+            </div>
+            <button class="btn btn-ok" id="em-add-btn">+ ADD EMOTE</button>
+          </div>
+        </div>
+      </div>
 
       <!-- Always-Available Custom Buttons & Multi-Key Macro Deck -->
       <div class="panel">
@@ -376,11 +407,152 @@ export function mountMfd(container, api) {
   const showDeck = (deckName) => {
     container._activeDeck = deckName;
     container.querySelectorAll("[data-deck]").forEach((b) => b.classList.toggle("active", b.dataset.deck === deckName));
-    ["pilot", "turret", "onfoot", "mining"].forEach((d) => {
+    ["pilot", "turret", "onfoot", "mining", "emotes"].forEach((d) => {
       container.querySelector(`#mfd-deck-${d}`)?.classList.toggle("hidden", d !== deckName);
     });
   };
   container._showDeck = showDeck;
+
+  // --- Emotes Deck (Render + Drag-and-Drop Reorder + Pin to Top) ---
+  container._emotes = [];
+  container._emoteSearch = "";
+  let draggedEmoteId = null;
+
+  const persistEmotesOrder = async (newList, toastMsg) => {
+    container._emotes = newList;
+    container._lastEmotesSig = JSON.stringify(newList);
+    renderEmotes(newList);
+    const res = await fetch("/api/emotes/reorder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ emotes: newList }),
+    }).then((r) => r.json());
+    if (res.ok && res.emotes) {
+      container._emotes = res.emotes;
+      container._lastEmotesSig = JSON.stringify(res.emotes);
+    }
+    if (toastMsg) api.toast(toastMsg);
+  };
+
+  const renderEmotes = (emotes) => {
+    container._emotes = emotes || [];
+    const grid = container.querySelector("#mfd-emotes-grid");
+    const countEl = container.querySelector("#mfd-emotes-count");
+    if (!grid) return;
+
+    const q = (container._emoteSearch || "").trim().toLowerCase();
+    const visible = q
+      ? container._emotes.filter((em) => em.label.toLowerCase().includes(q) || em.cmd.toLowerCase().includes(q))
+      : container._emotes;
+
+    if (countEl) {
+      countEl.textContent = q
+        ? `${visible.length} / ${container._emotes.length} emotes`
+        : `${container._emotes.length} emotes`;
+    }
+
+    if (!visible.length) {
+      grid.innerHTML = `<div class="muted" style="grid-column:1/-1; font-size:0.82rem; padding:6px 0;">No emotes match "${q}".</div>`;
+      return;
+    }
+
+    grid.innerHTML = visible
+      .map(
+        (em) => `
+        <div class="mfd-btn emote-tile ${em.fav ? "active" : ""}" draggable="true"
+             data-emote-id="${em.id}" data-emote-cmd="${em.cmd}" title="Click to run ${em.cmd} • Drag to reorder">
+          <button class="emote-pin ${em.fav ? "pinned" : ""}" data-emote-top="${em.id}" title="${em.fav ? "Unstar favorite" : "Pin to top as favorite"}">★</button>
+          <button class="emote-del" data-del-emote="${em.id}" title="Remove emote">✕</button>
+          <span class="emote-grip">⋮⋮</span>
+          <span>${em.label}</span>
+          <span class="mfd-sub">${em.cmd}</span>
+        </div>`
+      )
+      .join("");
+  };
+  container._renderEmotes = renderEmotes;
+
+  const emotesGrid = container.querySelector("#mfd-emotes-grid");
+  emotesGrid.addEventListener("dragstart", (e) => {
+    const tile = e.target.closest(".emote-tile");
+    if (!tile) return;
+    draggedEmoteId = tile.dataset.emoteId;
+    tile.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    try {
+      e.dataTransfer.setData("text/plain", draggedEmoteId);
+    } catch (_) {}
+  });
+
+  emotesGrid.addEventListener("dragover", (e) => {
+    const tile = e.target.closest(".emote-tile");
+    if (!tile || !draggedEmoteId || tile.dataset.emoteId === draggedEmoteId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    emotesGrid.querySelectorAll(".emote-tile.drag-over").forEach((el) => {
+      if (el !== tile) el.classList.remove("drag-over");
+    });
+    tile.classList.add("drag-over");
+  });
+
+  emotesGrid.addEventListener("dragleave", (e) => {
+    const tile = e.target.closest(".emote-tile");
+    if (tile) tile.classList.remove("drag-over");
+  });
+
+  emotesGrid.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    const targetTile = e.target.closest(".emote-tile");
+    emotesGrid.querySelectorAll(".emote-tile.drag-over, .emote-tile.dragging").forEach((el) => {
+      el.classList.remove("drag-over", "dragging");
+    });
+    if (!targetTile || !draggedEmoteId) return;
+    const targetId = targetTile.dataset.emoteId;
+    if (targetId === draggedEmoteId) return;
+
+    const list = container._emotes.slice();
+    const fromIdx = list.findIndex((x) => x.id === draggedEmoteId);
+    const toIdx = list.findIndex((x) => x.id === targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    draggedEmoteId = null;
+    await persistEmotesOrder(list, `Moved "${moved.label}"`);
+  });
+
+  emotesGrid.addEventListener("dragend", () => {
+    draggedEmoteId = null;
+    emotesGrid.querySelectorAll(".emote-tile.drag-over, .emote-tile.dragging").forEach((el) => {
+      el.classList.remove("drag-over", "dragging");
+    });
+  });
+
+  container.querySelector("#em-search").addEventListener("input", (e) => {
+    container._emoteSearch = e.target.value;
+    renderEmotes(container._emotes);
+  });
+
+  container.querySelector("#em-add-btn").addEventListener("click", async () => {
+    const label = container.querySelector("#em-add-label").value.trim();
+    const cmd = container.querySelector("#em-add-cmd").value.trim();
+    if (!label || !cmd) {
+      api.toast("Enter both an Emote Name and a Slash Command (e.g. /salute2)");
+      return;
+    }
+    const res = await fetch("/api/emotes/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label, cmd }),
+    }).then((r) => r.json());
+    if (res.ok && res.emotes) {
+      container._lastEmotesSig = JSON.stringify(res.emotes);
+      renderEmotes(res.emotes);
+      container.querySelector("#em-add-label").value = "";
+      container.querySelector("#em-add-cmd").value = "";
+      api.toast(`Added emote "${label}" (${cmd.startsWith("/") ? cmd : "/" + cmd}) at top!`);
+    }
+  });
 
   container.querySelectorAll("[data-deck]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -396,6 +568,55 @@ export function mountMfd(container, api) {
   });
 
   container.addEventListener("click", async (e) => {
+    const pinEmoteBtn = e.target.closest("[data-emote-top]");
+    if (pinEmoteBtn) {
+      e.stopPropagation();
+      const id = pinEmoteBtn.dataset.emoteTop;
+      const list = container._emotes.slice();
+      const idx = list.findIndex((x) => x.id === id);
+      if (idx >= 0) {
+        const [item] = list.splice(idx, 1);
+        if (item.fav && idx === 0) {
+          item.fav = false;
+          list.splice(0, 0, item);
+          await persistEmotesOrder(list, `Unstarred "${item.label}"`);
+        } else {
+          item.fav = true;
+          list.unshift(item);
+          await persistEmotesOrder(list, `Pinned "${item.label}" to top ★`);
+        }
+      }
+      return;
+    }
+
+    const delEmoteBtn = e.target.closest("[data-del-emote]");
+    if (delEmoteBtn) {
+      e.stopPropagation();
+      const res = await fetch(`/api/emotes/${encodeURIComponent(delEmoteBtn.dataset.delEmote)}`, { method: "DELETE" }).then((r) => r.json());
+      if (res.ok && res.emotes) {
+        container._lastEmotesSig = JSON.stringify(res.emotes);
+        renderEmotes(res.emotes);
+      }
+      api.toast("Emote removed");
+      return;
+    }
+
+    const emoteTile = e.target.closest("[data-emote-cmd]");
+    if (emoteTile) {
+      if (api.getSettings().cockpit_lock) {
+        api.toast("Cockpit is LOCKED — hold LOCKED button to unlock");
+        return;
+      }
+      const cmd = emoteTile.dataset.emoteCmd;
+      const res = await fetch("/api/emotes/trigger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd }),
+      }).then((r) => r.json());
+      api.toast(res.message || res.error || `Sent ${cmd}`);
+      return;
+    }
+
     const delBtn = e.target.closest("[data-del-custom]");
     if (delBtn) {
       e.stopPropagation();
@@ -498,7 +719,7 @@ export function updateMfd(container, state) {
     const mapped =
       t.context_mode === "turret" ? "turret" :
       t.context_mode === "onfoot" ? "onfoot" : "pilot";
-    if (container._activeDeck !== "mining") {
+    if (container._activeDeck !== "mining" && container._activeDeck !== "emotes") {
       container._showDeck?.(mapped);
     }
   }
@@ -543,5 +764,12 @@ export function updateMfd(container, state) {
     container._lastCustomSig = sig;
     container._lastCustom = custom;
     renderCustomDeck(container, custom);
+  }
+
+  const emotes = state.emotes || [];
+  const emSig = JSON.stringify(emotes);
+  if (container._lastEmotesSig !== emSig) {
+    container._lastEmotesSig = emSig;
+    container._renderEmotes?.(emotes);
   }
 }
