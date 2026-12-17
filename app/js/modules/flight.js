@@ -248,11 +248,6 @@ export function mountFlight(container, api) {
           <button class="mfd-btn" data-action="request_landing">
             <span>ATC LANDING</span><span class="mfd-sub">ALT+N</span>
           </button>
-          <div class="mfd-btn" id="fl-btn-adv-hud" style="position:relative;">
-            <button id="fl-edit-adv-hud" title="Change Advanced HUD keybind"
-              style="position:absolute; top:3px; right:4px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.72rem; padding:2px 4px;">✎</button>
-            <span>ADVANCED HUD</span><span class="mfd-sub" id="sys-adv-hud">RALT+H</span>
-          </div>
         </div>
 
         <div class="panel-head" style="margin-top:auto;">
@@ -277,54 +272,125 @@ export function mountFlight(container, api) {
         </div>
       </div>
     </div>
+
+    <!-- In-Ship MFD Configuration Strip (FLIGHT / GUNNERY / HUD) -->
+    <div class="panel" style="margin-top:10px; padding:10px 14px;">
+      <div class="row" style="justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+        <div class="row" style="gap:6px; align-items:center;">
+          <span class="panel-title" style="margin-right:6px;">SHIP MFD CONFIG</span>
+          <button class="mini-btn active-mfd-sub" data-mfd-cfg-tab="hud" style="border-color:var(--accent); color:var(--accent);">HUD</button>
+          <button class="mini-btn" data-mfd-cfg-tab="flight">FLIGHT</button>
+          <button class="mini-btn" data-mfd-cfg-tab="gunnery">GUNNERY</button>
+        </div>
+        <span class="muted" style="font-size:0.72rem;">Click ✎ on any switch to match your Star Citizen keybind</span>
+      </div>
+      <div class="mfd-grid" id="fl-mfd-cfg-grid" style="grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));"></div>
+    </div>
   `;
 
-  // Advanced HUD toggle button (with 1-click editable keybind in case player uses a custom SC bind)
-  let advHudKey = localStorage.getItem("cb_adv_hud_key") || "RALT+H";
-  let advHudOn = localStorage.getItem("cb_adv_hud_on") === "1";
-  const syncAdvHud = () => {
-    const btn = container.querySelector("#fl-btn-adv-hud");
-    const sub = container.querySelector("#sys-adv-hud");
-    if (btn) {
-      btn.classList.toggle("active", advHudOn);
-    }
-    if (sub) sub.textContent = `${advHudOn ? "ON" : "OFF"} • ${advHudKey}`;
+  // In-Ship MFD Configuration Switches (matching Star Citizen's MFD FLIGHT / GUNNERY / HUD tabs)
+  const MFD_CFG_DEFAULTS = {
+    hud: [
+      { id: "adv_hud_scm", label: "ADVANCED HUD - SCM", key: "RALT+H", note: "SCM Adv HUD" },
+      { id: "adv_hud_nav", label: "ADVANCED HUD - NAV", key: "RALT+J", note: "NAV Adv HUD" },
+      { id: "mfd_casts", label: "MFD CASTS", key: "RALT+M", note: "Cast MFD to HUD" },
+      { id: "hud_labels", label: "ADV HUD - LABELS", key: "RALT+L", note: "HUD Labels" },
+    ],
+    flight: [
+      { id: "cfg_coupled", label: "COUPLED MODE", key: "C", note: "Flight Assist" },
+      { id: "cfg_cruise", label: "CRUISE MODE", key: "ALT+C", note: "Cruise Control" },
+      { id: "cfg_gsafe", label: "G-SAFE", key: "ALT+G", note: "G-Force Limiter" },
+      { id: "cfg_grav", label: "GRAVITY COMP", key: "ALT+V", note: "Gravity Assist" },
+    ],
+    gunnery: [
+      { id: "cfg_gimbals", label: "GIMBALS LOCKED", key: "G", note: "Cycle Gimbal" },
+      { id: "cfg_prec", label: "PRECISION LINES", key: "ALT+P", note: "Crosshair Lines" },
+      { id: "cfg_pips", label: "LAG / LEAD PIPS", key: "ALT+T", note: "Toggle Pip Mode" },
+    ],
   };
-  syncAdvHud();
 
-  container.querySelector("#fl-edit-adv-hud")?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const next = window.prompt(
-      "Enter your Star Citizen keybind for 'Toggle Advanced HUD' (e.g. RALT+H, ALT+H, F9):",
-      advHudKey
-    );
-    if (next && next.trim()) {
-      advHudKey = next.trim().toUpperCase();
-      localStorage.setItem("cb_adv_hud_key", advHudKey);
-      syncAdvHud();
-      api.toast(`Advanced HUD keybind set to [${advHudKey}]`);
-    }
-  });
+  let activeCfgTab = "hud";
+  const loadCfgMap = () => {
+    try { return JSON.parse(localStorage.getItem("cb_mfd_cfg_keys") || "{}"); } catch { return {}; }
+  };
+  const loadCfgStates = () => {
+    try { return JSON.parse(localStorage.getItem("cb_mfd_cfg_on") || "{}"); } catch { return {}; }
+  };
+  const cfgKeys = loadCfgMap();
+  const cfgStates = loadCfgStates();
 
-  container.querySelector("#fl-btn-adv-hud")?.addEventListener("click", async () => {
-    if (api.getSettings().cockpit_lock) {
-      api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
+  const renderMfdCfg = () => {
+    const grid = container.querySelector("#fl-mfd-cfg-grid");
+    if (!grid) return;
+    container.querySelectorAll("[data-mfd-cfg-tab]").forEach((b) => {
+      const on = b.dataset.mfdCfgTab === activeCfgTab;
+      b.style.borderColor = on ? "var(--accent)" : "";
+      b.style.color = on ? "var(--accent)" : "";
+    });
+    const items = MFD_CFG_DEFAULTS[activeCfgTab] || [];
+    grid.innerHTML = items
+      .map((it) => {
+        const key = cfgKeys[it.id] || it.key;
+        const isOn = !!cfgStates[it.id];
+        return `
+          <div class="mfd-btn ${isOn ? "active" : ""}" data-mfd-cfg-id="${it.id}" style="position:relative; min-height:58px; padding:10px 8px;">
+            <button data-mfd-cfg-edit="${it.id}" title="Set Star Citizen keybind for ${it.label}"
+              style="position:absolute; top:3px; right:4px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.72rem; padding:2px 4px;">✎</button>
+            <span>${it.label}</span>
+            <span class="mfd-sub">${isOn ? "ON" : "OFF"} • ${key}</span>
+          </div>`;
+      })
+      .join("");
+  };
+  renderMfdCfg();
+
+  container.addEventListener("click", async (e) => {
+    const tabBtn = e.target.closest("[data-mfd-cfg-tab]");
+    if (tabBtn) {
+      activeCfgTab = tabBtn.dataset.mfdCfgTab;
+      renderMfdCfg();
       return;
     }
-    const res = await fetch("/api/action", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action_id: "custom", keybind: advHudKey }),
-    }).then((r) => r.json());
-    if (res.ok) {
-      advHudOn = !advHudOn;
-      localStorage.setItem("cb_adv_hud_on", advHudOn ? "1" : "0");
-      syncAdvHud();
-    }
-    api.toast(res.message || res.error || `Sent [${advHudKey}]`);
-  });
 
-  container.addEventListener("click", (e) => {
+    const editBtn = e.target.closest("[data-mfd-cfg-edit]");
+    if (editBtn) {
+      e.stopPropagation();
+      const id = editBtn.dataset.mfdCfgEdit;
+      const item = Object.values(MFD_CFG_DEFAULTS).flat().find((x) => x.id === id);
+      const cur = cfgKeys[id] || item?.key || "";
+      const next = window.prompt(`Enter your Star Citizen keybind for "${item?.label || id}":`, cur);
+      if (next && next.trim()) {
+        cfgKeys[id] = next.trim().toUpperCase();
+        localStorage.setItem("cb_mfd_cfg_keys", JSON.stringify(cfgKeys));
+        renderMfdCfg();
+        api.toast(`${item?.label || id} bound to [${cfgKeys[id]}]`);
+      }
+      return;
+    }
+
+    const cfgBtn = e.target.closest("[data-mfd-cfg-id]");
+    if (cfgBtn) {
+      if (api.getSettings().cockpit_lock) {
+        api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
+        return;
+      }
+      const id = cfgBtn.dataset.mfdCfgId;
+      const item = Object.values(MFD_CFG_DEFAULTS).flat().find((x) => x.id === id);
+      const key = cfgKeys[id] || item?.key || "";
+      const res = await fetch("/api/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action_id: "custom", keybind: key }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        cfgStates[id] = !cfgStates[id];
+        localStorage.setItem("cb_mfd_cfg_on", JSON.stringify(cfgStates));
+        renderMfdCfg();
+      }
+      api.toast(res.message || res.error || `Sent [${key}]`);
+      return;
+    }
+
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     api.triggerAction(btn.dataset.action);
