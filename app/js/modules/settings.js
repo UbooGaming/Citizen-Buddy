@@ -49,6 +49,9 @@ export function mountSettings(container, api, bootstrap) {
               <div>
                 <div class="kv-label">Color Theme</div>
                 <select class="select" id="set-theme">
+                  <optgroup label="Signature Themes">
+                    <option value="ramp">★ I Love RAMP (Animated Midnight &amp; Orange)</option>
+                  </optgroup>
                   <optgroup label="Standard Themes">
                     <option value="aegis">Deep Space Cyan</option>
                     <option value="rsi">Cobalt Night</option>

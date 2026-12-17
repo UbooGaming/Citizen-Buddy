@@ -55,6 +55,91 @@
   --accent-glow: rgba(226, 232, 240, 0.28);
   --panel-border: rgba(203, 213, 225, 0.28);
 }
+/* Signature Theme: I Love RAMP (Midnight Navy, RAMP Orange, Ghost White & Slate Blue) */
+[data-theme="ramp"] {
+  --bg-0: #0a1022;
+  --bg-1: #0f1730;
+  --bg-2: #172344;
+  --panel: rgba(15, 23, 48, 0.90);
+  --panel-border: rgba(249, 125, 41, 0.42);
+  --accent: #f97d29;
+  --accent-soft: rgba(249, 125, 41, 0.18);
+  --accent-glow: rgba(249, 125, 41, 0.48);
+  --ok: #38bdf8;
+  --warn: #ffb347;
+  --danger: #ff4d6d;
+  --text: #f7f9fc;
+  --muted: #8fa6c2;
+}
+
+@keyframes rampTwinkle {
+  0%, 100% { opacity: 0.45; transform: translateY(0px); }
+  50%      { opacity: 0.9;  transform: translateY(-3px); }
+}
+@keyframes rampPulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(249, 125, 41, 0.25); border-color: rgba(249, 125, 41, 0.55); }
+  50%      { box-shadow: 0 0 18px rgba(249, 125, 41, 0.55); border-color: #ff9c52; }
+}
+@keyframes rampFloat {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50%      { transform: translateY(-2.5px) rotate(-3deg); }
+}
+@keyframes rampSweep {
+  0%   { background-position: -180% 0; }
+  100% { background-position: 220% 0; }
+}
+
+[data-theme="ramp"] body {
+  background:
+    radial-gradient(circle at 18% 18%, rgba(249, 125, 41, 0.14) 0%, transparent 40%),
+    radial-gradient(circle at 82% 80%, rgba(143, 166, 194, 0.12) 0%, transparent 45%),
+    #0a1022;
+}
+[data-theme="ramp"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(2px 2px at 12% 24%, #ffffff 60%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 28% 72%, #f97d29 60%, transparent 100%),
+    radial-gradient(2px 2px at 46% 14%, #8fa6c2 60%, transparent 100%),
+    radial-gradient(3px 3px at 64% 38%, #f97d29 60%, transparent 100%),
+    radial-gradient(2px 2px at 78% 18%, #ffffff 60%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 88% 66%, #f97d29 60%, transparent 100%),
+    radial-gradient(2px 2px at 36% 88%, #ffffff 60%, transparent 100%),
+    radial-gradient(2px 2px at 92% 32%, #8fa6c2 60%, transparent 100%);
+  animation: rampTwinkle 4.5s ease-in-out infinite;
+}
+[data-theme="ramp"] .app-shell {
+  position: relative;
+  z-index: 1;
+}
+[data-theme="ramp"] .brand-logo {
+  animation: rampFloat 3.2s ease-in-out infinite;
+  filter: drop-shadow(0 0 8px rgba(249, 125, 41, 0.7));
+}
+[data-theme="ramp"] .tab-btn.active {
+  animation: rampPulse 3s ease-in-out infinite;
+}
+[data-theme="ramp"] .panel::before,
+[data-theme="ramp"] .panel::after {
+  border-color: #f97d29;
+  opacity: 0.95;
+}
+[data-theme="ramp"] .mfd-btn:hover {
+  background-image: linear-gradient(
+    115deg,
+    rgba(23, 35, 68, 0.95) 0%,
+    rgba(249, 125, 41, 0.28) 45%,
+    rgba(255, 255, 255, 0.14) 52%,
+    rgba(23, 35, 68, 0.95) 65%
+  );
+  background-size: 260% 100%;
+  animation: rampSweep 0.85s ease forwards;
+}
+
 /* Color-Blind: Deuteranopia / Protanopia (Red-Green Safe — Okabe-Ito Blue/Gold/Magenta) */
 [data-theme="cb-rg"] {
   --accent: #56b4e9;
