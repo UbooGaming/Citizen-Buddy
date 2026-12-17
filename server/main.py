@@ -34,6 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .demo_sim import DemoSimulator
+from .displayinfo_reader import DisplayInfoReader
 from .grpc_telemetry import SCGrpcTelemetryClient
 from .log_watcher import GameLogWatcher
 from .mining_data import GADGETS, LASER_HEADS, RS_SIGNATURES, calculate_rock_break, identify_rs_signature
@@ -79,6 +80,7 @@ settings_state: Dict[str, Any] = load_settings()
 grpc_client = SCGrpcTelemetryClient(address=settings_state.get("grpc_address", "127.0.0.1:2942"))
 log_watcher = GameLogWatcher()
 demo_sim = DemoSimulator()
+displayinfo_reader = DisplayInfoReader()
 mining_bridge = MiningOverlayBridge()
 streamdeck_mgr = StreamDeckManager()
 ws_clients: Set[WebSocket] = set()
@@ -134,6 +136,7 @@ def build_state_payload() -> Dict[str, Any]:
         "grpc": grpc_client.status_dict(),
         "mining_overlay": mining_bridge.snapshot(),
         "streamdeck": streamdeck_mgr.snapshot(),
+        "server_stats": displayinfo_reader.snapshot(),
         "refinery_orders": load_refinery_orders(),
         "server_time": time.time(),
     }
@@ -168,6 +171,7 @@ async def broadcast_loop() -> None:
 async def lifespan(_app: FastAPI):
     refresh_installations()
     mining_bridge.start_background()
+    displayinfo_reader.start_background()
     # Automatic background pull of signed mining .cbdata on startup
     if settings_state.get("mining_auto_update", True):
         asyncio.create_task(asyncio.to_thread(mining_bridge.pull_remote_data))
@@ -176,6 +180,7 @@ async def lifespan(_app: FastAPI):
     t_bcast = asyncio.create_task(broadcast_loop())
     logger.info("Citizen Buddy ready on http://127.0.0.1:%s (LAN: http://%s:%s)", SERVER_PORT, get_lan_ip(), SERVER_PORT)
     yield
+    displayinfo_reader.stop_background()
     mining_bridge.stop_background()
     grpc_client.stop()
     log_watcher.stop()
@@ -444,6 +449,19 @@ async def api_streamdeck_test(slot: str) -> Dict[str, Any]:
 @app.post("/api/streamdeck/auto-switch")
 async def api_streamdeck_auto(req: TopmostReq) -> Dict[str, Any]:
     return {**streamdeck_mgr.set_auto_switch(req.enabled), "streamdeck": streamdeck_mgr.snapshot()}
+
+
+# --- Live Server / r_DisplayInfo OCR Routes ---
+
+@app.post("/api/server-stats/toggle")
+async def api_server_stats_toggle(req: TopmostReq) -> Dict[str, Any]:
+    return {"ok": True, "server_stats": displayinfo_reader.set_enabled(req.enabled)}
+
+
+@app.post("/api/server-stats/read-once")
+async def api_server_stats_once() -> Dict[str, Any]:
+    res = await asyncio.to_thread(displayinfo_reader.read_once)
+    return {**res, "server_stats": displayinfo_reader.snapshot()}
 
 
 @app.websocket("/ws/streamdeck")
