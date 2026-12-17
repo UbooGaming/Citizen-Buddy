@@ -1138,24 +1138,85 @@ def elevate_for_game():
     return True
 
 
+def _key_mods(key_dict):
+    mods = MOD_NOREPEAT
+    if key_dict.get("ctrl"):
+        mods |= MOD_CONTROL
+    if key_dict.get("shift"):
+        mods |= MOD_SHIFT
+    if key_dict.get("alt"):
+        mods |= MOD_ALT
+    return mods
+
+
 def hotkey_loop():
-    if not _install_keyboard_hook():
+    hook_ok = _install_keyboard_hook()
+
+    # Also register Windows kernel hotkeys (WM_HOTKEY) which work reliably even
+    # when Star Citizen / Easy Anti-Cheat blocks user-mode WH_KEYBOARD_LL hooks.
+    HK_MENU = 101
+    HK_HIDE = 102
+    HK_PRESET = 103
+    reg_menu = None
+    reg_preset = None
+
+    def _sync_kernel_hotkeys():
+        nonlocal reg_menu, reg_preset
+        mk = (bool(HOST.menu_key.get("ctrl")), bool(HOST.menu_key.get("shift")), bool(HOST.menu_key.get("alt")), int(HOST.menu_key.get("vk") or 0))
+        if mk != reg_menu:
+            user32.UnregisterHotKey(None, HK_MENU)
+            if mk[3]:
+                user32.RegisterHotKey(None, HK_MENU, _key_mods(HOST.menu_key), mk[3])
+            reg_menu = mk
+        pk = (bool(HOST.preset_key.get("ctrl")), bool(HOST.preset_key.get("shift")), bool(HOST.preset_key.get("alt")), int(HOST.preset_key.get("vk") or 0))
+        if pk != reg_preset:
+            user32.UnregisterHotKey(None, HK_PRESET)
+            if pk[3]:
+                user32.RegisterHotKey(None, HK_PRESET, _key_mods(HOST.preset_key), pk[3])
+            reg_preset = pk
+
+    user32.RegisterHotKey(None, HK_HIDE, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 0x48)
+    _sync_kernel_hotkeys()
+
+    if not hook_ok and not reg_menu:
         if getattr(sys, "frozen", False):
             user32.MessageBoxW(None, "Windows did not allow the overlay keys.", APP_NAME, 0x10)
         return
+
+    last_fired = {}
+
+    def _fire_debounced(action):
+        now = time.time()
+        if now - last_fired.get(action, 0.0) < 0.25:
+            return
+        last_fired[action] = now
+        if action == "menu":
+            HOST.toggle_menu()
+        elif action == "hide":
+            HOST.toggle_hide()
+        elif action == "preset":
+            HOST.cycle_preset()
+
     message = wintypes.MSG()
     while not HOST.stop.is_set():
+        _sync_kernel_hotkeys()
         while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+            if message.message == WM_HOTKEY:
+                hk_id = int(message.wParam)
+                if hk_id == HK_MENU and not HOST.menu_hotkey_paused:
+                    _fire_debounced("menu")
+                elif hk_id == HK_HIDE:
+                    _fire_debounced("hide")
+                elif hk_id == HK_PRESET and not HOST.menu_hotkey_paused:
+                    _fire_debounced("preset")
             user32.TranslateMessage(ctypes.byref(message))
             user32.DispatchMessageW(ctypes.byref(message))
         for action in _drain_hotkeys():
-            if action == "menu":
-                HOST.toggle_menu()
-            elif action == "hide":
-                HOST.toggle_hide()
-            elif action == "preset":
-                HOST.cycle_preset()
+            _fire_debounced(action)
         time.sleep(0.01)
+
+    for hk_id in (HK_MENU, HK_HIDE, HK_PRESET):
+        user32.UnregisterHotKey(None, hk_id)
     _remove_keyboard_hook()
 
 
