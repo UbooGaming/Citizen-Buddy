@@ -31,6 +31,14 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "mining_auto_update": True,
     "photo_folder": "",
     "photo_prefix": "",
+    "mode_macros": [
+        {"id": "combat", "label": "COMBAT MODE", "keybind": "C", "sub": "G-SAFE • GRAV • PREC • DECPL", "tone": "danger"},
+        {"id": "travel", "label": "QT TRAVEL MODE", "keybind": "B, F6", "sub": "NAV + MAX ENG", "tone": "active"},
+        {"id": "landing", "label": "LANDING PREP", "keybind": "N, K, L, ALT+N", "sub": "GEAR + VTOL + ATC", "tone": "warn"},
+        {"id": "stealth", "label": "STEALTH / COLD", "keybind": "O, P, L", "sub": "SHD/WEP/LGT OFF", "tone": ""},
+        {"id": "accept", "label": "ACCEPT INVITE", "keybind": "[", "sub": "KEY [", "tone": "active"},
+        {"id": "decline", "label": "DECLINE INVITE", "keybind": "]", "sub": "KEY ]", "tone": "danger"},
+    ],
 }
 
 

@@ -148,6 +148,7 @@ def build_state_payload() -> Dict[str, Any]:
         "streamdeck": streamdeck_mgr.snapshot(),
         "server_stats": displayinfo_reader.snapshot(),
         "photo_studio": photo_studio.snapshot(),
+        "mode_macros": settings_state.get("mode_macros") or [],
         "custom_buttons": load_custom_buttons(),
         "refinery_orders": load_refinery_orders(),
         "server_time": time.time(),
@@ -284,6 +285,10 @@ class PhotoConfigReq(BaseModel):
     prefix: str = ""
 
 
+class ModeMacrosReq(BaseModel):
+    macros: List[Dict[str, Any]]
+
+
 # --- REST API Routes ---
 
 @app.get("/api/bootstrap")
@@ -380,6 +385,12 @@ async def api_add_custom_button(req: CustomButtonReq) -> Dict[str, Any]:
 @app.delete("/api/mfd/custom/{btn_id}")
 async def api_delete_custom_button(btn_id: str) -> Dict[str, Any]:
     return {"ok": True, "buttons": delete_custom_button(btn_id)}
+
+
+@app.post("/api/mfd/macros")
+async def api_save_mode_macros(req: ModeMacrosReq) -> Dict[str, Any]:
+    settings_state.update(save_settings({"mode_macros": req.macros}))
+    return {"ok": True, "mode_macros": settings_state.get("mode_macros") or [], "message": "Mode macros saved!"}
 
 
 @app.get("/api/telemetry/raw")

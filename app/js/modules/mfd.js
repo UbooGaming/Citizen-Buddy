@@ -38,13 +38,13 @@ const CORE_DECKS = [
   },
 ];
 
-const QUICK_MACROS = [
-  { label: "COMBAT MODE", keybind: "B, F5, O, P", sub: "SCM + MAX WEP", tone: "danger" },
-  { label: "QT TRAVEL MODE", keybind: "B, F6", sub: "NAV + MAX ENG", tone: "active" },
-  { label: "LANDING PREP", keybind: "N, K, L, ALT+N", sub: "GEAR + VTOL + ATC", tone: "warn" },
-  { label: "STEALTH / COLD", keybind: "O, P, L", sub: "SHD/WEP/LGT OFF", tone: "" },
-  { label: "ACCEPT INVITE", keybind: "[", sub: "KEY [", tone: "active" },
-  { label: "DECLINE INVITE", keybind: "]", sub: "KEY ]", tone: "danger" },
+const DEFAULT_MACROS = [
+  { id: "combat", label: "COMBAT MODE", keybind: "C", sub: "G-SAFE • GRAV • PREC • DECPL", tone: "danger" },
+  { id: "travel", label: "QT TRAVEL MODE", keybind: "B, F6", sub: "NAV + MAX ENG", tone: "active" },
+  { id: "landing", label: "LANDING PREP", keybind: "N, K, L, ALT+N", sub: "GEAR + VTOL + ATC", tone: "warn" },
+  { id: "stealth", label: "STEALTH / COLD", keybind: "O, P, L", sub: "SHD/WEP/LGT OFF", tone: "" },
+  { id: "accept", label: "ACCEPT INVITE", keybind: "[", sub: "KEY [", tone: "active" },
+  { id: "decline", label: "DECLINE INVITE", keybind: "]", sub: "KEY ]", tone: "danger" },
 ];
 
 const TURRET_DECKS = [
@@ -231,16 +231,20 @@ export function mountMfd(container, api) {
         <div class="panel" style="padding:10px 14px;">
           <div class="panel-head">
             <span class="panel-title">1-Tap Multi-Key Mode Macros</span>
-            <span class="panel-sub">COMBINED SEQUENCES</span>
+            <div class="row" style="gap:6px;">
+              <span class="panel-sub">COMBINED SEQUENCES</span>
+              <button class="mini-btn" id="mfd-edit-macros-btn">✎ EDIT KEYS</button>
+            </div>
           </div>
-          <div class="mfd-grid" style="grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));">
-            ${QUICK_MACROS.map(
-              (m) => `
-              <button class="mfd-btn ${m.tone}" data-custom-keybind="${m.keybind}">
-                <span>${m.label}</span>
-                <span class="mfd-sub">${m.sub}</span>
-              </button>`
-            ).join("")}
+          <div class="mfd-grid" id="mfd-macros-grid" style="grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));"></div>
+          <div id="mfd-macros-editor" class="hidden col" style="gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid var(--panel-border);">
+            <div class="muted" style="font-size:0.75rem;">
+              Enter comma-separated keys for each macro — e.g. for <strong>COMBAT MODE</strong> (G-Safe, Gravity Assist, Precision Lines, Decoupled): <code>ALT+G, ALT+V, ALT+P, C</code>
+            </div>
+            <div id="mfd-macros-edit-rows" class="grid-2" style="gap:6px;"></div>
+            <div class="row" style="justify-content:flex-end;">
+              <button class="btn btn-sm btn-ok" id="mfd-save-macros-btn">SAVE MACRO KEYS</button>
+            </div>
           </div>
         </div>
 
@@ -316,6 +320,58 @@ export function mountMfd(container, api) {
 
   container._autoDeck = true;
   container._activeDeck = "pilot";
+  container._macros = DEFAULT_MACROS.map((m) => ({ ...m }));
+
+  const renderMacros = (macros) => {
+    container._macros = macros;
+    const grid = container.querySelector("#mfd-macros-grid");
+    if (grid) {
+      grid.innerHTML = macros
+        .map(
+          (m) => `
+          <button class="mfd-btn ${m.tone || ""}" data-custom-keybind="${m.keybind}">
+            <span>${m.label}</span>
+            <span class="mfd-sub">${m.sub || m.keybind}</span>
+          </button>`
+        )
+        .join("");
+    }
+    const rows = container.querySelector("#mfd-macros-edit-rows");
+    if (rows) {
+      rows.innerHTML = macros
+        .map(
+          (m, idx) => `
+          <div class="list-item" style="padding:6px 8px;">
+            <div class="kv-label">${m.label} <span class="muted">(${m.sub || ""})</span></div>
+            <input class="input" data-macro-idx="${idx}" value="${m.keybind}" style="margin-top:4px;" />
+          </div>`
+        )
+        .join("");
+    }
+  };
+  container._renderMacros = renderMacros;
+  renderMacros(container._macros);
+
+  container.querySelector("#mfd-edit-macros-btn").addEventListener("click", () => {
+    container.querySelector("#mfd-macros-editor").classList.toggle("hidden");
+  });
+
+  container.querySelector("#mfd-save-macros-btn").addEventListener("click", async () => {
+    const updated = container._macros.map((m, idx) => {
+      const inp = container.querySelector(`[data-macro-idx="${idx}"]`);
+      return { ...m, keybind: (inp ? inp.value.trim().toUpperCase() : m.keybind) || m.keybind };
+    });
+    const res = await fetch("/api/mfd/macros", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ macros: updated }),
+    }).then((r) => r.json());
+    if (res.ok) {
+      renderMacros(res.mode_macros || updated);
+      container.querySelector("#mfd-macros-editor").classList.add("hidden");
+      api.toast("Combat & Mode macro keys saved!");
+    }
+  });
 
   const showDeck = (deckName) => {
     container._activeDeck = deckName;
@@ -470,6 +526,15 @@ export function updateMfd(container, state) {
     if (cls) btn.classList.add(cls);
     const sub = btn.querySelector(".mfd-sub");
     if (sub) sub.textContent = label;
+  }
+
+  const macros = state.mode_macros;
+  if (macros && macros.length) {
+    const mSig = JSON.stringify(macros);
+    if (container._lastMacroSig !== mSig) {
+      container._lastMacroSig = mSig;
+      container._renderMacros?.(macros);
+    }
   }
 
   const custom = state.custom_buttons || [];
