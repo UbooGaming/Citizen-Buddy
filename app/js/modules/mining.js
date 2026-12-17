@@ -46,6 +46,7 @@ export function mountMining(container, api, bootstrap) {
     selectedOres: new Set(ov.selectedOres || []),
     readSignature: !!ov.readSignature,
     scanChime: ov.scanChime !== false,
+    autoFollowLocation: ov.autoFollowLocation !== false,
     overlayRunning: !!(bootstrap.mining_overlay && bootstrap.mining_overlay.overlay_running),
     haloDir: "out",
   };
@@ -65,9 +66,10 @@ export function mountMining(container, api, bootstrap) {
 
           <div class="row" style="gap:8px; align-items:center;">
             <div id="mn-ocr-pill" class="badge badge-demo">OCR OFF</div>
+            <button class="btn btn-sm btn-ok" id="mn-btn-autoloc" title="Automatically follow your live Star Citizen location">AUTO-LOC: ON</button>
             <button class="btn btn-sm" id="mn-btn-ocr">AUTO-READ ROCK: OFF</button>
             <button class="btn btn-sm" id="mn-btn-chime">CHIME: ON</button>
-            <button class="btn btn-sm btn-ok" id="mn-btn-overlay" title="Launch Uboo's transparent click-through tag bar over borderless Star Citizen (Ctrl+Shift+M)">
+            <button class="btn btn-sm btn-ok" id="mn-btn-overlay" title="Launch transparent click-through tag bar over borderless Star Citizen (Ctrl+Shift+M)">
               LAUNCH IN-GAME OVERLAY
             </button>
           </div>
@@ -286,6 +288,7 @@ export function mountMining(container, api, bootstrap) {
         updates: {
           readSignature: localState.readSignature,
           scanChime: localState.scanChime,
+          autoFollowLocation: localState.autoFollowLocation,
           system: localState.system,
           place: localState.place,
           method: localState.method,
@@ -516,7 +519,13 @@ export function mountMining(container, api, bootstrap) {
   haloToSel.addEventListener("change", renderHaloRoute);
   haloDirSel.addEventListener("change", renderHaloRoute);
 
-  // OCR & Chime & Overlay launch buttons
+  // Auto-Location, OCR, Chime & Overlay launch buttons
+  container.querySelector("#mn-btn-autoloc").addEventListener("click", async () => {
+    localState.autoFollowLocation = !localState.autoFollowLocation;
+    await syncOcrSettings();
+    api.toast(localState.autoFollowLocation ? "Mining Auto-Location ON (follows telemetry)" : "Mining Auto-Location OFF (manual)");
+  });
+
   container.querySelector("#mn-btn-ocr").addEventListener("click", async () => {
     localState.readSignature = !localState.readSignature;
     await syncOcrSettings();
@@ -638,19 +647,40 @@ export function mountMining(container, api, bootstrap) {
   initHalo();
   calcBreak();
   container._localState = localState;
+  container._renderPlaces = renderPlaces;
+  container._renderOreListAndTags = renderOreListAndTags;
 }
 
 export function updateMining(container, state) {
-  // Update live OCR & Overlay status banner
+  // Update live OCR, Auto-Location & Overlay status banner
   const mo = state.mining_overlay || {};
   const rd = mo.reading || {};
   const cfg = mo.ocr_settings || {};
+  const det = mo.detected_location || {};
   const ls = container._localState;
 
   if (ls) {
     ls.readSignature = !!cfg.readSignature;
     ls.scanChime = !!cfg.scanChime;
+    ls.autoFollowLocation = cfg.autoFollowLocation !== false;
     ls.overlayRunning = !!mo.overlay_running;
+
+    // Auto-sync System & Place dropdowns when telemetry detects a new location
+    if (ls.autoFollowLocation && cfg.system && cfg.place && (cfg.system !== ls.system || cfg.place !== ls.place)) {
+      ls.system = cfg.system;
+      ls.place = cfg.place;
+      const sysSel = container.querySelector("#mn-system");
+      if (sysSel) sysSel.value = ls.system;
+      container._renderPlaces?.();
+      container._renderOreListAndTags?.();
+    }
+  }
+
+  const autoLocBtn = container.querySelector("#mn-btn-autoloc");
+  if (autoLocBtn) {
+    const locSuffix = cfg.autoFollowLocation !== false && det.place_name ? ` (${det.place_name})` : "";
+    autoLocBtn.textContent = cfg.autoFollowLocation !== false ? `AUTO-LOC: ON${locSuffix}` : "AUTO-LOC: OFF";
+    autoLocBtn.className = `btn btn-sm ${cfg.autoFollowLocation !== false ? "btn-ok" : ""}`;
   }
 
   const ocrBtn = container.querySelector("#mn-btn-ocr");

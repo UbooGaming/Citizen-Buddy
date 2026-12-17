@@ -12,6 +12,8 @@ from __future__ import annotations
 import ctypes
 import json
 import logging
+import os
+import re
 import subprocess
 import sys
 import threading
@@ -124,11 +126,19 @@ class MiningOverlayBridge:
             "readSignature": False,
             "scanChime": True,
             "chimeVolume": 45,
+            "autoFollowLocation": True,
             "system": "stanton",
             "place": "any",
             "method": "ship",
             "selectedOres": ["quantainium", "stileron", "savrilium", "ouratite", "riccite", "lindinium", "beryl", "taranite", "gold", "bexalite"],
         }
+        self.detected_location: Dict[str, Any] = {
+            "raw": "",
+            "system": "",
+            "place": "",
+            "place_name": "",
+        }
+        self._last_synced_loc_key: Optional[str] = None
         self._reader = SignatureReader() if OVERLAY_MODULES_OK else None
         self._chime = ScanChime() if OVERLAY_MODULES_OK else None
         self._stop_event = threading.Event()
@@ -147,12 +157,110 @@ class MiningOverlayBridge:
 
     def update_ocr_settings(self, updates: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
-            for k in ("readSignature", "scanChime", "chimeVolume", "system", "place", "method", "selectedOres"):
+            for k in ("readSignature", "scanChime", "chimeVolume", "autoFollowLocation", "system", "place", "method", "selectedOres"):
                 if k in updates:
                     self.ocr_settings[k] = updates[k]
             if not self.ocr_settings["readSignature"] and self._reader:
                 self._reader.clear_off()
             return dict(self.ocr_settings)
+
+    def match_location_text(self, raw_text: str) -> Optional[Dict[str, str]]:
+        """Match a live Star Citizen telemetry/Game.log location string to a 4.10.3 mining DB (system, place)."""
+        if not raw_text or raw_text.strip() in ("—", "-"):
+            return None
+        norm = re.sub(r"[^a-z0-9]+", " ", raw_text.lower()).strip()
+        if not norm:
+            return None
+        compact = norm.replace(" ", "")
+
+        # 1. Exact/longest place name match (e.g. "HUR-L1", "Aaron Halo", "Daymar", "Yela", "Pyro IV", "Glaciem Ring")
+        best_place = None
+        best_len = 0
+        for p in self.db.get("places", []):
+            pname = str(p.get("name") or "")
+            pnorm = re.sub(r"[^a-z0-9]+", " ", pname.lower()).strip()
+            pcomp = pnorm.replace(" ", "")
+            if not pnorm or len(pnorm) < 3:
+                continue
+            # Match whole-word boundary in normalized text, or compact match for Lagrange points (HUR-L1 / HURL1)
+            matched = bool(re.search(rf"(?:^|\s){re.escape(pnorm)}(?:\s|$)", norm))
+            if not matched and "-" in pname and pcomp in compact:
+                matched = True
+            if not matched and "aaron" in norm and "halo" in norm and p.get("id") == "stanton-aaron-halo":
+                matched = True
+            if matched and len(pnorm) > best_len:
+                best_place = p
+                best_len = len(pnorm)
+
+        if best_place:
+            return {
+                "raw": raw_text,
+                "system": str(best_place.get("system") or "stanton"),
+                "place": str(best_place.get("id") or "any"),
+                "place_name": str(best_place.get("name") or ""),
+            }
+
+        # 2. System-level fallback (Stanton / Pyro / Nyx)
+        for s in self.db.get("systems", []):
+            sname = str(s.get("name") or "").lower()
+            if sname and re.search(rf"(?:^|\s){re.escape(sname)}(?:\s|$)", norm):
+                return {
+                    "raw": raw_text,
+                    "system": str(s.get("id") or "stanton"),
+                    "place": "any",
+                    "place_name": f"Anywhere in {s.get('name')}",
+                }
+        return None
+
+    def _push_location_to_transparent_overlay(self, system: str, place: str) -> None:
+        """Push updated (system, place) to the running transparent HUD overlay via its local HTTP API."""
+        if not self.overlay_running():
+            return
+        appdata = os.environ.get("APPDATA")
+        if not appdata:
+            return
+        port_file = Path(appdata) / "SCMiningOverlay" / "overlay_port.txt"
+        if not port_file.is_file():
+            return
+        try:
+            port = int(port_file.read_text(encoding="utf-8").strip())
+            body = json.dumps({"system": system, "place": place}).encode("utf-8")
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/settings",
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=1.5):
+                pass
+        except Exception:
+            pass
+
+    def sync_from_telemetry(self, location_text: str) -> None:
+        """Auto-update mining system/place from live telemetry or Game.log when Auto-Follow is enabled."""
+        if not location_text:
+            return
+        match = self.match_location_text(location_text)
+        if not match:
+            return
+        loc_key = f"{match['system']}:{match['place']}"
+        with self._lock:
+            self.detected_location = match
+            if not self.ocr_settings.get("autoFollowLocation", True):
+                return
+            if loc_key == self._last_synced_loc_key:
+                return
+            self._last_synced_loc_key = loc_key
+            self.ocr_settings["system"] = match["system"]
+            self.ocr_settings["place"] = match["place"]
+
+        # Push asynchronously to the transparent in-game overlay if running
+        if self.overlay_running():
+            threading.Thread(
+                target=self._push_location_to_transparent_overlay,
+                args=(match["system"], match["place"]),
+                daemon=True,
+            ).start()
 
     def match_mass(self, mass: Any, method: Optional[str] = None, system: Optional[str] = None, place: Optional[str] = None) -> Dict[str, Any]:
         with self._lock:
@@ -314,6 +422,7 @@ class MiningOverlayBridge:
             "db_version": self.db_version,
             "last_pull_status": self.last_pull_status,
             "ocr_settings": cfg,
+            "detected_location": dict(self.detected_location),
             "reading": reading,
             "overlay_running": self.overlay_running(),
         }

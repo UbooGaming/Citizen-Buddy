@@ -1317,6 +1317,11 @@ def main():
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     port = server.server_address[1]
+    try:
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        (APP_DIR / "overlay_port.txt").write_text(str(port), encoding="utf-8")
+    except OSError:
+        pass
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     if "--selftest" in sys.argv:

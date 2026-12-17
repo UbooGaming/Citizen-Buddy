@@ -143,9 +143,14 @@ async def broadcast_loop() -> None:
     while True:
         state_obj = build_state_payload()
         # Automatically switch Elgato Stream Deck profile when Flight / On-Foot / Ground changes
-        ctx = (state_obj.get("telemetry") or {}).get("context_mode")
+        telem = state_obj.get("telemetry") or {}
+        ctx = telem.get("context_mode")
         if ctx:
             await streamdeck_mgr.maybe_auto_switch(ctx)
+        # Automatically sync Mining tab + transparent overlay to current Star Citizen location
+        loc_text = (telem.get("character") or {}).get("location") or (state_obj.get("log") or {}).get("last_zone") or ""
+        if loc_text:
+            mining_bridge.sync_from_telemetry(loc_text)
         if ws_clients:
             payload = json.dumps(state_obj)
             dead: List[WebSocket] = []
