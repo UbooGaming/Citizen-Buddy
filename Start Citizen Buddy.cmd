@@ -87,8 +87,8 @@ set "URL=http://127.0.0.1:%PORT%"
 set "VENV_PYW=%~dp0.venv\Scripts\pythonw.exe"
 if not exist "%VENV_PYW%" set "VENV_PYW=%VENV_PY%"
 
-echo [INFO] Checking for an existing Citizen Buddy instance on port %PORT%...
-powershell -NoProfile -Command "$c=Get-NetTCPConnection -LocalPort %PORT% -State Listen -ErrorAction SilentlyContinue; foreach($x in $c){ Stop-Process -Id $x.OwningProcess -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+echo [INFO] Closing any previous Citizen Buddy session...
+powershell -NoProfile -Command "$c=Get-NetTCPConnection -LocalPort %PORT% -State Listen -ErrorAction SilentlyContinue; foreach($x in $c){ Stop-Process -Id $x.OwningProcess -Force -ErrorAction SilentlyContinue }; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'Citizen Buddy.*(run_silent\.py|app-profile)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 400" >nul 2>&1
 
 echo [INFO] Starting Citizen Buddy silently in the background...
 if not exist "%~dp0data" mkdir "%~dp0data"
