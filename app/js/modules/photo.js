@@ -44,9 +44,13 @@ export function mountPhoto(container, api) {
             </div>
           </div>
           <div class="row" style="gap:6px; align-items:flex-end;">
-            <div style="flex:1;">
+            <div style="flex:1.3;">
               <div class="kv-label">Filename Prefix (Optional)</div>
               <input class="input" id="ph-prefix" placeholder="e.g. Uboo_SC  →  Uboo_SC_2026-12-17_PYR3-L1.png" />
+            </div>
+            <div style="width:130px;">
+              <div class="kv-label">Capture Hotkey</div>
+              <input class="input" id="ph-hotkey" value="PRTSC" placeholder="PRTSC, F9, ALT+P" />
             </div>
             <button class="btn btn-sm btn-ok" id="ph-btn-save-cfg">SAVE</button>
           </div>
@@ -80,17 +84,9 @@ export function mountPhoto(container, api) {
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">Cinematic Camera &amp; HUD Controls</span>
-          <span class="panel-sub">DIRECTOR MODE</span>
+          <span class="panel-sub">CLICK ✎ TO REBIND</span>
         </div>
-        <div class="mfd-grid">
-          ${CAMERA_BUTTONS.map(
-            (c) => `
-            <button class="mfd-btn ${c.tone}" data-photo-keybind="${c.keybind}">
-              <span>${c.label}</span>
-              <span class="mfd-sub">${c.sub}</span>
-            </button>`
-          ).join("")}
-        </div>
+        <div class="mfd-grid" id="ph-cam-grid"></div>
       </div>
     </div>
   `;
@@ -138,15 +134,35 @@ export function mountPhoto(container, api) {
     }
   });
 
+  // Render editable Cinematic Camera & HUD buttons
+  let customCamKeys = {};
+  try { customCamKeys = JSON.parse(localStorage.getItem("cb_photo_cam_keys") || "{}"); } catch {}
+  const renderCamGrid = () => {
+    const g = container.querySelector("#ph-cam-grid");
+    if (!g) return;
+    g.innerHTML = CAMERA_BUTTONS.map((c, idx) => {
+      const k = customCamKeys[idx] || c.keybind;
+      return `
+        <div class="mfd-btn ${c.tone}" data-photo-keybind="${k}" style="position:relative;">
+          <button data-edit-cam="${idx}" title="Change keybind for ${c.label}"
+            style="position:absolute; top:3px; right:4px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.72rem; padding:2px 4px;">✎</button>
+          <span>${c.label}</span>
+          <span class="mfd-sub">${customCamKeys[idx] ? k : c.sub}</span>
+        </div>`;
+    }).join("");
+  };
+  renderCamGrid();
+
   container.querySelector("#ph-btn-save-cfg").addEventListener("click", async () => {
     const folder = container.querySelector("#ph-folder").value.trim();
     const prefix = container.querySelector("#ph-prefix").value.trim();
+    const hotkey = (container.querySelector("#ph-hotkey")?.value || "PRTSC").trim().toUpperCase();
     const watermark_enabled = !!container.querySelector("#ph-wm-on")?.checked;
     const watermark_text = (container.querySelector("#ph-wm-text")?.value || "").trim();
     const res = await fetch("/api/photo/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ folder, prefix, watermark_enabled, watermark_text }),
+      body: JSON.stringify({ folder, prefix, hotkey, watermark_enabled, watermark_text }),
     }).then((r) => r.json());
     api.toast(res.message || "Photo Mode settings saved");
     refreshGallery();
@@ -169,6 +185,22 @@ export function mountPhoto(container, api) {
   });
 
   container.addEventListener("click", async (e) => {
+    const editCam = e.target.closest("[data-edit-cam]");
+    if (editCam) {
+      e.stopPropagation();
+      const idx = Number(editCam.dataset.editCam);
+      const item = CAMERA_BUTTONS[idx];
+      const cur = customCamKeys[idx] || item?.keybind || "";
+      const next = window.prompt(`Enter keybind for "${item?.label || "Camera"}" (e.g. F4, F12, ALT+F4):`, cur);
+      if (next && next.trim()) {
+        customCamKeys[idx] = next.trim().toUpperCase();
+        localStorage.setItem("cb_photo_cam_keys", JSON.stringify(customCamKeys));
+        renderCamGrid();
+        api.toast(`${item?.label} rebound to [${customCamKeys[idx]}]`);
+      }
+      return;
+    }
+
     const camBtn = e.target.closest("[data-photo-keybind]");
     if (!camBtn) return;
     if (api.getSettings().cockpit_lock) {
@@ -193,16 +225,19 @@ export function updatePhoto(container, state) {
     container._phSynced = true;
     const fInp = container.querySelector("#ph-folder");
     const pInp = container.querySelector("#ph-prefix");
+    const hkInp = container.querySelector("#ph-hotkey");
     const wmOn = container.querySelector("#ph-wm-on");
     const wmTxt = container.querySelector("#ph-wm-text");
     if (fInp && document.activeElement !== fInp) fInp.value = ps.folder || "";
     if (pInp && document.activeElement !== pInp) pInp.value = ps.prefix || "";
+    if (hkInp && document.activeElement !== hkInp) hkInp.value = ps.hotkey || "PRTSC";
     if (wmOn) wmOn.checked = !!ps.watermark_enabled;
     if (wmTxt && document.activeElement !== wmTxt) wmTxt.value = ps.watermark_text || "";
   }
   const prtBtn = container.querySelector("#ph-btn-prtsc");
   if (prtBtn) {
-    prtBtn.textContent = ps.prtsc_enabled ? "PRTSC HOTKEY: ON" : "PRTSC HOTKEY: OFF";
+    const hk = ps.hotkey || "PRTSC";
+    prtBtn.textContent = ps.prtsc_enabled ? `${hk} HOTKEY: ON` : `${hk} HOTKEY: OFF`;
     prtBtn.className = `btn ${ps.prtsc_enabled ? "btn-danger" : ""}`;
   }
   const lastEl = container.querySelector("#ph-last-info");

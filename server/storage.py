@@ -92,6 +92,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "audio_output_id": "",
     "photo_folder": "",
     "photo_prefix": "",
+    "photo_hotkey": "PRTSC",
     "photo_watermark": False,
     "photo_watermark_text": "",
     "custom_accent": "",

@@ -125,6 +125,7 @@ photo_studio = PhotoStudio(
     get_context_tag=lambda: (mining_bridge.detected_location.get("place_name") or log_watcher.last_zone or "SC"),
     folder=settings_state.get("photo_folder", ""),
     prefix=settings_state.get("photo_prefix", ""),
+    hotkey=settings_state.get("photo_hotkey", "PRTSC"),
     watermark_enabled=bool(settings_state.get("photo_watermark", False)),
     watermark_text=settings_state.get("photo_watermark_text", ""),
 )
@@ -348,6 +349,7 @@ class TopmostReq(BaseModel):
 class PhotoConfigReq(BaseModel):
     folder: str = ""
     prefix: str = ""
+    hotkey: str = "PRTSC"
     watermark_enabled: bool = False
     watermark_text: str = ""
 
@@ -911,6 +913,7 @@ async def api_photo_settings(req: PhotoConfigReq) -> Dict[str, Any]:
             {
                 "photo_folder": req.folder.strip(),
                 "photo_prefix": req.prefix.strip(),
+                "photo_hotkey": (req.hotkey or "PRTSC").strip().upper(),
                 "photo_watermark": bool(req.watermark_enabled),
                 "photo_watermark_text": req.watermark_text.strip(),
             }
@@ -919,10 +922,11 @@ async def api_photo_settings(req: PhotoConfigReq) -> Dict[str, Any]:
     snap = photo_studio.configure(
         folder=req.folder,
         prefix=req.prefix,
+        hotkey=req.hotkey,
         watermark_enabled=req.watermark_enabled,
         watermark_text=req.watermark_text,
     )
-    return {"ok": True, "photo_studio": snap, "message": f"Photo Studio saved ({snap['folder']})"}
+    return {"ok": True, "photo_studio": snap, "message": f"Photo Studio saved (Hotkey: {snap['hotkey']})"}
 
 
 # --- Cargo / Trade Runs, Waypoints & Soundboard Routes ---

@@ -222,12 +222,38 @@ def _safe_tag(text: str) -> str:
     return clean[:28]
 
 
+VK_MAP: Dict[str, int] = {
+    "prtsc": 0x2C, "printscreen": 0x2C, "snapshot": 0x2C,
+    "insert": 0x2D, "delete": 0x2E, "home": 0x24, "end": 0x23,
+    "scrolllock": 0x91, "pause": 0x13,
+    "f1": 0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73, "f5": 0x74, "f6": 0x75,
+    "f7": 0x76, "f8": 0x77, "f9": 0x78, "f10": 0x79, "f11": 0x7A, "f12": 0x7B,
+    "num0": 0x60, "num1": 0x61, "num2": 0x62, "num3": 0x63, "num4": 0x64,
+    "num5": 0x65, "num6": 0x66, "num7": 0x67, "num8": 0x68, "num9": 0x69,
+    "num*": 0x6A, "num+": 0x6B, "num-": 0x6D, "num/": 0x6F,
+    "alt": 0x12, "lalt": 0xA4, "ralt": 0xA5,
+    "ctrl": 0x11, "lctrl": 0xA2, "rctrl": 0xA3,
+    "shift": 0x10, "lshift": 0xA0, "rshift": 0xA1,
+}
+for _c in "abcdefghijklmnopqrstuvwxyz":
+    VK_MAP[_c] = ord(_c.upper())
+for _d in "0123456789":
+    VK_MAP[_d] = ord(_d)
+
+
+def _parse_vk_combo(combo: str) -> List[int]:
+    parts = [p.strip().lower() for p in str(combo or "prtsc").split("+") if p.strip()]
+    vks = [VK_MAP[p] for p in parts if p in VK_MAP]
+    return vks or [VK_SNAPSHOT]
+
+
 class PhotoStudio:
     def __init__(
         self,
         get_context_tag: Optional[Callable[[], str]] = None,
         folder: str = "",
         prefix: str = "",
+        hotkey: str = "PRTSC",
         watermark_enabled: bool = False,
         watermark_text: str = "",
     ) -> None:
@@ -235,6 +261,7 @@ class PhotoStudio:
         self._lock = threading.Lock()
         self.custom_folder: str = (folder or "").strip()
         self.filename_prefix: str = (prefix or "").strip()
+        self.capture_hotkey: str = (hotkey or "PRTSC").strip().upper()
         self.watermark_enabled: bool = bool(watermark_enabled)
         self.watermark_text: str = (watermark_text or "").strip()
         self.prtsc_enabled: bool = False
@@ -258,6 +285,7 @@ class PhotoStudio:
         self,
         folder: Optional[str] = None,
         prefix: Optional[str] = None,
+        hotkey: Optional[str] = None,
         watermark_enabled: Optional[bool] = None,
         watermark_text: Optional[str] = None,
     ) -> Dict[str, Any]:
@@ -266,6 +294,8 @@ class PhotoStudio:
                 self.custom_folder = folder.strip()
             if prefix is not None:
                 self.filename_prefix = prefix.strip()
+            if hotkey is not None and hotkey.strip():
+                self.capture_hotkey = hotkey.strip().upper()[:24]
             if watermark_enabled is not None:
                 self.watermark_enabled = bool(watermark_enabled)
             if watermark_text is not None:
@@ -362,31 +392,27 @@ class PhotoStudio:
             return {"ok": False, "error": str(exc)}
 
     def _hotkey_loop(self) -> None:
-        HK_PRTSC = 701
-        registered = False
-        msg = wintypes.MSG()
+        """Poll chosen capture hotkey via GetAsyncKeyState (works even if Windows Snipping Tool or SC reserves PrtSc)."""
+        was_down = False
+        last_fire = 0.0
         while not self._stop.is_set():
             with self._lock:
                 want = self.prtsc_enabled
-            if want and not registered:
-                registered = bool(user32.RegisterHotKey(None, HK_PRTSC, MOD_NOREPEAT, VK_SNAPSHOT))
-            elif not want and registered:
-                user32.UnregisterHotKey(None, HK_PRTSC)
-                registered = False
-
-            if registered:
-                while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
-                    if msg.message == WM_HOTKEY and int(msg.wParam) == HK_PRTSC:
-                        try:
-                            self.capture_lossless_png()
-                        except Exception:
-                            pass
-                    user32.TranslateMessage(ctypes.byref(msg))
-                    user32.DispatchMessageW(ctypes.byref(msg))
-            time.sleep(0.05)
-
-        if registered:
-            user32.UnregisterHotKey(None, HK_PRTSC)
+                combo = self.capture_hotkey
+            if want:
+                vks = _parse_vk_combo(combo)
+                all_down = all((user32.GetAsyncKeyState(vk) & 0x8000) != 0 for vk in vks)
+                now = time.time()
+                if all_down and not was_down and (now - last_fire >= 0.7):
+                    last_fire = now
+                    try:
+                        self.capture_lossless_png()
+                    except Exception:
+                        pass
+                was_down = all_down
+            else:
+                was_down = False
+            time.sleep(0.03)
 
     def snapshot(self) -> Dict[str, Any]:
         folder_str = str(self.get_shots_dir())
@@ -394,6 +420,7 @@ class PhotoStudio:
             return {
                 "capture_available": CAPTURE_AVAILABLE,
                 "prtsc_enabled": self.prtsc_enabled,
+                "hotkey": self.capture_hotkey,
                 "folder": folder_str,
                 "prefix": self.filename_prefix,
                 "watermark_enabled": self.watermark_enabled,
