@@ -40,6 +40,7 @@ from .keybind_sender import CORE_ACTION_KEYBINDS, send_keybind
 from .log_watcher import GameLogWatcher
 from .mining_data import GADGETS, LASER_HEADS, RS_SIGNATURES, calculate_rock_break, identify_rs_signature
 from .mining_overlay_bridge import MiningOverlayBridge
+from .photo_studio import PhotoStudio
 from .sc_detect import detect_installations, toggle_user_cfg_telemetry
 from .streamdeck_bridge import StreamDeckManager
 from .win_chrome import (
@@ -87,6 +88,7 @@ demo_sim = DemoSimulator()
 displayinfo_reader = DisplayInfoReader()
 mining_bridge = MiningOverlayBridge()
 streamdeck_mgr = StreamDeckManager()
+photo_studio = PhotoStudio(get_context_tag=lambda: (mining_bridge.detected_location.get("place_name") or log_watcher.last_zone or "SC"))
 ws_clients: Set[WebSocket] = set()
 cached_installations: List[Dict[str, Any]] = []
 
@@ -141,6 +143,7 @@ def build_state_payload() -> Dict[str, Any]:
         "mining_overlay": mining_bridge.snapshot(),
         "streamdeck": streamdeck_mgr.snapshot(),
         "server_stats": displayinfo_reader.snapshot(),
+        "photo_studio": photo_studio.snapshot(),
         "custom_buttons": load_custom_buttons(),
         "refinery_orders": load_refinery_orders(),
         "server_time": time.time(),
@@ -192,6 +195,7 @@ async def lifespan(_app: FastAPI):
     refresh_installations()
     mining_bridge.start_background()
     displayinfo_reader.start_background()
+    photo_studio.start_background()
     # Automatic background pull of signed mining .cbdata on startup
     if settings_state.get("mining_auto_update", True):
         asyncio.create_task(asyncio.to_thread(mining_bridge.pull_remote_data))
@@ -200,6 +204,7 @@ async def lifespan(_app: FastAPI):
     t_bcast = asyncio.create_task(broadcast_loop())
     logger.info("Citizen Buddy ready on http://127.0.0.1:%s (LAN: http://%s:%s)", SERVER_PORT, get_lan_ip(), SERVER_PORT)
     yield
+    photo_studio.stop_background()
     displayinfo_reader.stop_background()
     mining_bridge.stop_background()
     grpc_client.stop()
@@ -522,6 +527,36 @@ async def api_server_stats_toggle(req: TopmostReq) -> Dict[str, Any]:
 async def api_server_stats_once() -> Dict[str, Any]:
     res = await asyncio.to_thread(displayinfo_reader.read_once)
     return {**res, "server_stats": displayinfo_reader.snapshot()}
+
+
+# --- Lossless 4K PNG Photo Studio Routes ---
+
+@app.post("/api/photo/capture")
+async def api_photo_capture() -> Dict[str, Any]:
+    return await asyncio.to_thread(photo_studio.capture_lossless_png)
+
+
+@app.post("/api/photo/prtsc")
+async def api_photo_prtsc(req: TopmostReq) -> Dict[str, Any]:
+    return {"ok": True, "photo_studio": photo_studio.set_prtsc_enabled(req.enabled)}
+
+
+@app.get("/api/photo/gallery")
+async def api_photo_gallery() -> Dict[str, Any]:
+    return {"shots": photo_studio.list_recent(12), "photo_studio": photo_studio.snapshot()}
+
+
+@app.get("/api/photo/file/{filename}")
+async def api_photo_file(filename: str) -> FileResponse:
+    p = photo_studio.get_file_path(filename)
+    if not p:
+        raise HTTPException(status_code=404, detail="Screenshot not found")
+    return FileResponse(str(p), media_type="image/png")
+
+
+@app.post("/api/photo/open-folder")
+async def api_photo_open_folder() -> Dict[str, Any]:
+    return photo_studio.open_folder()
 
 
 @app.websocket("/ws/streamdeck")

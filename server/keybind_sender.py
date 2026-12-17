@@ -44,6 +44,11 @@ SCAN_CODES: Dict[str, Tuple[int, bool]] = {
     "insert": (0x52, True), "delete": (0x53, True), "home": (0x47, True), "end": (0x4F, True),
     "pgup": (0x49, True), "pgdn": (0x51, True),
     "up": (0x48, True), "down": (0x50, True), "left": (0x4B, True), "right": (0x4D, True),
+    "num0": (0x52, False), "num1": (0x4F, False), "num2": (0x50, False), "num3": (0x51, False),
+    "num4": (0x4B, False), "num5": (0x4C, False), "num6": (0x4D, False),
+    "num7": (0x47, False), "num8": (0x48, False), "num9": (0x49, False),
+    "num*": (0x37, False), "num-": (0x4A, False), "num+": (0x4E, False), "num/": (0x35, True),
+    "prtsc": (0x37, True),
 }
 
 # Default Star Citizen 4.x keyboard binds for core MFD actions
@@ -134,16 +139,22 @@ def _find_sc_hwnd() -> Optional[int]:
 
 
 def send_keybind(combo: str, focus_game: bool = True, hold_ms: int = 55) -> Dict[str, object]:
-    """Parse a combo like 'Alt+N' or 'Tab' and send hardware scan codes to Star Citizen."""
-    parts = [p.strip().lower() for p in str(combo or "").split("+") if p.strip()]
-    if not parts:
+    """Parse a single combo ('Alt+N') OR comma-separated macro sequence ('B, F5, O, P')
+    and send hardware scan codes cleanly to Star Citizen."""
+    steps = [s.strip() for s in str(combo or "").split(",") if s.strip()]
+    if not steps:
         return {"ok": False, "error": "Empty keybind"}
 
-    codes: List[Tuple[int, bool]] = []
-    for p in parts:
-        if p not in SCAN_CODES:
-            return {"ok": False, "error": f"Unknown key '{p}' (use A-Z, 0-9, F1-F12, Tab, Space, Alt, Ctrl, Shift, RAlt, Backspace)"}
-        codes.append(SCAN_CODES[p])
+    parsed_steps: List[List[Tuple[int, bool]]] = []
+    for step in steps:
+        parts = [p.strip().lower() for p in step.split("+") if p.strip()]
+        codes: List[Tuple[int, bool]] = []
+        for p in parts:
+            if p not in SCAN_CODES:
+                return {"ok": False, "error": f"Unknown key '{p}' (use A-Z, 0-9, F1-F12, Num0-9, Num*, Num+, Num-, Tab, Space, Alt, Ctrl, Shift, RAlt, Home, End, Arrows, Backspace)"}
+            codes.append(SCAN_CODES[p])
+        if codes:
+            parsed_steps.append(codes)
 
     sc_hwnd = _find_sc_hwnd()
     if not sc_hwnd:
@@ -156,13 +167,16 @@ def send_keybind(combo: str, focus_game: bool = True, hold_ms: int = 55) -> Dict
         except Exception:
             pass
 
-    # Press modifiers + main key in order, hold briefly, release in reverse
-    for scan, ext in codes:
-        _send_scan(scan, ext, keyup=False)
-        time.sleep(0.015)
-    time.sleep(max(0.03, hold_ms / 1000.0))
-    for scan, ext in reversed(codes):
-        _send_scan(scan, ext, keyup=True)
-        time.sleep(0.015)
+    for idx, codes in enumerate(parsed_steps):
+        for scan, ext in codes:
+            _send_scan(scan, ext, keyup=False)
+            time.sleep(0.015)
+        time.sleep(max(0.03, hold_ms / 1000.0))
+        for scan, ext in reversed(codes):
+            _send_scan(scan, ext, keyup=True)
+            time.sleep(0.015)
+        if idx < len(parsed_steps) - 1:
+            time.sleep(0.09)
 
-    return {"ok": True, "mode": "keybind", "combo": combo.upper(), "message": f"Sent [{combo.upper()}] to Star Citizen"}
+    label = " → ".join(s.upper() for s in steps)
+    return {"ok": True, "mode": "macro" if len(steps) > 1 else "keybind", "combo": label, "message": f"Sent [{label}] to Star Citizen"}
