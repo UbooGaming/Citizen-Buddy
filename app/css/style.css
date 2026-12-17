@@ -1157,3 +1157,12 @@ body.popout #btn-popout {
   min-height: 82px;
   font-size: 0.92rem;
 }
+
+/* Tablet Maximized Mode (extra viewport space even when browser hides Fullscreen API) */
+body.tablet-max .statusbar,
+body.tablet-max .quickstart-strip {
+  display: none !important;
+}
+body.tablet-max .topbar {
+  padding: 4px 10px;
+}

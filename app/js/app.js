@@ -496,13 +496,48 @@ async function init() {
     window.open(url, `cb_${activeTab}_${Date.now()}`, "width=960,height=640,menubar=no,toolbar=no,location=no,status=no");
   });
 
-  // Fullscreen toggle
-  document.getElementById("btn-fullscreen").addEventListener("click", () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
+  // Fullscreen / Tablet Maximize toggle (works on PC, Android tablets, and iPad/iPhone Safari)
+  const fullBtn = document.getElementById("btn-fullscreen");
+  const syncFullBtn = () => {
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.body.classList.contains("tablet-max"));
+    if (fullBtn) {
+      fullBtn.classList.toggle("on", isFs);
+      fullBtn.textContent = isFs ? "EXIT FULL" : "FULL";
     }
+  };
+  document.addEventListener("fullscreenchange", syncFullBtn);
+  document.addEventListener("webkitfullscreenchange", syncFullBtn);
+
+  fullBtn?.addEventListener("click", async () => {
+    const docEl = document.documentElement;
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const isMax = document.body.classList.contains("tablet-max");
+
+    if (isFs || isMax) {
+      document.body.classList.remove("tablet-max");
+      try {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch {}
+      syncFullBtn();
+      return;
+    }
+
+    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.msRequestFullscreen;
+    if (reqFs) {
+      try {
+        await reqFs.call(docEl);
+        document.body.classList.add("tablet-max");
+        syncFullBtn();
+        return;
+      } catch {
+        // Fall through to tablet-max mode
+      }
+    }
+    // Fallback for iPad/iPhone Safari tabs where Fullscreen API is restricted
+    document.body.classList.add("tablet-max");
+    syncFullBtn();
+    toast("Maximized! For true edge-to-edge on iPad/iPhone: tap Share → Add to Home Screen");
   });
 
   // Clean in-app Quit button
