@@ -99,14 +99,20 @@ class GameLogWatcher:
             with self.log_path.open("r", encoding="utf-8", errors="ignore") as f:
                 # Quick pass over header/login lines for handle & shard even in large logs
                 if read_from > 0:
-                    for line in f:
+                    while True:
+                        line = f.readline()
+                        if not line:
+                            break
                         if "nickname=" in line or "AccountLoginCharacterStatus_Character" in line or "<Join PU>" in line or "<Update Shard Id>" in line:
                             self._extract_identity_and_shard(line)
                         if f.tell() >= read_from:
                             break
                     f.seek(read_from)
                     f.readline()  # align to next full line
-                for line in f:
+                while True:
+                    line = f.readline()
+                    if not line:
+                        break
                     self._process_line(line)
                 self._file_pos = f.tell()
             self._push_event("system", f"Attached to {self.channel} Game.log", str(self.log_path))
