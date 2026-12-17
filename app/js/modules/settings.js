@@ -178,8 +178,8 @@ export function mountSettings(container, api, bootstrap) {
               <div class="row" id="set-tab-toggles" style="gap:12px; flex-wrap:wrap;">
                 ${[
                   ["flight", "FLIGHT"],
-                  ["mfd", "MFD CONTROLS"],
                   ["onfoot", "ON FOOT"],
+                  ["mfd", "CONTROLS"],
                   ["mining", "MINING"],
                   ["nav", "NAV"],
                   ["ops", "OPS & TRADE"],

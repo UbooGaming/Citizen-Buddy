@@ -246,8 +246,13 @@ export function mountFlight(container, api) {
             <span>EXT DOORS</span><span class="mfd-sub" id="sys-doors">CLOSED</span>
           </button>
           <button class="mfd-btn" data-action="request_landing">
-            <span>ATC LANDING</span><span class="mfd-sub">REQUEST</span>
+            <span>ATC LANDING</span><span class="mfd-sub">ALT+N</span>
           </button>
+          <div class="mfd-btn" id="fl-btn-adv-hud" style="position:relative;">
+            <button id="fl-edit-adv-hud" title="Change Advanced HUD keybind"
+              style="position:absolute; top:3px; right:4px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.72rem; padding:2px 4px;">✎</button>
+            <span>ADVANCED HUD</span><span class="mfd-sub" id="sys-adv-hud">RALT+H</span>
+          </div>
         </div>
 
         <div class="panel-head" style="margin-top:auto;">
@@ -273,6 +278,51 @@ export function mountFlight(container, api) {
       </div>
     </div>
   `;
+
+  // Advanced HUD toggle button (with 1-click editable keybind in case player uses a custom SC bind)
+  let advHudKey = localStorage.getItem("cb_adv_hud_key") || "RALT+H";
+  let advHudOn = localStorage.getItem("cb_adv_hud_on") === "1";
+  const syncAdvHud = () => {
+    const btn = container.querySelector("#fl-btn-adv-hud");
+    const sub = container.querySelector("#sys-adv-hud");
+    if (btn) {
+      btn.classList.toggle("active", advHudOn);
+    }
+    if (sub) sub.textContent = `${advHudOn ? "ON" : "OFF"} • ${advHudKey}`;
+  };
+  syncAdvHud();
+
+  container.querySelector("#fl-edit-adv-hud")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const next = window.prompt(
+      "Enter your Star Citizen keybind for 'Toggle Advanced HUD' (e.g. RALT+H, ALT+H, F9):",
+      advHudKey
+    );
+    if (next && next.trim()) {
+      advHudKey = next.trim().toUpperCase();
+      localStorage.setItem("cb_adv_hud_key", advHudKey);
+      syncAdvHud();
+      api.toast(`Advanced HUD keybind set to [${advHudKey}]`);
+    }
+  });
+
+  container.querySelector("#fl-btn-adv-hud")?.addEventListener("click", async () => {
+    if (api.getSettings().cockpit_lock) {
+      api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
+      return;
+    }
+    const res = await fetch("/api/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action_id: "custom", keybind: advHudKey }),
+    }).then((r) => r.json());
+    if (res.ok) {
+      advHudOn = !advHudOn;
+      localStorage.setItem("cb_adv_hud_on", advHudOn ? "1" : "0");
+      syncAdvHud();
+    }
+    api.toast(res.message || res.error || `Sent [${advHudKey}]`);
+  });
 
   container.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-action]");

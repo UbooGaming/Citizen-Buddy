@@ -80,6 +80,7 @@ CORE_ACTION_KEYBINDS: Dict[str, str] = {
     "shield_left": "num4",
     "shield_right": "num6",
     "shield_reset": "num5",
+    "toggle_advanced_hud": "ralt+h",
 }
 
 
@@ -124,20 +125,35 @@ def _send_scan(scan: int, extended: bool, keyup: bool) -> None:
     user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
 
 
+def _get_process_exe_name(hwnd: int) -> str:
+    pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not pid.value:
+        return ""
+    k32 = ctypes.windll.kernel32
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    hproc = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+    if not hproc:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(512)
+        size = wintypes.DWORD(512)
+        if k32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
+            return buf.value.rsplit("\\", 1)[-1].lower()
+    finally:
+        k32.CloseHandle(hproc)
+    return ""
+
+
 def _find_sc_hwnd() -> Optional[int]:
+    """Find the actual StarCitizen.exe game window (never a browser tab or IDE titled 'Star Citizen ...')."""
     found: List[int] = []
     EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
     def _cb(hwnd: int, _lparam: int) -> bool:
         if not user32.IsWindowVisible(hwnd):
             return True
-        ln = user32.GetWindowTextLengthW(hwnd)
-        if ln <= 0:
-            return True
-        buf = ctypes.create_unicode_buffer(ln + 1)
-        user32.GetWindowTextW(hwnd, buf, ln + 1)
-        title = buf.value.strip()
-        if title == "Star Citizen" or title.startswith("Star Citizen "):
+        if _get_process_exe_name(hwnd) == "starcitizen.exe":
             found.append(hwnd)
             return False
         return True
