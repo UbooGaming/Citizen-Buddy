@@ -255,6 +255,7 @@ export function mountMfd(container, api) {
             <button class="tab-btn" data-deck="onfoot">ON FOOT</button>
             <button class="tab-btn" data-deck="mining">MINING</button>
             <button class="tab-btn" data-deck="salvage">SALVAGE</button>
+            <button class="tab-btn" data-deck="macros">MACROS</button>
             <button class="tab-btn" data-deck="emotes">EMOTES</button>
             <button class="tab-btn" data-deck="sounds">SOUNDBOARD</button>
           </div>
@@ -322,6 +323,37 @@ export function mountMfd(container, api) {
 
       <!-- SALVAGE DECK -->
       <div id="mfd-deck-salvage" class="hidden">${renderKeybindDeckGroup(SALVAGE_DECKS)}</div>
+
+      <!-- MACROS DECK (AFK Anti-Kick, Spam [, Auto-Run, Auto-Sprint) -->
+      <div id="mfd-deck-macros" class="hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Live Toggle Macros (Background Loops)</span>
+            <button class="btn btn-sm btn-danger" id="btn-stop-all-loops">⏹ STOP ALL</button>
+          </div>
+          <div class="muted" style="font-size:0.78rem; margin-bottom:8px;">
+            Tap any loop below to toggle it <strong>ON</strong> or <strong>OFF</strong> — stays synced across PC and phone/tablet, and automatically releases held keys when stopped.
+          </div>
+          <div class="mfd-grid" style="grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));">
+            <button class="mfd-btn" data-loop-macro="afk">
+              <span>AFK ANTI-KICK</span>
+              <span class="mfd-sub" id="lm-sub-afk">OFF • WIGGLE EVERY 45s</span>
+            </button>
+            <button class="mfd-btn" data-loop-macro="spam_accept">
+              <span>SPAM [ (ACCEPT)</span>
+              <span class="mfd-sub" id="lm-sub-spam_accept">OFF • TAPS [ EVERY 1.2s</span>
+            </button>
+            <button class="mfd-btn" data-loop-macro="auto_run">
+              <span>AUTO-RUN</span>
+              <span class="mfd-sub" id="lm-sub-auto_run">OFF • HOLDS W</span>
+            </button>
+            <button class="mfd-btn" data-loop-macro="auto_sprint">
+              <span>AUTO-SPRINT</span>
+              <span class="mfd-sub" id="lm-sub-auto_sprint">OFF • HOLDS W + SHIFT</span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- SOUNDBOARD DECK -->
       <div id="mfd-deck-sounds" class="hidden">
@@ -517,7 +549,7 @@ export function mountMfd(container, api) {
   const showDeck = (deckName) => {
     container._activeDeck = deckName;
     container.querySelectorAll("[data-deck]").forEach((b) => b.classList.toggle("active", b.dataset.deck === deckName));
-    ["pilot", "turret", "onfoot", "mining", "salvage", "emotes", "sounds"].forEach((d) => {
+    ["pilot", "turret", "onfoot", "mining", "salvage", "macros", "emotes", "sounds"].forEach((d) => {
       container.querySelector(`#mfd-deck-${d}`)?.classList.toggle("hidden", d !== deckName);
     });
   };
@@ -737,7 +769,28 @@ export function mountMfd(container, api) {
     api.toast(container._autoDeck ? "MFD Auto-Deck ON (follows Pilot / Turret / On-Foot)" : "MFD Auto-Deck OFF (manual)");
   });
 
+  container.querySelector("#btn-stop-all-loops")?.addEventListener("click", async () => {
+    const res = await fetch("/api/macros/stop-all", { method: "POST" }).then((r) => r.json());
+    api.toast(res.message || "All macros stopped");
+  });
+
   container.addEventListener("click", async (e) => {
+    const loopBtn = e.target.closest("[data-loop-macro]");
+    if (loopBtn) {
+      if (api.getSettings().cockpit_lock) {
+        api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
+        return;
+      }
+      const macro_id = loopBtn.dataset.loopMacro;
+      const res = await fetch("/api/macros/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ macro_id }),
+      }).then((r) => r.json());
+      api.toast(res.message || res.error || "Macro toggled");
+      return;
+    }
+
     const delSoundBtn = e.target.closest("[data-del-sound]");
     if (delSoundBtn) {
       e.stopPropagation();
@@ -950,7 +1003,7 @@ export function updateMfd(container, state) {
     const mapped =
       t.context_mode === "turret" ? "turret" :
       t.context_mode === "onfoot" ? "onfoot" : "pilot";
-    if (!["mining", "salvage", "emotes", "sounds"].includes(container._activeDeck)) {
+    if (!["mining", "salvage", "macros", "emotes", "sounds"].includes(container._activeDeck)) {
       container._showDeck?.(mapped);
     }
   }
@@ -1009,5 +1062,21 @@ export function updateMfd(container, state) {
   if (container._lastSoundsSig !== sSig) {
     container._lastSoundsSig = sSig;
     container._renderSounds?.(sounds);
+  }
+
+  // Sync live background loop macros (AFK, Spam [, Auto-Run, Auto-Sprint)
+  const lm = state.loop_macros || {};
+  const lmDefs = [
+    ["afk", "ON • WIGGLING EVERY 45s", "OFF • WIGGLE EVERY 45s"],
+    ["spam_accept", "ON • SPAMMING [", "OFF • TAPS [ EVERY 1.2s"],
+    ["auto_run", "ON • HOLDING W", "OFF • HOLDS W"],
+    ["auto_sprint", "ON • HOLDING W + SHIFT", "OFF • HOLDS W + SHIFT"],
+  ];
+  for (const [id, onTxt, offTxt] of lmDefs) {
+    const btn = container.querySelector(`[data-loop-macro="${id}"]`);
+    const sub = container.querySelector(`#lm-sub-${id}`);
+    const on = !!lm[id];
+    if (btn) btn.classList.toggle("active", on);
+    if (sub) sub.textContent = on ? onTxt : offTxt;
   }
 }

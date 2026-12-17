@@ -92,6 +92,11 @@ CORE_ACTION_KEYBINDS: Dict[str, str] = {
     "cfg_gimbals": "g",
     "cfg_prec": "alt+p",
     "cfg_pips": "alt+t",
+    "ping_scan": "tab",
+    "scan_mode": "v",
+    "target_reticle": "t",
+    "cycle_hostiles": "5",
+    "exit_seat": "y",
 }
 
 DEFAULT_CORE_KEYBINDS: Dict[str, str] = dict(CORE_ACTION_KEYBINDS)
@@ -134,6 +139,11 @@ SC_XML_ACTION_MAP: Dict[str, str] = {
     "v_weapon_gimbal_mode_cycle_all": "cfg_gimbals",
     "v_weapon_pip_prec_line_toggle": "cfg_prec",
     "v_weapon_pip_toggle_lead_lag": "cfg_pips",
+    "v_invoke_ping": "ping_scan",
+    "v_toggle_scan_mode": "scan_mode",
+    "v_target_lock_selected": "target_reticle",
+    "v_target_cycle_hostile_fwd": "cycle_hostiles",
+    "v_exit": "exit_seat",
 }
 
 _SC_TOKEN_ALIASES: Dict[str, str] = {

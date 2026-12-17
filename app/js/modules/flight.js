@@ -204,50 +204,91 @@ export function mountFlight(container, api) {
         </div>
       </div>
 
-      <!-- Column 3: Illuminated Cockpit Switches & Countermeasure Bay -->
+      <!-- Column 3: Organized Cockpit Quick Controls & Countermeasure Bay -->
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">Cockpit Quick Controls</span>
           <span class="panel-sub" id="fl-cm-info">DEC 24 • NOI 6</span>
         </div>
 
-        <div class="mfd-grid" id="fl-quick-deck">
-          <button class="mfd-btn danger" data-action="flight_ready" data-sys="flight_ready">
-            <span>FLIGHT READY</span><span class="mfd-sub" id="sys-fr">OFF • R</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_power" data-sys="power_on">
-            <span>POWER</span><span class="mfd-sub" id="sys-pwr">U</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_engines" data-sys="engines_on">
-            <span>ENGINES</span><span class="mfd-sub" id="sys-eng">I</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_shields" data-sys="shields_on">
-            <span>SHIELDS</span><span class="mfd-sub" id="sys-shd">O</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_master_mode" data-sys="master_mode">
-            <span>MASTER MODE</span><span class="mfd-sub" id="sys-mm">SCM</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_landing_gear" data-sys="landing_gear">
-            <span>LANDING GEAR</span><span class="mfd-sub" id="sys-gear">UP</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_vtol" data-sys="vtol">
-            <span>VTOL</span><span class="mfd-sub" id="sys-vtol">OFF</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_coupled" data-sys="coupled">
-            <span>COUPLED</span><span class="mfd-sub" id="sys-coupled">ON</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_lights" data-sys="lights">
-            <span>LIGHTS</span><span class="mfd-sub" id="sys-lights">OFF</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_quantum" data-sys="quantum_spooled">
-            <span>QUANTUM</span><span class="mfd-sub" id="sys-qt">STBY</span>
-          </button>
-          <button class="mfd-btn" data-action="toggle_doors" data-sys="doors_open">
-            <span>EXT DOORS</span><span class="mfd-sub" id="sys-doors">CLOSED</span>
-          </button>
-          <button class="mfd-btn" data-action="request_landing">
-            <span>ATC LANDING</span><span class="mfd-sub" id="sys-atc">ALT+N</span>
-          </button>
+        <div class="col" style="gap:8px;" id="fl-quick-deck">
+          <div>
+            <div class="kv-label" style="margin-bottom:4px;">Startup &amp; Core Systems</div>
+            <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:6px;">
+              <button class="mfd-btn danger" data-action="flight_ready" data-sys="flight_ready" style="min-height:54px; padding:8px 6px;">
+                <span>FLIGHT READY</span><span class="mfd-sub" id="sys-fr">OFF • R</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_power" data-sys="power_on" style="min-height:54px; padding:8px 6px;">
+                <span>POWER</span><span class="mfd-sub" id="sys-pwr">U</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_engines" data-sys="engines_on" style="min-height:54px; padding:8px 6px;">
+                <span>ENGINES</span><span class="mfd-sub" id="sys-eng">I</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_shields" data-sys="shields_on" style="min-height:54px; padding:8px 6px;">
+                <span>SHIELDS</span><span class="mfd-sub" id="sys-shd">O</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_weapons" data-sys="weapons_on" style="min-height:54px; padding:8px 6px;">
+                <span>WEAPONS</span><span class="mfd-sub" id="sys-wep">P</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_master_mode" data-sys="master_mode" style="min-height:54px; padding:8px 6px;">
+                <span>MASTER MODE</span><span class="mfd-sub" id="sys-mm">SCM ↔ NAV</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="kv-label" style="margin-bottom:4px;">Landing, Lights &amp; Access</div>
+            <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:6px;">
+              <button class="mfd-btn" data-action="toggle_landing_gear" data-sys="landing_gear" style="min-height:52px; padding:8px 6px;">
+                <span>GEAR</span><span class="mfd-sub" id="sys-gear">UP</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_vtol" data-sys="vtol" style="min-height:52px; padding:8px 6px;">
+                <span>VTOL</span><span class="mfd-sub" id="sys-vtol">OFF</span>
+              </button>
+              <button class="mfd-btn" data-action="request_landing" style="min-height:52px; padding:8px 6px;">
+                <span>ATC LAND</span><span class="mfd-sub" id="sys-atc">ALT+N</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_lights" data-sys="lights" style="min-height:52px; padding:8px 6px;">
+                <span>LIGHTS</span><span class="mfd-sub" id="sys-lights">OFF</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_doors" data-sys="doors_open" style="min-height:52px; padding:8px 6px;">
+                <span>EXT DOORS</span><span class="mfd-sub" id="sys-doors">CLOSED</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_locks" data-sys="ports_locked" style="min-height:52px; padding:8px 6px;">
+                <span>PORT LOCKS</span><span class="mfd-sub" id="sys-locks">OPEN</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="kv-label" style="margin-bottom:4px;">Flight, Scan &amp; Targeting</div>
+            <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:6px;">
+              <button class="mfd-btn" data-action="toggle_coupled" data-sys="coupled" style="min-height:52px; padding:8px 6px;">
+                <span>COUPLED</span><span class="mfd-sub" id="sys-coupled">ON</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_cruise" data-sys="cruise" style="min-height:52px; padding:8px 6px;">
+                <span>CRUISE</span><span class="mfd-sub" id="sys-cruise">OFF</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_quantum" data-sys="quantum_spooled" style="min-height:52px; padding:8px 6px;">
+                <span>QUANTUM</span><span class="mfd-sub" id="sys-qt">STBY</span>
+              </button>
+              <button class="mfd-btn" data-action="ping_scan" style="min-height:52px; padding:8px 6px;">
+                <span>PING SCAN</span><span class="mfd-sub" id="sys-ping">TAB</span>
+              </button>
+              <button class="mfd-btn" data-action="scan_mode" style="min-height:52px; padding:8px 6px;">
+                <span>SCAN MODE</span><span class="mfd-sub" id="sys-scan">V</span>
+              </button>
+              <button class="mfd-btn danger" data-action="target_reticle" style="min-height:52px; padding:8px 6px;">
+                <span>TARGET</span><span class="mfd-sub" id="sys-tgt">T</span>
+              </button>
+              <button class="mfd-btn danger" data-action="cycle_hostiles" style="min-height:52px; padding:8px 6px;">
+                <span>HOSTILES</span><span class="mfd-sub" id="sys-hos">5</span>
+              </button>
+              <button class="mfd-btn warn" data-action="exit_seat" style="min-height:52px; padding:8px 6px;">
+                <span>EXIT SEAT</span><span class="mfd-sub" id="sys-exit">Y</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="panel-head" style="margin-top:auto;">
@@ -532,15 +573,23 @@ export function updateFlight(container, state) {
     ["power_on", sys.power_on ? "active" : "danger", "sys-pwr", `${sys.power_on ? "ON" : "OFF"} • ${k("toggle_power", "U")}`],
     ["engines_on", sys.engines_on ? "active" : "danger", "sys-eng", `${sys.engines_on ? "ON" : "OFF"} • ${k("toggle_engines", "I")}`],
     ["shields_on", sys.shields_on ? "active" : "danger", "sys-shd", `${sys.shields_on ? "UP" : "OFF"} • ${k("toggle_shields", "O")}`],
+    ["weapons_on", sys.weapons_on ? "active" : "danger", "sys-wep", `${sys.weapons_on ? "ARMED" : "OFF"} • ${k("toggle_weapons", "P")}`],
     ["master_mode", isNav ? "warn" : "active", "sys-mm", `${isNav ? "NAV ↔ SCM" : "SCM ↔ NAV"} • ${k("toggle_master_mode", "B")}`],
     ["landing_gear", sys.landing_gear ? "warn" : "", "sys-gear", `${sys.landing_gear ? "DOWN" : "UP"} • ${k("toggle_landing_gear", "N")}`],
     ["vtol", sys.vtol ? "active" : "", "sys-vtol", `${sys.vtol ? "ON" : "OFF"} • ${k("toggle_vtol", "K")}`],
-    ["coupled", sys.coupled ? "active" : "warn", "sys-coupled", `${sys.coupled ? "ON" : "DECOUPLED"} • ${k("toggle_coupled", "C")}`],
+    ["coupled", sys.coupled ? "active" : "warn", "sys-coupled", `${sys.coupled ? "ON" : "DECPL"} • ${k("toggle_coupled", "C")}`],
+    ["cruise", sys.cruise ? "active" : "", "sys-cruise", `${sys.cruise ? "ON" : "OFF"} • ${k("toggle_cruise", "ALT+C")}`],
     ["lights", sys.lights ? "active" : "", "sys-lights", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
     ["quantum_spooled", sys.quantum_spooled ? "active" : "", "sys-qt", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
     ["doors_open", sys.doors_open ? "warn" : "", "sys-doors", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
+    ["ports_locked", sys.ports_locked ? "active" : "warn", "sys-locks", `${sys.ports_locked ? "LOCKED" : "OPEN"} • ${k("toggle_locks", "RALT+L")}`],
   ];
   setText("sys-atc", k("request_landing", "ALT+N"));
+  setText("sys-ping", k("ping_scan", "TAB"));
+  setText("sys-scan", k("scan_mode", "V"));
+  setText("sys-tgt", k("target_reticle", "T"));
+  setText("sys-hos", k("cycle_hostiles", "5"));
+  setText("sys-exit", k("exit_seat", "Y"));
 
   for (const [key, cls, subId, subText] of deckState) {
     const btn = container.querySelector(`[data-sys="${key}"]`);

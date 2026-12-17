@@ -45,6 +45,7 @@ from .keybind_sender import (
     sync_keybinds_from_actionmaps,
 )
 from .log_watcher import GameLogWatcher
+from .macro_runner import MacroRunner
 from .mining_data import GADGETS, LASER_HEADS, RS_SIGNATURES, calculate_rock_break, identify_rs_signature
 from .mining_overlay_bridge import MiningOverlayBridge
 from .photo_studio import PhotoStudio, browse_folder_dialog
@@ -118,6 +119,7 @@ demo_sim = DemoSimulator()
 displayinfo_reader = DisplayInfoReader()
 mining_bridge = MiningOverlayBridge()
 streamdeck_mgr = StreamDeckManager()
+macro_runner = MacroRunner()
 app_updater = AppUpdater()
 photo_studio = PhotoStudio(
     get_context_tag=lambda: (mining_bridge.detected_location.get("place_name") or log_watcher.last_zone or "SC"),
@@ -199,6 +201,7 @@ def build_state_payload() -> Dict[str, Any]:
         "updater": app_updater.snapshot(),
         "controls_need_admin": controls_need_admin(),
         "keybinds": get_keybind_status(),
+        "loop_macros": macro_runner.snapshot(),
         "mode_macros": settings_state.get("mode_macros") or [],
         "custom_buttons": load_custom_buttons(),
         "emotes": load_emotes(),
@@ -259,6 +262,7 @@ async def lifespan(_app: FastAPI):
     mining_bridge.start_background()
     displayinfo_reader.start_background()
     photo_studio.start_background()
+    macro_runner.start_background()
     # Automatic background pull of signed mining .cbdata on startup
     if settings_state.get("mining_auto_update", True):
         asyncio.create_task(asyncio.to_thread(mining_bridge.pull_remote_data))
@@ -269,6 +273,7 @@ async def lifespan(_app: FastAPI):
     t_bcast = asyncio.create_task(broadcast_loop())
     logger.info("Citizen Buddy ready on http://127.0.0.1:%s (LAN: http://%s:%s)", SERVER_PORT, get_lan_ip(), SERVER_PORT)
     yield
+    macro_runner.stop_background()
     photo_studio.stop_background()
     displayinfo_reader.stop_background()
     mining_bridge.stop_background()
@@ -368,6 +373,11 @@ class WaypointReq(BaseModel):
 
 class ModeMacrosReq(BaseModel):
     macros: List[Dict[str, Any]]
+
+
+class LoopMacroToggleReq(BaseModel):
+    macro_id: str
+    enabled: Optional[bool] = None
 
 
 class EmoteTriggerReq(BaseModel):
@@ -515,6 +525,16 @@ async def api_delete_custom_button(btn_id: str) -> Dict[str, Any]:
 async def api_save_mode_macros(req: ModeMacrosReq) -> Dict[str, Any]:
     settings_state.update(save_settings({"mode_macros": req.macros}))
     return {"ok": True, "mode_macros": settings_state.get("mode_macros") or [], "message": "Mode macros saved!"}
+
+
+@app.post("/api/macros/toggle")
+async def api_toggle_loop_macro(req: LoopMacroToggleReq) -> Dict[str, Any]:
+    return await asyncio.to_thread(macro_runner.toggle, req.macro_id, req.enabled)
+
+
+@app.post("/api/macros/stop-all")
+async def api_stop_all_loop_macros() -> Dict[str, Any]:
+    return await asyncio.to_thread(macro_runner.stop_all)
 
 
 # --- Star Citizen Emotes Routes (Drag & Drop Favorites) ---
