@@ -422,16 +422,30 @@ def load_waypoints() -> List[Dict[str, Any]]:
         return []
 
 
-def add_waypoint(title: str, kind: str, location: str, notes: str = "") -> Dict[str, Any]:
+def add_waypoint(
+    title: str,
+    kind: str,
+    location: str,
+    notes: str = "",
+    x: float | None = None,
+    y: float | None = None,
+    z: float | None = None,
+    zone: str = "",
+) -> Dict[str, Any]:
     items = load_waypoints()
-    item = {
+    item: Dict[str, Any] = {
         "id": f"wp_{str(uuid.uuid4())[:8]}",
         "title": (title or "Bookmark").strip()[:48],
         "kind": kind if kind in ("waypoint", "mining", "squad", "medical") else "waypoint",
         "location": (location or "").strip()[:60],
         "notes": (notes or "").strip()[:180],
+        "zone": (zone or "").strip()[:48],
         "created_at": int(time.time()),
     }
+    if x is not None and y is not None and z is not None:
+        item["x"] = round(float(x), 2)
+        item["y"] = round(float(y), 2)
+        item["z"] = round(float(z), 2)
     items.insert(0, item)
     WAYPOINTS_FILE.write_text(json.dumps(items[:100], indent=2), encoding="utf-8")
     return item

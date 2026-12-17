@@ -170,6 +170,38 @@ def parse_display_info_text(full_text: str) -> Dict[str, Any]:
     if m:
         res["universe_time"] = m.group(1).strip()[:40]
 
+    # Zone: "Zone: OOC_Stanton_2b_Daymar" or "Zone: RR_P3_L1"
+    m = re.search(r"\bZone[:\s]+([A-Za-z0-9_\-\.]+)", full_text, re.IGNORECASE)
+    if m:
+        res["pos_zone"] = m.group(1).strip()[:48]
+
+    # Live Position: "Pos: 1234.56km -7890.12km 345.67m" or "Pos: x:123.4 y:-567.8 z:90.1"
+    def _to_meters(num_s: str, unit_s: str) -> float:
+        val = float(num_s)
+        u = (unit_s or "").lower()
+        if u == "mkm":
+            return val * 1_000_000_000.0
+        if u == "mm":
+            return val * 1_000_000.0
+        if u == "km":
+            return val * 1_000.0
+        return val
+
+    m_pos = re.search(
+        r"\bPos[:\s]+(?:x[:\s]*)?(-?\d+(?:\.\d+)?)\s*(mkm|mm|km|m)?[,\s]+"
+        r"(?:y[:\s]*)?(-?\d+(?:\.\d+)?)\s*(mkm|mm|km|m)?[,\s]+"
+        r"(?:z[:\s]*)?(-?\d+(?:\.\d+)?)\s*(mkm|mm|km|m)?",
+        full_text,
+        re.IGNORECASE,
+    )
+    if m_pos:
+        try:
+            res["pos_x"] = round(_to_meters(m_pos.group(1), m_pos.group(2) or ""), 2)
+            res["pos_y"] = round(_to_meters(m_pos.group(3), m_pos.group(4) or ""), 2)
+            res["pos_z"] = round(_to_meters(m_pos.group(5), m_pos.group(6) or ""), 2)
+        except ValueError:
+            pass
+
     return res
 
 

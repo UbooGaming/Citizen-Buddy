@@ -16,7 +16,7 @@ import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Optional, Set
 
 # Ensure windowless pythonw.exe launches never crash on None stdout/stderr
 if sys.stdout is None or sys.stderr is None:
@@ -348,6 +348,10 @@ class WaypointReq(BaseModel):
     kind: str = "waypoint"
     location: str = ""
     notes: str = ""
+    x: Optional[float] = None
+    y: Optional[float] = None
+    z: Optional[float] = None
+    zone: str = ""
 
 
 class ModeMacrosReq(BaseModel):
@@ -885,7 +889,7 @@ async def api_delete_cargo(run_id: str) -> Dict[str, Any]:
 
 @app.post("/api/waypoints")
 async def api_add_waypoint(req: WaypointReq) -> Dict[str, Any]:
-    item = add_waypoint(req.title, req.kind, req.location, req.notes)
+    item = add_waypoint(req.title, req.kind, req.location, req.notes, req.x, req.y, req.z, req.zone)
     return {"ok": True, "waypoint": item, "waypoints": load_waypoints()}
 
 

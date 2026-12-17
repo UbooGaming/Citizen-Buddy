@@ -50,6 +50,13 @@ function fmtAuec(n) {
   return `${v >= 0 ? "" : "-"}${Math.abs(Math.round(v)).toLocaleString()} aUEC`;
 }
 
+function fmtDist(meters) {
+  const m = Math.abs(Number(meters) || 0);
+  if (m >= 1_000_000_000) return `${(m / 1_000_000_000).toFixed(2)} Mkm`;
+  if (m >= 1000) return `${(m / 1000).toFixed(2)} km`;
+  return `${Math.round(m)} m`;
+}
+
 export function mountOps(container, api) {
   const locOptions = Object.keys(QT_LOCATIONS)
     .map((k) => `<option value="${k}">${k}</option>`)
@@ -142,27 +149,67 @@ export function mountOps(container, api) {
           <div class="scroll-list" id="ops-cargo-list" style="max-height:240px; margin-top:6px;"></div>
         </div>
 
-        <!-- Waypoints, Mining Spots & Squad / Medical Notes -->
+        <!-- Live X/Y/Z GPS Navigator, Mining Spots & Squad Roster -->
         <div class="panel">
           <div class="panel-head">
-            <span class="panel-title">Waypoints, Mining Spots &amp; Squad Roster</span>
-            <button class="mini-btn" id="wp-use-loc">📍 USE LIVE LOCATION</button>
+            <span class="panel-title">Live X/Y/Z GPS Navigator &amp; Spots</span>
+            <div class="row" style="gap:6px; align-items:center;">
+              <span class="badge badge-demo" id="gps-status-badge">REQUIRES r_DisplayInfo 2+</span>
+              <button class="mini-btn" id="gps-enable-ocr">ENABLE LIVE OCR</button>
+            </div>
           </div>
-          <div class="row" style="gap:6px;">
-            <select class="select" id="wp-kind" style="width:130px;">
-              <option value="waypoint">Waypoint</option>
+
+          <div class="list-item ship" id="gps-req-notice" style="padding:7px 10px; font-size:0.75rem;">
+            <strong>Requires Display Info ON:</strong> In Star Citizen press <code>~</code> and enter <code>r_DisplayInfo 2</code> (or <code>3</code>) so Citizen Buddy can read your live <strong>Pos X / Y / Z</strong> in real time.
+          </div>
+
+          <!-- Active Guidance Arrow HUD (shown when navigating to a saved XYZ spot) -->
+          <div id="gps-nav-box" class="hidden list-item contract" style="padding:10px 12px; background:rgba(8, 22, 34, 0.85);">
+            <div class="kv-row" style="align-items:center; gap:12px;">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <svg id="gps-arrow-svg" width="68" height="68" viewBox="0 0 68 68" style="flex-shrink:0;">
+                  <circle cx="34" cy="34" r="30" fill="rgba(56,189,248,0.08)" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3" />
+                  <text x="34" y="11" text-anchor="middle" fill="var(--muted)" font-size="8" font-family="monospace">FWD</text>
+                  <g id="gps-arrow-rot" transform="rotate(0 34 34)" style="transition: transform 0.25s ease-out;">
+                    <polygon points="34,12 45,48 34,40 23,48" fill="var(--accent)" stroke="#ffffff" stroke-width="1.2" />
+                  </g>
+                </svg>
+                <div>
+                  <div class="kv-label">GUIDING TO</div>
+                  <strong id="gps-nav-name" style="font-size:1rem; color:var(--accent);">—</strong>
+                  <div class="mono" id="gps-nav-dist" style="font-size:1.15rem; font-weight:800; color:var(--ok);">—</div>
+                  <div class="mono muted" id="gps-nav-meta" style="font-size:0.74rem;">—</div>
+                </div>
+              </div>
+              <button class="btn btn-sm btn-danger" id="gps-stop-nav">STOP NAV</button>
+            </div>
+          </div>
+
+          <div class="kv-row" style="margin-top:4px; gap:6px;">
+            <span class="mono muted" id="gps-live-xyz" style="font-size:0.74rem;">Live Pos: Waiting for r_DisplayInfo 2+...</span>
+            <button class="mini-btn" id="wp-use-loc">📍 CAPTURE LIVE X/Y/Z</button>
+          </div>
+
+          <div class="row" style="gap:6px; margin-top:4px;">
+            <select class="select" id="wp-kind" style="width:125px;">
               <option value="mining">Mining Spot</option>
+              <option value="waypoint">Waypoint</option>
               <option value="squad">Squadmate</option>
               <option value="medical">Medical / Rescue</option>
             </select>
-            <input class="input" id="wp-title" placeholder="Name / Callsign (e.g. Halo Quant Spot, Wingman)" style="flex:1;" />
+            <input class="input" id="wp-title" placeholder="Spot Name / Callsign (e.g. Halo Quant Rock)" style="flex:1;" />
           </div>
           <div class="row" style="gap:6px; margin-top:6px;">
-            <input class="input" id="wp-loc" placeholder="Location / Coords / Ship" style="flex:1;" />
-            <input class="input" id="wp-notes" placeholder="Notes (heading, ore %, role...)" style="flex:1.2;" />
+            <input class="input" id="wp-x" type="number" step="any" placeholder="X (m)" style="flex:1;" />
+            <input class="input" id="wp-y" type="number" step="any" placeholder="Y (m)" style="flex:1;" />
+            <input class="input" id="wp-z" type="number" step="any" placeholder="Z (m)" style="flex:1;" />
+          </div>
+          <div class="row" style="gap:6px; margin-top:6px;">
+            <input class="input" id="wp-loc" placeholder="Zone / Moon" style="flex:1;" />
+            <input class="input" id="wp-notes" placeholder="Notes (ore %, heading, ship...)" style="flex:1.2;" />
             <button class="btn btn-ok" id="wp-add-btn">+ SAVE</button>
           </div>
-          <div class="scroll-list" id="ops-wp-list" style="max-height:240px; margin-top:6px;"></div>
+          <div class="scroll-list" id="ops-wp-list" style="max-height:210px; margin-top:6px;"></div>
         </div>
       </div>
     </div>
@@ -211,10 +258,32 @@ export function mountOps(container, api) {
   });
   updateCargoPreview();
 
-  // Session aUEC tracking state
+  // Session aUEC & Live GPS tracking state
   container._sessionStartAuec = null;
   container._sessionStartTs = Date.now();
   container._lastLiveLoc = "";
+  container._livePos = null; // { x, y, z, zone }
+  container._prevPos = null;
+  container._moveHeadingDeg = null;
+  container._navTarget = null;
+  container._waypoints = [];
+
+  container.querySelector("#gps-enable-ocr")?.addEventListener("click", async () => {
+    const res = await fetch("/api/server-stats/toggle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    }).then((r) => r.json());
+    if (res.ok) {
+      api.toast("Live r_DisplayInfo OCR enabled! Make sure r_DisplayInfo 2 or 3 is ON in Star Citizen.");
+    }
+  });
+
+  container.querySelector("#gps-stop-nav")?.addEventListener("click", () => {
+    container._navTarget = null;
+    container.querySelector("#gps-nav-box")?.classList.add("hidden");
+    api.toast("GPS Guidance stopped");
+  });
 
   container.querySelector("#ops-reset-session")?.addEventListener("click", () => {
     container._sessionStartAuec = container._lastWallet ?? null;
@@ -241,37 +310,66 @@ export function mountOps(container, api) {
   });
 
   container.querySelector("#wp-use-loc")?.addEventListener("click", () => {
-    if (container._lastLiveLoc) {
+    if (container._livePos) {
+      container.querySelector("#wp-x").value = container._livePos.x;
+      container.querySelector("#wp-y").value = container._livePos.y;
+      container.querySelector("#wp-z").value = container._livePos.z;
+      container.querySelector("#wp-loc").value = container._livePos.zone || container._lastLiveLoc || "";
+      api.toast(`Captured live X/Y/Z (${container._livePos.x}, ${container._livePos.y}, ${container._livePos.z})`);
+    } else if (container._lastLiveLoc) {
       container.querySelector("#wp-loc").value = container._lastLiveLoc;
-      api.toast(`Filled location: ${container._lastLiveLoc}`);
+      api.toast("Filled zone name — turn ON r_DisplayInfo 2+ & Live OCR to capture exact X/Y/Z!");
     } else {
-      api.toast("No live location detected yet");
+      api.toast("Turn ON r_DisplayInfo 2+ in Star Citizen & click ENABLE LIVE OCR first");
     }
   });
 
   container.querySelector("#wp-add-btn")?.addEventListener("click", async () => {
     const title = container.querySelector("#wp-title").value.trim();
     if (!title) {
-      api.toast("Enter a name or callsign first");
+      api.toast("Enter a spot name or callsign first");
       return;
     }
     const kind = container.querySelector("#wp-kind").value;
     const location = container.querySelector("#wp-loc").value.trim();
     const notes = container.querySelector("#wp-notes").value.trim();
+    const xRaw = container.querySelector("#wp-x").value.trim();
+    const yRaw = container.querySelector("#wp-y").value.trim();
+    const zRaw = container.querySelector("#wp-z").value.trim();
+    const payload = { title, kind, location, notes, zone: location };
+    if (xRaw !== "" && yRaw !== "" && zRaw !== "") {
+      payload.x = Number(xRaw);
+      payload.y = Number(yRaw);
+      payload.z = Number(zRaw);
+    }
     const res = await fetch("/api/waypoints", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, kind, location, notes }),
+      body: JSON.stringify(payload),
     }).then((r) => r.json());
     if (res.ok) {
       container.querySelector("#wp-title").value = "";
       container.querySelector("#wp-loc").value = "";
       container.querySelector("#wp-notes").value = "";
+      container.querySelector("#wp-x").value = "";
+      container.querySelector("#wp-y").value = "";
+      container.querySelector("#wp-z").value = "";
       api.toast(`Saved "${title}"!`);
     }
   });
 
   container.addEventListener("click", async (e) => {
+    const navBtn = e.target.closest("[data-nav-wp]");
+    if (navBtn) {
+      const wp = (container._waypoints || []).find((w) => w.id === navBtn.dataset.navWp);
+      if (wp && typeof wp.x === "number") {
+        container._navTarget = wp;
+        container.querySelector("#gps-nav-box")?.classList.remove("hidden");
+        container.querySelector("#gps-nav-name").textContent = wp.title;
+        api.toast(`Navigating to "${wp.title}" — keep r_DisplayInfo 2+ ON!`);
+      }
+      return;
+    }
     const delCg = e.target.closest("[data-del-cargo]");
     if (delCg) {
       await fetch(`/api/cargo/${encodeURIComponent(delCg.dataset.delCargo)}`, { method: "DELETE" });
@@ -280,6 +378,10 @@ export function mountOps(container, api) {
     }
     const delWp = e.target.closest("[data-del-wp]");
     if (delWp) {
+      if (container._navTarget && container._navTarget.id === delWp.dataset.delWp) {
+        container._navTarget = null;
+        container.querySelector("#gps-nav-box")?.classList.add("hidden");
+      }
       await fetch(`/api/waypoints/${encodeURIComponent(delWp.dataset.delWp)}`, { method: "DELETE" });
       api.toast("Bookmark removed");
     }
@@ -345,8 +447,82 @@ export function updateOps(container, state) {
     }
   }
 
+  // Live X/Y/Z GPS readout from r_DisplayInfo OCR
+  const ss = state.server_stats || {};
+  const hasPos = typeof ss.pos_x === "number" && typeof ss.pos_y === "number" && typeof ss.pos_z === "number";
+  const gpsBadge = container.querySelector("#gps-status-badge");
+  const gpsNotice = container.querySelector("#gps-req-notice");
+  const gpsLiveEl = container.querySelector("#gps-live-xyz");
+  const gpsOcrBtn = container.querySelector("#gps-enable-ocr");
+
+  if (gpsOcrBtn) gpsOcrBtn.classList.toggle("hidden", !!ss.enabled);
+  if (hasPos) {
+    const nextPos = { x: ss.pos_x, y: ss.pos_y, z: ss.pos_z, zone: ss.pos_zone || ss.location || "" };
+    if (container._livePos) {
+      const mx = nextPos.x - container._livePos.x;
+      const my = nextPos.y - container._livePos.y;
+      if (Math.hypot(mx, my) >= 15) {
+        container._prevPos = container._livePos;
+        container._moveHeadingDeg = (Math.atan2(mx, my) * 180 / Math.PI + 360) % 360;
+      }
+    }
+    container._livePos = nextPos;
+    if (gpsBadge) {
+      gpsBadge.textContent = "GPS LOCKED (r_DisplayInfo)";
+      gpsBadge.className = "badge badge-live";
+    }
+    if (gpsNotice) gpsNotice.classList.add("hidden");
+    if (gpsLiveEl) {
+      gpsLiveEl.textContent = `Live Pos: X ${Math.round(nextPos.x).toLocaleString()} • Y ${Math.round(nextPos.y).toLocaleString()} • Z ${Math.round(nextPos.z).toLocaleString()} m${nextPos.zone ? ` (${nextPos.zone})` : ""}`;
+    }
+  } else {
+    if (gpsBadge) {
+      gpsBadge.textContent = ss.enabled ? "WAITING FOR r_DisplayInfo 2+" : "REQUIRES r_DisplayInfo 2+";
+      gpsBadge.className = "badge badge-demo";
+    }
+    if (gpsNotice) gpsNotice.classList.remove("hidden");
+    if (gpsLiveEl) {
+      gpsLiveEl.textContent = ss.enabled
+        ? "Live OCR ON — waiting for Pos: X Y Z in Star Citizen (r_DisplayInfo 2 or 3)"
+        : "Live Pos: Click ENABLE LIVE OCR and turn on r_DisplayInfo 2 in Star Citizen";
+    }
+  }
+
+  // Update Live Rotating Guidance Arrow if navigating
+  if (container._navTarget) {
+    const tgt = container._navTarget;
+    const distEl = container.querySelector("#gps-nav-dist");
+    const metaEl = container.querySelector("#gps-nav-meta");
+    const arrowRot = container.querySelector("#gps-arrow-rot");
+    if (container._livePos) {
+      const dx = tgt.x - container._livePos.x;
+      const dy = tgt.y - container._livePos.y;
+      const dz = tgt.z - container._livePos.z;
+      const dist3d = Math.hypot(dx, dy, dz);
+      const targetBearing = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+      const hasFlightVec = container._moveHeadingDeg !== null;
+      const arrowDeg = hasFlightVec
+        ? (targetBearing - container._moveHeadingDeg + 360) % 360
+        : targetBearing;
+      if (arrowRot) arrowRot.setAttribute("transform", `rotate(${Math.round(arrowDeg)} 34 34)`);
+      const vertTxt = Math.abs(dz) < 35 ? "● LEVEL" : dz > 0 ? `▲ CLIMB +${fmtDist(dz)}` : `▼ DESCEND -${fmtDist(dz)}`;
+      if (distEl) {
+        distEl.textContent = dist3d < 150 ? `★ ARRIVED (${Math.round(dist3d)} m)` : `${fmtDist(dist3d)}  •  ${vertTxt}`;
+      }
+      if (metaEl) {
+        metaEl.textContent = hasFlightVec
+          ? `HDG ${Math.round(targetBearing)}° • Arrow relative to your flight path`
+          : `HDG ${Math.round(targetBearing)}° • Fly forward >15m to lock relative arrow`;
+      }
+    } else {
+      if (distEl) distEl.textContent = "WAITING FOR r_DisplayInfo 2+";
+      if (metaEl) metaEl.textContent = `Target: X ${Math.round(tgt.x)} • Y ${Math.round(tgt.y)} • Z ${Math.round(tgt.z)}`;
+    }
+  }
+
   // Waypoints & Squad Roster list
   const wps = state.waypoints || [];
+  container._waypoints = wps;
   const wpSig = JSON.stringify(wps);
   if (container._lastWpSig !== wpSig) {
     container._lastWpSig = wpSig;
@@ -355,22 +531,27 @@ export function updateOps(container, state) {
     if (list) {
       list.innerHTML = wps.length
         ? wps
-            .map(
-              (w) => `
+            .map((w) => {
+              const hasXYZ = typeof w.x === "number" && typeof w.y === "number" && typeof w.z === "number";
+              return `
               <div class="list-item ${w.kind === "medical" ? "combat" : w.kind === "mining" ? "ship" : ""}" style="padding:7px 10px;">
                 <div class="kv-row">
                   <div>
                     <span class="badge badge-demo" style="font-size:0.65rem; margin-right:6px;">${kindTag[w.kind] || "NOTE"}</span>
                     <strong>${w.title}</strong>
                   </div>
-                  <button class="mini-btn" data-del-wp="${w.id}">✕</button>
+                  <div class="row" style="gap:5px;">
+                    ${hasXYZ ? `<button class="mini-btn" style="color:var(--ok); border-color:var(--ok);" data-nav-wp="${w.id}">🧭 NAVIGATE</button>` : ""}
+                    <button class="mini-btn" data-del-wp="${w.id}">✕</button>
+                  </div>
                 </div>
                 ${w.location ? `<div class="mono" style="font-size:0.74rem; color:var(--accent); margin-top:2px;">${w.location}</div>` : ""}
+                ${hasXYZ ? `<div class="mono muted" style="font-size:0.7rem;">XYZ: ${Math.round(w.x).toLocaleString()}, ${Math.round(w.y).toLocaleString()}, ${Math.round(w.z).toLocaleString()} m</div>` : ""}
                 ${w.notes ? `<div class="muted" style="font-size:0.75rem; margin-top:2px;">${w.notes}</div>` : ""}
-              </div>`
-            )
+              </div>`;
+            })
             .join("")
-        : `<div class="muted" style="font-size:0.8rem;">Save bed-log spots, cave coords, mining hotspots, or squadmate callsigns here.</div>`;
+        : `<div class="muted" style="font-size:0.8rem;">Turn ON <code>r_DisplayInfo 2</code> in Star Citizen, click <strong>CAPTURE LIVE X/Y/Z</strong> to save a spot, then hit <strong>🧭 NAVIGATE</strong> to guide yourself back with the live arrow!</div>`;
     }
   }
 }
