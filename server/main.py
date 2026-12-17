@@ -169,6 +169,21 @@ async def broadcast_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # Suppress benign Windows Proactor WinError 10054 noise when a browser/tablet closes a tab
+    loop = asyncio.get_running_loop()
+    orig_handler = loop.get_exception_handler()
+
+    def _quiet_win_reset(lp, context):
+        exc = context.get("exception")
+        if isinstance(exc, ConnectionResetError) and getattr(exc, "winerror", None) == 10054:
+            return
+        if orig_handler:
+            orig_handler(lp, context)
+        else:
+            lp.default_exception_handler(context)
+
+    loop.set_exception_handler(_quiet_win_reset)
+
     refresh_installations()
     mining_bridge.start_background()
     displayinfo_reader.start_background()

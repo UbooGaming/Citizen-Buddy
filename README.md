@@ -1,25 +1,36 @@
-# Citizen Buddy — Live Cockpit Dashboard for Star Citizen
+# Citizen Buddy
 
-A zero-EXE, open, script-launched live cockpit dashboard for **Star Citizen** powered by CIG's native local **gRPC Telemetry & Control API** (`127.0.0.1:2942`) and live `Game.log` tracking.
+A lightweight (`~350 KB`), **zero-EXE**, multi-device live companion dashboard for **Star Citizen** — built to run seamlessly on **PC monitors**, **ultrawide touch displays**, **tablets/iPads**, **phones**, and **Elgato Stream Decks**.
 
-Works seamlessly on **PC monitors**, **32:9 ultrawide touchscreens** (e.g. Corsair Xeneon Edge), **tablets/iPads**, and **phones** over local Wi-Fi — with zero unsigned `.exe` binaries.
+No compiled `.exe` binaries, no SmartScreen warnings, and 100% readable scripts.
 
-## Quick Start (Zero-EXE)
+---
 
-1. Double-click **`Start Citizen Buddy.vbs`** (no black console window!).
-   - On first run, it automatically creates a local `.venv` and installs the lightweight Python packages (`fastapi`, `uvicorn`, `grpcio`).
-   - It launches Citizen Buddy in a clean, frameless Edge/Chrome `--app` cockpit window.
-2. Open the **SETUP** tab:
-   - Your Star Citizen channels (`LIVE`, `PTU`, `HOTFIX`, etc.) are **auto-detected across all drives**.
-   - Click **ENABLE TELEMETRY** next to your channel (backs up `USER.cfg` automatically), then restart Star Citizen.
-   - Scan the **QR code** (or type the LAN URL) on any tablet or phone on your Wi-Fi to use it as a wireless touch MFD!
-3. Whenever Star Citizen isn't running, Citizen Buddy automatically runs in **DEMO** mode so you can test every gauge and button anytime.
+## Quick Start
 
-## Features
+1. Download **`Citizen-Buddy-v0.1.0.zip`** from the [Releases](https://github.com/UbooGaming/Citizen-Buddy/releases) page and unzip it anywhere you can write to (e.g. `Documents\Citizen Buddy`).
+2. Double-click **`Start Citizen Buddy.vbs`**.
+   - On first run, it automatically sets up a local `.venv` (and offers a 1-click `winget` Python 3.12 install if Python isn't installed yet).
+   - Launches silently with **no black console window** in a clean, dark-themed desktop cockpit window.
+3. Click the **1-CLICK ENABLE TELEMETRY** button in the Quick-Start bar (backs up your `USER.cfg` automatically), then restart Star Citizen.
+4. *(Optional)* Open **SETUP → Tablet & Phone**, click **1-CLICK ALLOW TABLET ACCESS**, and scan the QR code on your iPad, Android tablet, or phone — then tap **Share → Add to Home Screen** for a full-screen wireless touch MFD!
 
-- **Flight HUD**: Velocity, SCM/NAV Master Mode, Altitude, Heading, G-Load, Hydrogen/Quantum Fuel, Boost, 4-quadrant Shields & Hull, Power Triangle presets, Master Warnings, and Quick Cockpit Controls.
-- **Interactive MFD Controls**: Touch-friendly ship buttons backed by Star Citizen's native gRPC `TriggerGameActions` (auto-discovers all actions from `ListTriggerableActions` when live), plus **Cockpit Lock** (hold 1s to unlock).
-- **On-Foot & Survival**: Health, Heart Rate, Suit Oxygen, Hydration, Hunger, Stamina, Body/Ambient Temperature, Location, Crimestat, and aUEC balance.
-- **Mining & Refinery Helper**: RS Signature Keypad (auto-detects Space vs. Surface from telemetry), Rock Break Physics Solver (Prospector/MOLE lasers & gadgets), and persistent Refinery Order countdown timers.
-- **Logs & Contracts**: Live `Game.log` event feed (combat, ship losses, contracts, spawns), session uptime, shard ID, K/D stats, and active contract objectives.
-- **Multi-Screen & Customizable**: Pop-out any tab into its own window, switch between 5 Manufacturer Themes (Aegis, RSI, Drake, Anvil, Crusader), and pick Auto / 16:9 / 32:9 Ultrawide / Tablet / Compact layouts.
+---
+
+## What Makes Citizen Buddy Different
+
+- **Zero-EXE & Ultra-Lightweight**: Pure Python + zero-build Web UI (`~350 KB` zip, no 650 MB downloads, no unsigned `.exe`s).
+- **Wireless Tablet & Phone PWA**: Run the full interactive cockpit on any tablet or phone on your home Wi-Fi with 1-click Firewall setup and QR pairing.
+- **Elgato Stream Deck Auto-Switcher**: Built-in Stream Deck plugin builder (`SETUP → Stream Deck`) that automatically switches your physical Stream Deck between **In Ship**, **On Foot**, and **Ground Vehicle** profiles as you enter or exit seats.
+- **Live `SERVER` Health Tab**: Optional local Windows OCR reader for Star Citizen's top-right `r_DisplayInfo` — graphs live **Server FPS (SFPS)** and **Ping (ms)** sparklines, **Players (Area / Shard)**, **Packet Loss**, **Bandwidth**, **Client FPS**, **RAM**, **Renderer**, and **Universe Time** (never saves or uploads screenshots).
+- **Auto-Location Mining Command Center**:
+  - **4.10.3 Ore & Location Suite** with **Auto-Follow Telemetry Location** (automatically updates as you travel between Stanton, Pyro, and Nyx moons, belts, and Lagrange points).
+  - Live **Windows OCR Rock Scanner + Chime**, **Aaron's Halo** Band 5 drop calculator, **Rock Break Physics Solver**, persistent **Refinery Order Timers**, and a 1-click **Transparent In-Game Overlay** (`Alt+M` / `Ctrl+Shift+H`).
+  - Automatic signed/encrypted `.cbdata` patch updates.
+- **Flight HUD & Interactive MFD Controls**: Radial speed/SCM gauge, scrolling heading compass, holographic ship + 4 curved shield arcs, Master Caution annunciator lamps, segmented LED fuel/power bars, **Cockpit Lock** (hold to unlock), **Pin Always-On-Top**, and **Pop-Out** windows.
+- **Live Kill Feed & Logs**: Dedicated color-coded **Kill Feed** (`YOU KILLED`, `KILLED YOU`, `SHIP Soft Death / Destruction`), `Game.log` event feed, shard region/number, and active contracts.
+- **Accessible & Customizable**: 9 original themes including **Color-Blind Safe** palettes (Deuteranopia/Protanopia & Tritanopia) and **High Contrast**, plus Auto / 16:9 / 32:9 / Tablet / Phone layouts and a 1-click **Start silently with Windows** option.
+
+---
+
+*Unofficial fan-made companion app. Not affiliated with or endorsed by Cloud Imperium Games.*
