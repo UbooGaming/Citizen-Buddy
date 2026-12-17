@@ -1,5 +1,5 @@
 /**
- * Live Game.log Event Feed, Session Tracker & Active Contracts Module.
+ * Live Kill Feed, Game.log Event Feed, Session Tracker & Active Contracts Module.
  */
 
 function fmtUptime(sec) {
@@ -12,26 +12,50 @@ function fmtUptime(sec) {
 
 export function mountLogs(container) {
   container.innerHTML = `
-    <div class="grid-2">
-      <!-- Left: Session Stats & Live Game.log Feed -->
+    <div class="grid-3">
+      <!-- Column 1: Dedicated Live Kill & Ship Destruction Feed -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Live Kill Feed</span>
+          <div class="row" style="gap:4px;">
+            <button class="mini-btn" data-kf-scope="all">ALL NEARBY</button>
+            <button class="mini-btn" data-kf-scope="me">MY COMBAT</button>
+          </div>
+        </div>
+
+        <div class="grid-3" style="gap:6px;">
+          <div class="list-item" style="border-left-color:var(--ok); padding:6px 8px;">
+            <div class="kv-label">Kills</div>
+            <div class="kv-val" id="lg-kills">0</div>
+          </div>
+          <div class="list-item" style="border-left-color:var(--danger); padding:6px 8px;">
+            <div class="kv-label">Deaths</div>
+            <div class="kv-val" id="lg-deaths">0</div>
+          </div>
+          <div class="list-item" style="border-left-color:var(--warn); padding:6px 8px;">
+            <div class="kv-label">Ships</div>
+            <div class="kv-val" id="lg-vloss">0</div>
+          </div>
+        </div>
+
+        <div class="scroll-list" id="kf-list" style="max-height:450px;"></div>
+      </div>
+
+      <!-- Column 2: Session Info & Live Game.log Event Feed -->
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">Live Game.log Feed</span>
           <span class="panel-sub" id="lg-channel">LIVE</span>
         </div>
 
-        <div class="grid-3" style="gap:8px;">
-          <div class="list-item">
+        <div class="grid-2" style="gap:8px;">
+          <div class="list-item" style="padding:6px 9px;">
             <div class="kv-label">Session Uptime</div>
             <div class="kv-val" id="lg-uptime">00:00:00</div>
           </div>
-          <div class="list-item" style="border-left-color:var(--ok);">
-            <div class="kv-label">Kills / Deaths</div>
-            <div class="kv-val" id="lg-kd">0 / 0</div>
-          </div>
-          <div class="list-item" style="border-left-color:var(--warn);">
-            <div class="kv-label">Vehicle Losses</div>
-            <div class="kv-val" id="lg-vloss">0</div>
+          <div class="list-item" style="padding:6px 9px;">
+            <div class="kv-label">Shard</div>
+            <div class="kv-val" id="lg-shard">—</div>
           </div>
         </div>
 
@@ -42,26 +66,34 @@ export function mountLogs(container) {
           <button class="btn btn-sm" data-filter="contract">CONTRACTS</button>
         </div>
 
-        <div class="scroll-list" id="lg-events" style="max-height:420px;"></div>
+        <div class="scroll-list" id="lg-events" style="max-height:400px;"></div>
       </div>
 
-      <!-- Right: Active Contracts -->
+      <!-- Column 3: Active Contracts -->
       <div class="panel">
         <div class="panel-head">
-          <span class="panel-title">Active Contracts &amp; Objectives</span>
+          <span class="panel-title">Active Contracts</span>
           <span class="panel-sub" id="ct-count">0 active</span>
         </div>
-        <div class="scroll-list" id="ct-list" style="max-height:500px;"></div>
+        <div class="scroll-list" id="ct-list" style="max-height:510px;"></div>
       </div>
     </div>
   `;
 
   container._filter = "all";
+  container._kfScope = "all";
   container.addEventListener("click", (e) => {
     const fbtn = e.target.closest("[data-filter]");
-    if (!fbtn) return;
-    container._filter = fbtn.dataset.filter;
-    container._lastEventSig = "";
+    if (fbtn) {
+      container._filter = fbtn.dataset.filter;
+      container._lastEventSig = "";
+      return;
+    }
+    const kfBtn = e.target.closest("[data-kf-scope]");
+    if (kfBtn) {
+      container._kfScope = kfBtn.dataset.kfScope;
+      container._lastKfSig = "";
+    }
   });
 }
 
@@ -72,11 +104,56 @@ export function updateLogs(container, state) {
     if (el) el.textContent = text;
   };
 
-  setText("lg-channel", `${log.channel || "—"} • ${log.shard_id || "—"}`);
+  setText("lg-channel", log.channel || "LIVE");
+  setText("lg-shard", log.shard_label && log.shard_label !== "—" ? log.shard_label : (log.shard_id || "—"));
   setText("lg-uptime", fmtUptime(log.session_uptime_sec));
-  setText("lg-kd", `${log.kills || 0} / ${log.deaths || 0}`);
+  setText("lg-kills", `${log.kills || 0}`);
+  setText("lg-deaths", `${log.deaths || 0}`);
   setText("lg-vloss", `${log.vehicle_destructions || 0}`);
 
+  // Kill Feed
+  const kf = log.kill_feed || [];
+  const kfScope = container._kfScope || "all";
+  const kfFiltered = kfScope === "me" ? kf.filter((k) => k.involves_me) : kf;
+  const kfSig = `${kfScope}:${kfFiltered.length}:${kfFiltered[0] ? kfFiltered[0].time + kfFiltered[0].victim : ""}`;
+
+  if (container._lastKfSig !== kfSig) {
+    container._lastKfSig = kfSig;
+    const kfEl = container.querySelector("#kf-list");
+    if (kfEl) {
+      kfEl.innerHTML = kfFiltered.length
+        ? kfFiltered
+            .map((k) => {
+              const cls = k.kind === "kill" ? "contract" : k.kind === "death" ? "combat" : k.kind === "ship" ? "ship" : "";
+              const badge =
+                k.kind === "kill"
+                  ? `<span class="badge badge-live">YOU KILLED</span>`
+                  : k.kind === "death"
+                  ? `<span class="badge badge-off">KILLED YOU</span>`
+                  : k.kind === "ship"
+                  ? `<span class="badge badge-demo">SHIP</span>`
+                  : `<span class="badge badge-demo">NEARBY</span>`;
+              return `
+                <div class="list-item ${cls}">
+                  <div class="kv-row" style="gap:6px;">
+                    ${badge}
+                    <span class="mono muted" style="font-size:0.72rem;">${k.time}</span>
+                  </div>
+                  <div style="margin-top:4px; font-size:0.84rem;">
+                    <strong style="color:var(--accent);">${k.killer}</strong>
+                    <span class="muted"> ▸ </span>
+                    <strong>${k.victim}</strong>
+                  </div>
+                  <div class="muted" style="font-size:0.73rem; margin-top:2px;">${k.weapon} • ${k.zone}</div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="muted" style="font-size:0.8rem;">No kills or ship destructions yet this session. Live player &amp; NPC kills appear here automatically as they happen.</div>`;
+    }
+  }
+
+  // General Game.log Event Feed
   const events = log.events || [];
   const filter = container._filter || "all";
   const filtered = filter === "all" ? events : events.filter((ev) => ev.kind === filter);
@@ -103,6 +180,7 @@ export function updateLogs(container, state) {
     }
   }
 
+  // Active Contracts
   const contracts = (state.telemetry && state.telemetry.contracts) || [];
   const ctSig = JSON.stringify(contracts);
   if (container._lastCtSig !== ctSig) {

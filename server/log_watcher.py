@@ -60,6 +60,7 @@ class GameLogWatcher:
         self.deaths: int = 0
         self.vehicle_destructions: int = 0
         self.events: Deque[Dict[str, Any]] = deque(maxlen=150)
+        self.kill_feed: Deque[Dict[str, Any]] = deque(maxlen=80)
         self.contracts: List[Dict[str, Any]] = []
         self._file_pos: int = 0
         self._stop = False
@@ -74,6 +75,7 @@ class GameLogWatcher:
             self.channel = channel
             self._file_pos = 0
             self.events.clear()
+            self.kill_feed.clear()
             self._parse_initial_tail()
 
     def stop(self) -> None:
@@ -140,10 +142,24 @@ class GameLogWatcher:
         if dm:
             victim, zone, killer, weapon = dm.groups()
             self.last_zone = zone
-            if victim.lower() == self.player_handle.lower():
+            me = self.player_handle.lower()
+            is_my_death = victim.lower() == me
+            is_my_kill = killer.lower() == me and not is_my_death
+            if is_my_death:
                 self.deaths += 1
-            elif killer.lower() == self.player_handle.lower():
+            elif is_my_kill:
                 self.kills += 1
+            self.kill_feed.appendleft(
+                {
+                    "time": ts_short,
+                    "kind": "death" if is_my_death else ("kill" if is_my_kill else "nearby"),
+                    "killer": killer,
+                    "victim": victim,
+                    "weapon": weapon.replace("_", " "),
+                    "zone": zone,
+                    "involves_me": is_my_death or is_my_kill,
+                }
+            )
             self._push_event(
                 "combat",
                 f"{victim} incapacitated by {killer}",
@@ -157,6 +173,19 @@ class GameLogWatcher:
             veh, zone, cause = vm.groups()
             self.vehicle_destructions += 1
             self.last_zone = zone
+            me = self.player_handle.lower()
+            soft = "destroy level 1" in line.lower() or "soft" in line.lower()
+            self.kill_feed.appendleft(
+                {
+                    "time": ts_short,
+                    "kind": "ship",
+                    "killer": cause,
+                    "victim": f"{veh.replace('_', ' ')} ({'Soft Death' if soft else 'Destroyed'})",
+                    "weapon": "Vehicle Destruction",
+                    "zone": zone,
+                    "involves_me": cause.lower() == me or me in veh.lower(),
+                }
+            )
             self._push_event(
                 "ship",
                 f"Vehicle Destroyed: {veh}",
@@ -216,5 +245,6 @@ class GameLogWatcher:
             "kills": self.kills,
             "deaths": self.deaths,
             "vehicle_destructions": self.vehicle_destructions,
+            "kill_feed": list(self.kill_feed)[:60],
             "events": list(self.events)[:80],
         }
