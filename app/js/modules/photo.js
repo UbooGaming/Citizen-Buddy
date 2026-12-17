@@ -1,0 +1,195 @@
+/**
+ * Dedicated PHOTO MODE Tab — Lossless 4K PNG Capture (ReShade Replacement)
+ * + Cinematic Director Camera & HUD Controls + Recent Captures Gallery.
+ */
+
+const CAMERA_BUTTONS = [
+  { label: "3RD PERSON / DIRECTOR", keybind: "F4", sub: "F4", tone: "active" },
+  { label: "FREE LOOK ORBIT", keybind: "Z", sub: "Z", tone: "" },
+  { label: "RESET CAMERA", keybind: "F4+NUM*", sub: "F4 + NUM*", tone: "warn" },
+  { label: "HIDE / SHOW CHAT HUD", keybind: "F12", sub: "F12", tone: "" },
+  { label: "ZOOM IN", keybind: "F4+UP", sub: "F4 + UP", tone: "" },
+  { label: "ZOOM OUT", keybind: "F4+DOWN", sub: "F4 + DOWN", tone: "" },
+  { label: "FOV NARROW (TELE)", keybind: "F4+NUM-", sub: "F4 + NUM-", tone: "" },
+  { label: "FOV WIDE", keybind: "F4+NUM+", sub: "F4 + NUM+", tone: "" },
+  { label: "DOF BLUR +", keybind: "F4+HOME", sub: "F4 + HOME", tone: "" },
+  { label: "DOF BLUR -", keybind: "F4+END", sub: "F4 + END", tone: "" },
+  { label: "WIPE VISOR", keybind: "ALT+X", sub: "ALT+X", tone: "" },
+  { label: "HELMET STORE / EQUIP", keybind: "ALT+H", sub: "ALT+H", tone: "warn" },
+  { label: "CAM PRESET 1", keybind: "F4+NUM1", sub: "F4 + NUM1", tone: "" },
+  { label: "CAM PRESET 2", keybind: "F4+NUM2", sub: "F4 + NUM2", tone: "" },
+  { label: "CAM PRESET 3", keybind: "F4+NUM3", sub: "F4 + NUM3", tone: "" },
+  { label: "CAM PRESET 4", keybind: "F4+NUM4", sub: "F4 + NUM4", tone: "" },
+];
+
+export function mountPhoto(container, api) {
+  container.innerHTML = `
+    <div class="grid-2">
+      <!-- Left: Lossless PNG Capture, Folder/Prefix Picker & Gallery -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Lossless PNG Capture (ReShade Replacement)</span>
+          <span class="badge badge-live">LOSSLESS RGB PNG</span>
+        </div>
+        <div class="muted" style="font-size:0.8rem;">
+          Captures full native resolution (4K / 1440p / 1080p) lossless PNGs — zero JPEG compression.
+        </div>
+
+        <div class="col" style="gap:8px;">
+          <div>
+            <div class="kv-label">Save Folder</div>
+            <div class="row" style="gap:6px; flex-wrap:nowrap;">
+              <input class="input" id="ph-folder" placeholder="Pictures\\Citizen Buddy Shots" style="flex:1;" />
+              <button class="btn btn-sm" id="ph-btn-browse">BROWSE</button>
+            </div>
+          </div>
+          <div class="row" style="gap:6px; align-items:flex-end;">
+            <div style="flex:1;">
+              <div class="kv-label">Filename Prefix (Optional)</div>
+              <input class="input" id="ph-prefix" placeholder="e.g. Uboo_SC  →  Uboo_SC_2026-12-17_PYR3-L1.png" />
+            </div>
+            <button class="btn btn-sm btn-ok" id="ph-btn-save-cfg">SAVE</button>
+          </div>
+        </div>
+
+        <div class="row" style="gap:8px;">
+          <button class="btn btn-ok" id="ph-btn-capture">CAPTURE LOSSLESS PNG</button>
+          <button class="btn" id="ph-btn-prtsc">PRTSC HOTKEY: OFF</button>
+          <button class="btn btn-sm" id="ph-btn-folder">OPEN FOLDER</button>
+        </div>
+
+        <div class="mono muted" id="ph-last-info" style="font-size:0.75rem;">
+          Ready — turn on PrtSc Hotkey to snap lossless PNGs directly in-game!
+        </div>
+
+        <div class="panel-head" style="margin-top:4px;">
+          <span class="panel-title">Recent Lossless Captures</span>
+          <button class="mini-btn" id="ph-refresh-gal">REFRESH</button>
+        </div>
+        <div id="ph-gallery" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(128px, 1fr)); gap:8px; max-height:260px; overflow-y:auto;"></div>
+      </div>
+
+      <!-- Right: Cinematic Director Camera & HUD Controls -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Cinematic Camera &amp; HUD Controls</span>
+          <span class="panel-sub">DIRECTOR MODE</span>
+        </div>
+        <div class="mfd-grid">
+          ${CAMERA_BUTTONS.map(
+            (c) => `
+            <button class="mfd-btn ${c.tone}" data-photo-keybind="${c.keybind}">
+              <span>${c.label}</span>
+              <span class="mfd-sub">${c.sub}</span>
+            </button>`
+          ).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+
+  async function refreshGallery() {
+    const res = await fetch("/api/photo/gallery").then((r) => r.json()).catch(() => ({ shots: [] }));
+    const gal = container.querySelector("#ph-gallery");
+    if (!gal) return;
+    const shots = res.shots || [];
+    gal.innerHTML = shots.length
+      ? shots
+          .map(
+            (s) => `
+          <a href="${s.url}" target="_blank" title="${s.filename} (${s.size_mb} MB)"
+             style="display:block; border:1px solid var(--panel-border); border-radius:6px; overflow:hidden; background:#050a12; text-decoration:none;">
+            <img src="${s.url}" alt="${s.filename}" style="width:100%; height:76px; object-fit:cover; display:block;" loading="lazy" />
+            <div class="mono muted" style="font-size:0.65rem; padding:3px 5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${s.size_mb} MB • ${s.time}</div>
+          </a>`
+          )
+          .join("")
+      : `<div class="muted" style="grid-column:1/-1; font-size:0.8rem;">No screenshots yet — click Capture Lossless PNG or press PrtSc in-game!</div>`;
+  }
+
+  container.querySelector("#ph-btn-capture").addEventListener("click", async () => {
+    api.toast("Capturing lossless PNG...");
+    const res = await fetch("/api/photo/capture", { method: "POST" }).then((r) => r.json());
+    api.toast(res.message || res.error || "Captured");
+    refreshGallery();
+  });
+
+  container.querySelector("#ph-refresh-gal").addEventListener("click", refreshGallery);
+
+  container.querySelector("#ph-btn-folder").addEventListener("click", async () => {
+    const res = await fetch("/api/photo/open-folder", { method: "POST" }).then((r) => r.json());
+    api.toast(res.message || res.error || "Opened folder");
+  });
+
+  container.querySelector("#ph-btn-browse").addEventListener("click", async () => {
+    api.toast("Choose a screenshots folder in the Windows dialog...");
+    const res = await fetch("/api/photo/browse-folder", { method: "POST" }).then((r) => r.json());
+    if (res.ok && res.folder) {
+      container.querySelector("#ph-folder").value = res.folder;
+      api.toast(res.message || "Folder updated");
+      refreshGallery();
+    }
+  });
+
+  container.querySelector("#ph-btn-save-cfg").addEventListener("click", async () => {
+    const folder = container.querySelector("#ph-folder").value.trim();
+    const prefix = container.querySelector("#ph-prefix").value.trim();
+    const res = await fetch("/api/photo/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folder, prefix }),
+    }).then((r) => r.json());
+    api.toast(res.message || "Photo Mode settings saved");
+    refreshGallery();
+  });
+
+  container._prtscEnabled = false;
+  container.querySelector("#ph-btn-prtsc").addEventListener("click", async () => {
+    const next = !container._prtscEnabled;
+    const res = await fetch("/api/photo/prtsc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: next }),
+    }).then((r) => r.json());
+    container._prtscEnabled = !!(res.photo_studio && res.photo_studio.prtsc_enabled);
+    api.toast(container._prtscEnabled ? "Global PrtSc Lossless PNG capture ON!" : "Global PrtSc capture OFF");
+  });
+
+  container.addEventListener("click", async (e) => {
+    const camBtn = e.target.closest("[data-photo-keybind]");
+    if (!camBtn) return;
+    if (api.getSettings().cockpit_lock) {
+      api.toast("Cockpit is LOCKED — hold LOCKED button to unlock");
+      return;
+    }
+    const res = await fetch("/api/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action_id: "custom", keybind: camBtn.dataset.photoKeybind }),
+    }).then((r) => r.json());
+    api.toast(res.message || res.error || "Camera command sent");
+  });
+
+  refreshGallery();
+}
+
+export function updatePhoto(container, state) {
+  const ps = state.photo_studio || {};
+  container._prtscEnabled = !!ps.prtsc_enabled;
+  if (!container._phSynced && ps.folder) {
+    container._phSynced = true;
+    const fInp = container.querySelector("#ph-folder");
+    const pInp = container.querySelector("#ph-prefix");
+    if (fInp && document.activeElement !== fInp) fInp.value = ps.folder || "";
+    if (pInp && document.activeElement !== pInp) pInp.value = ps.prefix || "";
+  }
+  const prtBtn = container.querySelector("#ph-btn-prtsc");
+  if (prtBtn) {
+    prtBtn.textContent = ps.prtsc_enabled ? "PRTSC HOTKEY: ON" : "PRTSC HOTKEY: OFF";
+    prtBtn.className = `btn ${ps.prtsc_enabled ? "btn-danger" : ""}`;
+  }
+  const lastEl = container.querySelector("#ph-last-info");
+  if (lastEl && ps.last_capture) {
+    lastEl.textContent = `Last shot: ${ps.last_capture.filename} (${ps.last_capture.width}x${ps.last_capture.height}, ${ps.last_capture.size_mb} MB in ${ps.last_capture.elapsed_ms}ms)`;
+  }
+}

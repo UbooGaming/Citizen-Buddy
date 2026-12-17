@@ -7,6 +7,7 @@ import { mountFlight, updateFlight } from "./modules/flight.js";
 import { mountMfd, updateMfd } from "./modules/mfd.js";
 import { mountOnFoot, updateOnFoot } from "./modules/onfoot.js";
 import { mountMining, updateMining } from "./modules/mining.js";
+import { mountPhoto, updatePhoto } from "./modules/photo.js";
 import { mountServer, updateServer } from "./modules/server.js";
 import { mountLogs, updateLogs } from "./modules/logs.js";
 import { mountSettings, updateSettings } from "./modules/settings.js";
@@ -32,6 +33,7 @@ const panes = {
   mfd: document.getElementById("pane-mfd"),
   onfoot: document.getElementById("pane-onfoot"),
   mining: document.getElementById("pane-mining"),
+  photo: document.getElementById("pane-photo"),
   server: document.getElementById("pane-server"),
   logs: document.getElementById("pane-logs"),
   settings: document.getElementById("pane-settings"),
@@ -184,6 +186,7 @@ function handleStateUpdate(state) {
   updateMfd(panes.mfd, state, bootstrapData);
   updateOnFoot(panes.onfoot, state);
   updateMining(panes.mining, state);
+  updatePhoto(panes.photo, state);
   updateServer(panes.server, state);
   updateLogs(panes.logs, state);
   updateSettings(panes.settings, state);
@@ -218,6 +221,7 @@ async function init() {
   mountMfd(panes.mfd, api);
   mountOnFoot(panes.onfoot, api);
   mountMining(panes.mining, api, bootstrapData);
+  mountPhoto(panes.photo, api);
   mountServer(panes.server, api);
   mountLogs(panes.logs, api);
   mountSettings(panes.settings, api, bootstrapData);
