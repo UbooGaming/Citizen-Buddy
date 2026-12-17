@@ -117,7 +117,7 @@ def build_state_payload() -> Dict[str, Any]:
 
     if use_live:
         telemetry = dict(grpc_client.latest_normalized)
-        telemetry["contracts"] = demo_sim.contracts if not log_watcher.contracts else log_watcher.contracts
+        telemetry["contracts"] = list(log_watcher.contracts)
     else:
         telemetry = demo_sim.tick()
         if override == "live_only":
