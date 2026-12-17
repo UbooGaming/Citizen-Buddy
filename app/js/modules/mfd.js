@@ -251,6 +251,7 @@ export function mountMfd(container, api) {
         <div class="row" style="justify-content:space-between; align-items:center; gap:8px;">
           <div class="row" style="gap:6px;">
             <button class="tab-btn active" data-deck="pilot">PILOT</button>
+            <button class="tab-btn" data-deck="subtarget">SUB-TARGET</button>
             <button class="tab-btn" data-deck="turret">TURRET</button>
             <button class="tab-btn" data-deck="onfoot">ON FOOT</button>
             <button class="tab-btn" data-deck="mining">MINING</button>
@@ -314,6 +315,90 @@ export function mountMfd(container, api) {
 
       <!-- TURRET DECK -->
       <div id="mfd-deck-turret" class="hidden">${renderKeybindDeckGroup(TURRET_DECKS)}</div>
+
+      <!-- SUB-TARGETING SCREEN -->
+      <div id="mfd-deck-subtarget" class="hidden">
+        <div class="grid-2" style="gap:10px;">
+          <!-- Target Hologram & Subsystem Cycle -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Sub-Targeting &amp; Component Lock</span>
+              <span class="badge badge-demo" id="st-focus-badge">HULL</span>
+            </div>
+            <div style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:4px 0;">
+              <svg viewBox="0 0 260 150" style="width:100%; max-width:260px; height:140px;">
+                <circle cx="130" cy="75" r="64" fill="rgba(239,68,68,0.06)" stroke="rgba(239,68,68,0.45)" stroke-width="1.5" stroke-dasharray="5 4"/>
+                <polygon points="130,18 144,52 178,92 172,106 144,92 140,122 130,114 120,122 116,92 88,106 82,92 116,52"
+                  fill="rgba(239,68,68,0.16)" stroke="#f87171" stroke-width="1.8"/>
+                <!-- Highlighted subsystem target nodes -->
+                <circle cx="130" cy="48" r="6" fill="#fbbf24" opacity="0.85"><title>Weapons / Nose</title></circle>
+                <circle cx="130" cy="76" r="7" fill="#38bdf8" opacity="0.85"><title>Power Plant / Shields</title></circle>
+                <circle cx="118" cy="112" r="6" fill="#f87171" opacity="0.9"><title>Left Engine</title></circle>
+                <circle cx="142" cy="112" r="6" fill="#f87171" opacity="0.9"><title>Right Engine</title></circle>
+              </svg>
+              <div class="mfd-grid" style="width:100%; grid-template-columns: repeat(3, 1fr);">
+                <button class="mfd-btn warn" data-action="subtarget_prev">
+                  <span>◀ PREV COMP</span>
+                  <span class="mfd-sub" id="st-kb-prev">ALT+2</span>
+                </button>
+                <button class="mfd-btn danger" data-action="subtarget_next">
+                  <span>NEXT COMP ▶</span>
+                  <span class="mfd-sub" id="st-kb-next">2</span>
+                </button>
+                <button class="mfd-btn active" data-action="subtarget_reset">
+                  <span>RESET HULL</span>
+                  <span class="mfd-sub" id="st-kb-reset">ALT+0</span>
+                </button>
+              </div>
+              <div class="muted" style="font-size:0.74rem; text-align:center;">
+                Lock a target first, then tap <strong>NEXT COMP ▶</strong> to cycle Engines, Power Plant, Turrets, and Shields. Uses your synced <code>actionmaps.xml</code> keybinds!
+              </div>
+            </div>
+          </div>
+
+          <!-- Target Acquisition & Fire Control -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Target Acquisition &amp; Pips</span>
+              <span class="panel-sub">COMBAT LOCK</span>
+            </div>
+            <div class="mfd-grid">
+              <button class="mfd-btn danger" data-action="target_reticle">
+                <span>TARGET RETICLE</span>
+                <span class="mfd-sub" id="st-kb-tgt">T</span>
+              </button>
+              <button class="mfd-btn danger" data-action="cycle_hostiles">
+                <span>CYCLE HOSTILES</span>
+                <span class="mfd-sub" id="st-kb-hos">5</span>
+              </button>
+              <button class="mfd-btn warn" data-action="cycle_attackers">
+                <span>CYCLE ATTACKERS</span>
+                <span class="mfd-sub" id="st-kb-atk">4</span>
+              </button>
+              <button class="mfd-btn active" data-action="pin_target">
+                <span>PIN TARGET</span>
+                <span class="mfd-sub" id="st-kb-pin">1</span>
+              </button>
+              <button class="mfd-btn" data-action="unlock_target">
+                <span>UNLOCK TARGET</span>
+                <span class="mfd-sub" id="st-kb-unl">ALT+T</span>
+              </button>
+              <button class="mfd-btn" data-action="cfg_prec">
+                <span>PRECISION LINES</span>
+                <span class="mfd-sub" id="st-kb-prec">ALT+P</span>
+              </button>
+              <button class="mfd-btn" data-action="cfg_pips">
+                <span>LAG / LEAD PIPS</span>
+                <span class="mfd-sub" id="st-kb-pips">ALT+T</span>
+              </button>
+              <button class="mfd-btn" data-action="cfg_gimbals">
+                <span>CYCLE GIMBALS</span>
+                <span class="mfd-sub" id="st-kb-gim">G</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- ON FOOT DECK -->
       <div id="mfd-deck-onfoot" class="hidden">${renderKeybindDeckGroup(ONFOOT_DECKS)}</div>
@@ -549,7 +634,7 @@ export function mountMfd(container, api) {
   const showDeck = (deckName) => {
     container._activeDeck = deckName;
     container.querySelectorAll("[data-deck]").forEach((b) => b.classList.toggle("active", b.dataset.deck === deckName));
-    ["pilot", "turret", "onfoot", "mining", "salvage", "macros", "emotes", "sounds"].forEach((d) => {
+    ["pilot", "subtarget", "turret", "onfoot", "mining", "salvage", "macros", "emotes", "sounds"].forEach((d) => {
       container.querySelector(`#mfd-deck-${d}`)?.classList.toggle("hidden", d !== deckName);
     });
   };
@@ -1003,7 +1088,7 @@ export function updateMfd(container, state) {
     const mapped =
       t.context_mode === "turret" ? "turret" :
       t.context_mode === "onfoot" ? "onfoot" : "pilot";
-    if (!["mining", "salvage", "macros", "emotes", "sounds"].includes(container._activeDeck)) {
+    if (!["subtarget", "mining", "salvage", "macros", "emotes", "sounds"].includes(container._activeDeck)) {
       container._showDeck?.(mapped);
     }
   }
@@ -1063,6 +1148,24 @@ export function updateMfd(container, state) {
     container._lastSoundsSig = sSig;
     container._renderSounds?.(sounds);
   }
+
+  // Sync live actionmaps.xml keybind labels onto Sub-Target screen
+  const kb = (state.keybinds && state.keybinds.active_keybinds) || {};
+  const setKb = (id, key, fb) => {
+    const el = container.querySelector(`#${id}`);
+    if (el) el.textContent = kb[key] || fb;
+  };
+  setKb("st-kb-next", "subtarget_next", "2");
+  setKb("st-kb-prev", "subtarget_prev", "ALT+2");
+  setKb("st-kb-reset", "subtarget_reset", "ALT+0");
+  setKb("st-kb-tgt", "target_reticle", "T");
+  setKb("st-kb-hos", "cycle_hostiles", "5");
+  setKb("st-kb-atk", "cycle_attackers", "4");
+  setKb("st-kb-pin", "pin_target", "1");
+  setKb("st-kb-unl", "unlock_target", "ALT+T");
+  setKb("st-kb-prec", "cfg_prec", "ALT+P");
+  setKb("st-kb-pips", "cfg_pips", "ALT+T");
+  setKb("st-kb-gim", "cfg_gimbals", "G");
 
   // Sync live background loop macros (AFK, Spam [, Auto-Run, Auto-Sprint)
   const lm = state.loop_macros || {};

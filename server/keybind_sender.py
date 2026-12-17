@@ -96,6 +96,12 @@ CORE_ACTION_KEYBINDS: Dict[str, str] = {
     "scan_mode": "v",
     "target_reticle": "t",
     "cycle_hostiles": "5",
+    "cycle_attackers": "4",
+    "pin_target": "1",
+    "unlock_target": "alt+t",
+    "subtarget_next": "2",
+    "subtarget_prev": "alt+2",
+    "subtarget_reset": "alt+0",
     "exit_seat": "y",
 }
 
@@ -143,6 +149,12 @@ SC_XML_ACTION_MAP: Dict[str, str] = {
     "v_toggle_scan_mode": "scan_mode",
     "v_target_lock_selected": "target_reticle",
     "v_target_cycle_hostile_fwd": "cycle_hostiles",
+    "v_target_cycle_attacker_fwd": "cycle_attackers",
+    "v_target_pin_selected": "pin_target",
+    "v_target_unlock_selected": "unlock_target",
+    "v_target_cycle_subtarget_fwd": "subtarget_next",
+    "v_target_cycle_subtarget_back": "subtarget_prev",
+    "v_target_cycle_subtarget_reset": "subtarget_reset",
     "v_exit": "exit_seat",
 }
 

@@ -322,6 +322,7 @@ export function mountFlight(container, api) {
           <button class="mini-btn active-mfd-sub" data-mfd-cfg-tab="hud" style="border-color:var(--accent); color:var(--accent);">HUD</button>
           <button class="mini-btn" data-mfd-cfg-tab="flight">FLIGHT</button>
           <button class="mini-btn" data-mfd-cfg-tab="gunnery">GUNNERY</button>
+          <button class="mini-btn" data-mfd-cfg-tab="subtarget">SUB-TARGET</button>
         </div>
         <span class="muted" style="font-size:0.72rem;">Click ✎ on any switch to match your Star Citizen keybind</span>
       </div>
@@ -347,6 +348,14 @@ export function mountFlight(container, api) {
       { id: "cfg_gimbals", label: "GIMBALS LOCKED", key: "G", kbId: "cfg_gimbals" },
       { id: "cfg_prec", label: "PRECISION LINES", key: "ALT+P", kbId: "cfg_prec" },
       { id: "cfg_pips", label: "LAG / LEAD PIPS", key: "ALT+T", kbId: "cfg_pips" },
+    ],
+    subtarget: [
+      { id: "st_next", label: "NEXT SUB-TARGET", key: "2", kbId: "subtarget_next" },
+      { id: "st_prev", label: "PREV SUB-TARGET", key: "ALT+2", kbId: "subtarget_prev" },
+      { id: "st_reset", label: "RESET TO HULL", key: "ALT+0", kbId: "subtarget_reset" },
+      { id: "st_pin", label: "PIN TARGET", key: "1", kbId: "pin_target" },
+      { id: "st_atk", label: "CYCLE ATTACKERS", key: "4", kbId: "cycle_attackers" },
+      { id: "st_unl", label: "UNLOCK TARGET", key: "ALT+T", kbId: "unlock_target" },
     ],
   };
 
