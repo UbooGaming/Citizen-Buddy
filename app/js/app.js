@@ -104,11 +104,16 @@ function applySettingsVisuals() {
 
   const autoBtn = document.getElementById("btn-auto-switch");
   if (autoBtn) autoBtn.classList.toggle("on", !!settings.auto_switch);
+  const autoPill = document.getElementById("mm-auto-pill");
+  if (autoPill) {
+    autoPill.textContent = settings.auto_switch ? "ON" : "OFF";
+    autoPill.classList.toggle("on", !!settings.auto_switch);
+  }
 
   const lockBtn = document.getElementById("btn-cockpit-lock");
   if (lockBtn) {
     lockBtn.classList.toggle("locked", !!settings.cockpit_lock);
-    lockBtn.textContent = settings.cockpit_lock ? "LOCKED (HOLD)" : "UNLOCKED";
+    lockBtn.textContent = settings.cockpit_lock ? "🔒 Locked (Hold)" : "🔓 Unlocked";
   }
 
   // Visually lock interactive MFD grids when cockpit lock is on
@@ -422,6 +427,22 @@ async function init() {
     triggerAction(btn.dataset.demo);
   });
 
+  // Friendly "More" popover menu toggle + auto-close on outside click
+  const moreBtn = document.getElementById("btn-more-menu");
+  const moreMenu = document.getElementById("more-menu-popover");
+  moreBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    moreMenu?.classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (moreMenu && !moreMenu.classList.contains("hidden") && !e.target.closest(".more-menu-wrap")) {
+      moreMenu.classList.add("hidden");
+    }
+  });
+  moreMenu?.addEventListener("click", () => {
+    setTimeout(() => moreMenu.classList.add("hidden"), 80);
+  });
+
   // Auto-switch toggle
   document.getElementById("btn-auto-switch").addEventListener("click", () => {
     updateSettingsRemote({ auto_switch: !settings.auto_switch });
@@ -464,7 +485,11 @@ async function init() {
       }).then((r) => r.json()).catch(() => ({ ok: false }));
       if (res.ok) {
         pinBtn.classList.toggle("on", pinned);
-        pinBtn.textContent = pinned ? "PINNED" : "PIN";
+        const pinPill = document.getElementById("mm-pin-pill");
+        if (pinPill) {
+          pinPill.textContent = pinned ? "ON" : "OFF";
+          pinPill.classList.toggle("on", pinned);
+        }
         toast(pinned ? "Window PINNED on top of borderless Star Citizen" : "Window unpinned");
       }
     });
@@ -502,7 +527,7 @@ async function init() {
     const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.body.classList.contains("tablet-max"));
     if (fullBtn) {
       fullBtn.classList.toggle("on", isFs);
-      fullBtn.textContent = isFs ? "EXIT FULL" : "FULL";
+      fullBtn.textContent = isFs ? "✕ Exit Full" : "⛶ Fullscreen";
     }
   };
   document.addEventListener("fullscreenchange", syncFullBtn);

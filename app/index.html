@@ -43,27 +43,57 @@
       <div class="topbar-right">
         <button class="btn btn-ok btn-sm hidden" id="btn-update-pill" title="New Citizen Buddy version available on GitHub!">↑ UPDATE</button>
         <select class="top-profile-select" id="top-profile-select" title="Switch User Profile"></select>
-        <button class="icon-btn" id="btn-auto-switch" title="Auto-switch tab based on Flight / On-Foot / Ground">
-          <span class="dot-mini"></span> AUTO
+        <button class="icon-btn" id="btn-cockpit-lock" title="Lock cockpit buttons against accidental taps (hold 1s to unlock)">
+          🔓 Unlocked
         </button>
-        <button class="icon-btn" id="btn-cockpit-lock" title="Lock cockpit buttons (hold 1s to unlock)">
-          UNLOCKED
+        <button class="icon-btn" id="btn-fullscreen" title="Maximize to full screen (great for tablets)">
+          ⛶ Fullscreen
         </button>
-        <button class="icon-btn" id="btn-pin" title="Pin Citizen Buddy always on top of borderless Star Citizen">
-          PIN
-        </button>
-        <button class="icon-btn" id="btn-popout" title="Pop current tab out into its own window">
-          POP OUT
-        </button>
-        <button class="icon-btn" id="btn-mini-hud" title="Switch to clean Tablet / Phone Mini-HUD companion mode">
-          MINI
-        </button>
-        <button class="icon-btn" id="btn-fullscreen" title="Toggle fullscreen">
-          FULL
-        </button>
-        <button class="icon-btn" id="btn-quit" title="Shut down Citizen Buddy cleanly" style="color:#fca5a5;">
-          QUIT
-        </button>
+        <div class="more-menu-wrap">
+          <button class="icon-btn" id="btn-more-menu" title="Window, Mini-HUD &amp; Auto-Switch options">
+            ⋯ More
+          </button>
+          <div class="more-menu hidden" id="more-menu-popover">
+            <button class="more-menu-item" id="btn-auto-switch">
+              <span class="mm-icon">⚡</span>
+              <span class="mm-text">
+                <strong>Auto-Switch Tabs</strong>
+                <small>Follows Flight / On-Foot automatically</small>
+              </span>
+              <span class="mm-pill" id="mm-auto-pill">ON</span>
+            </button>
+            <button class="more-menu-item" id="btn-mini-hud">
+              <span class="mm-icon">📱</span>
+              <span class="mm-text">
+                <strong>Mini Companion HUD</strong>
+                <small>Big simple gauges + 6 buttons for tablets</small>
+              </span>
+            </button>
+            <button class="more-menu-item" id="btn-pin">
+              <span class="mm-icon">📌</span>
+              <span class="mm-text">
+                <strong>Pin Always on Top</strong>
+                <small>Float above borderless Star Citizen</small>
+              </span>
+              <span class="mm-pill" id="mm-pin-pill">OFF</span>
+            </button>
+            <button class="more-menu-item" id="btn-popout">
+              <span class="mm-icon">⧉</span>
+              <span class="mm-text">
+                <strong>Pop Out Current Tab</strong>
+                <small>Open this tab in its own window</small>
+              </span>
+            </button>
+            <div class="more-menu-sep"></div>
+            <button class="more-menu-item danger" id="btn-quit">
+              <span class="mm-icon">⏻</span>
+              <span class="mm-text">
+                <strong>Quit Citizen Buddy</strong>
+                <small>Shut down server and close cleanly</small>
+              </span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
