@@ -113,9 +113,13 @@ export function updateOnFoot(container, state) {
   setText("of-btemp", `${c.body_temp_c} °C`);
   setText("of-atemp", `${c.ambient_temp_c} °C`);
   const detLoc = state.mining_overlay && state.mining_overlay.detected_location;
-  const friendlyLoc = (detLoc && detLoc.place_name)
-    ? `${detLoc.place_name} (${(detLoc.system || "").toUpperCase()})`
-    : (c.location || log.last_zone || "Stanton");
+  const rawZone = (c.location && c.location !== "—" ? c.location : "") || (log.last_zone && log.last_zone !== "—" ? log.last_zone : "");
+  const isFriendlyZone = rawZone && !/^RR_/i.test(rawZone);
+  const friendlyLoc = isFriendlyZone
+    ? rawZone
+    : (detLoc && detLoc.place_name)
+      ? `${detLoc.place_name} (${(detLoc.system || "").toUpperCase()})`
+      : (rawZone || "—");
   setText("of-loc", friendlyLoc);
   setText("of-auec", `${Number(c.auec || 0).toLocaleString()} aUEC`);
   const shardDisp = log.shard_label && log.shard_label !== "—" ? `${log.shard_label} (${log.shard_id})` : (log.shard_id || "—");
