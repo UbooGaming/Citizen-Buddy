@@ -199,16 +199,23 @@ function handleStateUpdate(state) {
   const dot = document.getElementById("conn-dot");
   const isLive = t.source === "LIVE";
   if (badge) {
-    badge.textContent = t.source;
-    badge.className = `badge ${isLive ? "badge-live" : t.source === "OFFLINE" ? "badge-off" : "badge-demo"}`;
+    badge.textContent = isLive ? "LIVE" : "WAITING";
+    badge.className = `badge ${isLive ? "badge-live" : "badge-off"}`;
   }
   if (dot) dot.classList.toggle("live", isLive);
 
+  // Auto-hide the 3-step Setup Guide once Star Citizen goes LIVE
+  if (isLive) {
+    document.getElementById("quickstart-strip")?.classList.add("hidden");
+  }
+
   const shipEl = document.getElementById("top-ship-name");
   if (shipEl) {
-    shipEl.textContent = t.context_mode === "onfoot"
-      ? `ON FOOT • ${t.character.location}`
-      : `${t.ship.name}`;
+    shipEl.textContent = !isLive
+      ? "Launch Star Citizen to connect"
+      : t.context_mode === "onfoot"
+        ? `ON FOOT • ${t.character.location}`
+        : `${t.ship.name}`;
   }
 
   // Warnings banner
@@ -227,8 +234,8 @@ function handleStateUpdate(state) {
   document.getElementById("status-handle").textContent = log.player_handle || "Citizen";
   document.getElementById("status-shard").textContent = `Shard: ${log.shard_id || "—"}`;
   document.getElementById("status-zone").textContent = t.character.location || log.last_zone || "—";
-  const demoCtrl = document.getElementById("demo-controls");
-  if (demoCtrl) demoCtrl.classList.toggle("hidden", isLive);
+  const tipEl = document.getElementById("status-tip");
+  if (tipEl) tipEl.classList.toggle("hidden", isLive);
 
   // Auto-switch between Flight and On-Foot when context changes (unless user is on Mining/Logs/Setup or Popout)
   if (settings.auto_switch && !isPopout && t.context_mode !== lastContextMode) {
@@ -364,26 +371,49 @@ async function init() {
     });
   }
 
-  // First-Run Quick-Start Bar (only if SC is detected with telemetry off and not dismissed)
+  // Guided 3-Step First-Time Setup Tutorial (shown while waiting for SC unless dismissed)
   const qsStrip = document.getElementById("quickstart-strip");
   const primaryInstall = (bootstrapData.installations || [])[0];
   const dismissedQs = localStorage.getItem("cb_qs_dismissed") === "1";
-  if (qsStrip && !isPopout && !dismissedQs && primaryInstall && !(primaryInstall.telemetry && primaryInstall.telemetry.enabled)) {
+  const alreadyLive = bootstrapData.state && bootstrapData.state.telemetry && bootstrapData.state.telemetry.source === "LIVE";
+  if (qsStrip && !isPopout && !dismissedQs && !alreadyLive) {
     qsStrip.classList.remove("hidden");
-    const qsText = document.getElementById("qs-text");
-    if (qsText) {
-      qsText.textContent = `Star Citizen (${primaryInstall.channel}) detected — enable live telemetry in 1 click (auto-backs up USER.cfg), then restart the game.`;
+    const step1El = document.getElementById("qs-step1-text");
+    const enBtn = document.getElementById("qs-enable-telem");
+    if (primaryInstall && primaryInstall.telemetry && primaryInstall.telemetry.enabled) {
+      if (step1El) step1El.innerHTML = `✅ <strong>Telemetry is ENABLED</strong> on ${primaryInstall.channel}!`;
+      if (enBtn) {
+        enBtn.textContent = "✓ TELEMETRY ENABLED";
+        enBtn.disabled = true;
+      }
+    } else if (primaryInstall && step1El) {
+      step1El.innerHTML = `Detected <strong>${primaryInstall.channel}</strong> — click below to enable live telemetry in <code>USER.cfg</code> (auto-backed up).`;
+    } else if (step1El) {
+      step1El.innerHTML = `Open <strong>SETUP → Game Connection</strong> to point Citizen Buddy to your Star Citizen folder.`;
+      if (enBtn) enBtn.textContent = "OPEN GAME SETUP";
     }
-    document.getElementById("qs-enable-telem")?.addEventListener("click", async () => {
+
+    enBtn?.addEventListener("click", async () => {
+      if (!primaryInstall) {
+        setActiveTab("settings");
+        panes.settings._switchSection?.("game");
+        return;
+      }
       const res = await fetch("/api/telemetry/toggle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channel_path: primaryInstall.path, enable: true }),
       }).then((r) => r.json());
       if (res.ok) {
-        qsStrip.classList.add("hidden");
-        toast(`Telemetry ENABLED for ${primaryInstall.channel}! Restart Star Citizen to go LIVE.`);
+        if (step1El) step1El.innerHTML = `✅ <strong>Telemetry ENABLED</strong> on ${primaryInstall.channel}! Now restart Star Citizen.`;
+        enBtn.textContent = "✓ TELEMETRY ENABLED";
+        enBtn.disabled = true;
+        toast(`Telemetry ENABLED for ${primaryInstall.channel}! Launch/restart Star Citizen to go LIVE.`);
       }
+    });
+    document.getElementById("qs-sync-kb")?.addEventListener("click", async () => {
+      const res = await fetch("/api/keybinds/sync", { method: "POST" }).then((r) => r.json());
+      toast(res.message || res.error || "Keybinds synced!");
     });
     document.getElementById("qs-tablet")?.addEventListener("click", () => {
       setActiveTab("settings");
@@ -463,13 +493,6 @@ async function init() {
     const btn = e.target.closest(".tab-btn");
     if (!btn) return;
     setActiveTab(btn.dataset.tab);
-  });
-
-  // Demo context switcher
-  document.getElementById("demo-controls").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-demo]");
-    if (!btn) return;
-    triggerAction(btn.dataset.demo);
   });
 
   // Friendly "More" popover menu toggle + auto-close on outside click

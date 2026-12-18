@@ -170,21 +170,72 @@ def refresh_installations() -> List[Dict[str, Any]]:
     return cached_installations
 
 
+def _offline_telemetry() -> Dict[str, Any]:
+    return {
+        "source": "WAITING",
+        "context_mode": "flight",
+        "timestamp": time.time(),
+        "ship": {
+            "name": "Waiting for Star Citizen...",
+            "manufacturer": "STANDBY",
+            "in_ship": False,
+            "speed": 0.0,
+            "scm_speed": 0.0,
+            "max_speed": 0.0,
+            "altitude": 0.0,
+            "heading": 0.0,
+            "g_force": 0.0,
+            "in_atmosphere": False,
+            "master_mode": "SCM",
+            "hydrogen_pct": 0.0,
+            "quantum_pct": 0.0,
+            "boost_pct": 0.0,
+            "hull_pct": 0.0,
+            "shields": {"front": 0.0, "back": 0.0, "left": 0.0, "right": 0.0},
+            "power": {"weapons": 33.3, "engines": 33.3, "shields": 33.4},
+            "systems": {
+                "power_on": False,
+                "engines_on": False,
+                "shields_on": False,
+                "weapons_on": False,
+                "landing_gear": False,
+                "vtol": False,
+                "lights": False,
+                "coupled": True,
+                "cruise": False,
+                "doors_open": False,
+                "ports_locked": False,
+                "quantum_spooled": False,
+            },
+            "countermeasures": {"decoy": 0, "noise": 0},
+            "warnings": [],
+        },
+        "character": {
+            "health": 0.0,
+            "oxygen": 0.0,
+            "hydration": 0.0,
+            "hunger": 0.0,
+            "body_temp_c": 0.0,
+            "ambient_temp_c": 0.0,
+            "heart_rate": 0,
+            "stamina": 0.0,
+            "posture": "Waiting for game",
+            "location": "—",
+            "auec": 0,
+            "crimestat": 0,
+        },
+        "contracts": [],
+    }
+
+
 def build_state_payload() -> Dict[str, Any]:
-    override = settings_state.get("demo_mode_override", "auto")
-    use_live = (
-        override != "force_demo"
-        and grpc_client.connected
-        and bool(grpc_client.latest_normalized)
-    )
+    use_live = grpc_client.connected and bool(grpc_client.latest_normalized)
 
     if use_live:
         telemetry = dict(grpc_client.latest_normalized)
         telemetry["contracts"] = list(log_watcher.contracts)
     else:
-        telemetry = demo_sim.tick()
-        if override == "live_only":
-            telemetry["source"] = "OFFLINE"
+        telemetry = _offline_telemetry()
 
     # Merge player handle / shard / zone from Game.log when available
     log_snap = log_watcher.snapshot()
@@ -496,17 +547,11 @@ async def api_trigger_action(req: ActionReq) -> Dict[str, Any]:
     if req.keybind:
         return await asyncio.to_thread(send_keybind, req.keybind)
 
-    # 2. Live mode: try native TriggerGameActions first, then fall back to hardware scan-code keybind
-    if grpc_client.connected and settings_state.get("demo_mode_override") != "force_demo":
-        if not req.action_id.startswith("demo_mode_"):
-            res = await grpc_client.trigger_action(req.action_id)
-            if res.get("ok"):
-                return res
-            combo = CORE_ACTION_KEYBINDS.get(req.action_id)
-            if combo:
-                return await asyncio.to_thread(send_keybind, combo)
-            return res
-    return demo_sim.trigger_action(req.action_id)
+    # 2. Send hardware scan-code keybind directly to Star Citizen
+    combo = CORE_ACTION_KEYBINDS.get(req.action_id)
+    if combo:
+        return await asyncio.to_thread(send_keybind, combo)
+    return {"ok": False, "error": f"No keybind mapped for '{req.action_id}'"}
 
 
 @app.get("/api/mfd/custom")

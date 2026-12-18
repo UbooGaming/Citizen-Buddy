@@ -23,8 +23,8 @@
           <span class="brand-dot" id="conn-dot"></span>
           <span class="brand-title">CITIZEN BUDDY</span>
         </div>
-        <span class="badge badge-demo" id="mode-badge">DEMO</span>
-        <span class="ship-pill" id="top-ship-name">Connecting...</span>
+        <span class="badge badge-off" id="mode-badge">WAITING</span>
+        <span class="ship-pill" id="top-ship-name">Launch Star Citizen...</span>
       </div>
 
       <nav class="tab-bar" id="tab-bar" role="tablist">
@@ -101,16 +101,36 @@
       </div>
     </header>
 
-    <!-- Friendly First-Run Quick-Start Bar (auto-hides once telemetry is enabled or dismissed) -->
-    <div class="quickstart-strip hidden" id="quickstart-strip">
-      <div class="row" style="gap:10px; align-items:center;">
-        <span class="badge badge-live">QUICK START</span>
-        <span id="qs-text" style="font-size:0.8rem;">Enable Star Citizen's built-in telemetry in 1 click to switch from DEMO to LIVE!</span>
+    <!-- Guided 3-Step First-Time Telemetry Setup Tutorial (auto-hides once LIVE) -->
+    <div class="quickstart-strip hidden" id="quickstart-strip" style="flex-direction:column; align-items:stretch; gap:8px; padding:12px 16px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="row" style="gap:8px; align-items:center;">
+          <span class="badge badge-live">SETUP GUIDE</span>
+          <strong style="font-size:0.88rem;">Get Live Telemetry Working in 3 Quick Steps</strong>
+        </div>
+        <button class="mini-btn" id="qs-dismiss" title="Hide this guide (always available in SETUP → Game Connection)">✕ HIDE</button>
       </div>
-      <div class="row" style="gap:6px;">
-        <button class="btn btn-ok btn-sm" id="qs-enable-telem">1-CLICK ENABLE TELEMETRY</button>
-        <button class="btn btn-sm" id="qs-tablet">CONNECT A TABLET</button>
-        <button class="mini-btn" id="qs-dismiss" title="Hide this helper">✕</button>
+      <div class="grid-3" style="gap:8px;">
+        <div class="list-item" id="qs-step-1" style="padding:8px 10px;">
+          <div class="kv-label">STEP 1 • ENABLE IN-GAME TELEMETRY</div>
+          <div style="font-size:0.78rem; margin:3px 0 6px;" id="qs-step1-text">Click below to add Star Citizen's telemetry setting to your <code>USER.cfg</code> (auto-backed up).</div>
+          <button class="btn btn-ok btn-sm" id="qs-enable-telem">1-CLICK ENABLE TELEMETRY</button>
+        </div>
+        <div class="list-item ship" style="padding:8px 10px;">
+          <div class="kv-label">STEP 2 • LAUNCH ORDER MATTERS!</div>
+          <div style="font-size:0.78rem; margin:3px 0 6px;">
+            <strong>Open Citizen Buddy FIRST, then launch Star Citizen.</strong> If Star Citizen was already open, restart the game once so telemetry connects cleanly.
+          </div>
+          <span class="muted" style="font-size:0.72rem;">If SC runs as Admin, click <strong>🛡 Enable Controls</strong> in the top bar.</span>
+        </div>
+        <div class="list-item" style="padding:8px 10px;">
+          <div class="kv-label">STEP 3 • SYNC KEYS &amp; TABLET</div>
+          <div style="font-size:0.78rem; margin:3px 0 6px;">Import your custom Star Citizen keybinds or open on a tablet/phone over Wi-Fi.</div>
+          <div class="row" style="gap:5px;">
+            <button class="btn btn-sm" id="qs-sync-kb">🔄 SYNC KEYBINDS</button>
+            <button class="btn btn-sm" id="qs-tablet">📱 TABLET</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -140,11 +160,8 @@
         <span class="sep">•</span>
         <span id="status-zone">—</span>
       </div>
-      <div class="status-center" id="demo-controls">
-        <span class="muted">SIMULATE:</span>
-        <button class="mini-btn" data-demo="demo_mode_flight">Flight</button>
-        <button class="mini-btn" data-demo="demo_mode_onfoot">On-Foot</button>
-        <button class="mini-btn" data-demo="demo_mode_ground">Ground</button>
+      <div class="status-center" id="status-tip">
+        <span class="muted">Tip: Launch Citizen Buddy before Star Citizen for best connection</span>
       </div>
       <div class="status-right">
         <span id="status-debug-badge" class="badge badge-demo hidden" style="cursor:pointer;" title="Debug Mode is ON — click to open Diagnostics">DEBUG</span>

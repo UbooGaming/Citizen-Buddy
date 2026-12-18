@@ -79,7 +79,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "grpc_address": "127.0.0.1:2942",
     "extra_sc_roots": [],
     "active_channel_path": "",
-    "demo_mode_override": "auto",  # auto | force_demo | live_only
+    "demo_mode_override": "live_only",
     "sound_alerts": True,
     "show_lan_qr": True,
     "mining_auto_update": True,

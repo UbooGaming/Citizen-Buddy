@@ -91,15 +91,6 @@ export function mountSettings(container, api, bootstrap) {
                   <option value="compact">Phone / Vertical Compact</option>
                 </select>
               </div>
-
-              <div style="grid-column: 1 / -1;">
-                <div class="kv-label">Connection Mode</div>
-                <select class="select" id="set-demo-mode">
-                  <option value="auto">Auto — Live when Star Citizen is running, Demo when closed (Recommended)</option>
-                  <option value="force_demo">Demo Mode — Practice &amp; test layouts without the game</option>
-                  <option value="live_only">Live Game Only — Show Offline when Star Citizen is closed</option>
-                </select>
-              </div>
             </div>
 
             <div class="row" style="justify-content:space-between; align-items:center; margin-top:6px;">
@@ -253,6 +244,24 @@ export function mountSettings(container, api, bootstrap) {
 
         <!-- 3. GAME CONNECTION -->
         <section class="settings-section" id="sec-game">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Quick Telemetry Setup Tutorial (3 Steps)</span>
+              <span class="badge badge-live">READ FIRST</span>
+            </div>
+            <div class="col" style="gap:6px; font-size:0.8rem;">
+              <div class="list-item" style="padding:7px 10px;">
+                <strong>1. Enable Telemetry below:</strong> Click <strong>ENABLE TELEMETRY</strong> on your Star Citizen channel (LIVE/PTU). Citizen Buddy automatically backs up your <code>USER.cfg</code> first.
+              </div>
+              <div class="list-item ship" style="padding:7px 10px;">
+                <strong>2. Launch Citizen Buddy BEFORE Star Citizen:</strong> For the cleanest connection, always start Citizen Buddy first, then launch Star Citizen. If Star Citizen was already open, restart the game once.
+              </div>
+              <div class="list-item" style="padding:7px 10px;">
+                <strong>3. Allow Ship Controls (Admin):</strong> If Star Citizen runs as Administrator, click the amber <strong>🛡 Enable Controls</strong> button in the top bar so PC &amp; tablet buttons can control your ship.
+              </div>
+            </div>
+          </div>
+
           <div class="panel">
             <div class="panel-head">
               <span class="panel-title">Star Citizen Live Telemetry</span>
@@ -432,7 +441,6 @@ export function mountSettings(container, api, bootstrap) {
 
   container.querySelector("#set-theme").value = s.theme || "aegis";
   container.querySelector("#set-layout").value = s.layout || "auto";
-  container.querySelector("#set-demo-mode").value = s.demo_mode_override || "auto";
 
   // Sidebar navigation switching
   const switchSection = (sec) => {
@@ -548,7 +556,6 @@ export function mountSettings(container, api, bootstrap) {
     await api.updateSettings({
       theme: container.querySelector("#set-theme").value,
       layout: container.querySelector("#set-layout").value,
-      demo_mode_override: container.querySelector("#set-demo-mode").value,
       grpc_address: container.querySelector("#set-grpc-addr").value.trim() || "127.0.0.1:2942",
     });
     api.toast("Settings saved");
