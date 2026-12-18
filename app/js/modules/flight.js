@@ -163,29 +163,23 @@ export function mountFlight(container, api) {
         </div>
 
         <div class="panel-head">
-          <span class="panel-title">Power Distribution</span>
-          <button class="btn btn-sm" data-action="power_reset">BALANCED</button>
+          <span class="panel-title">Power Presets</span>
+          <span class="panel-sub" id="fl-pwr-active">BALANCED</span>
         </div>
 
-        <div class="col" style="gap:6px;">
-          <div class="bar-wrap">
-            <div class="kv-row"><span class="kv-label">Weapons</span><span class="kv-val" id="fl-pwr-w">33%</span></div>
-            <div class="bar-track"><div class="bar-fill danger" id="fl-pwr-w-bar" style="width:33%"></div></div>
-          </div>
-          <div class="bar-wrap">
-            <div class="kv-row"><span class="kv-label">Engines</span><span class="kv-val" id="fl-pwr-e">33%</span></div>
-            <div class="bar-track"><div class="bar-fill warn" id="fl-pwr-e-bar" style="width:33%"></div></div>
-          </div>
-          <div class="bar-wrap">
-            <div class="kv-row"><span class="kv-label">Shields</span><span class="kv-val" id="fl-pwr-s">33%</span></div>
-            <div class="bar-track"><div class="bar-fill" id="fl-pwr-s-bar" style="width:33%"></div></div>
-          </div>
-        </div>
-
-        <div class="grid-3" style="gap:6px;">
-          <button class="btn btn-sm" data-action="power_weapons">MAX WEP</button>
-          <button class="btn btn-sm" data-action="power_engines">MAX ENG</button>
-          <button class="btn btn-sm" data-action="power_shields">MAX SHD</button>
+        <div class="mfd-grid" id="fl-pwr-presets" style="grid-template-columns: repeat(4, 1fr); gap:6px;">
+          <button class="mfd-btn danger" data-action="power_weapons" data-pwr-preset="WEAPONS" style="min-height:50px; padding:7px 4px;">
+            <span>MAX WEP</span><span class="mfd-sub" id="sys-pw-w">F5</span>
+          </button>
+          <button class="mfd-btn warn" data-action="power_engines" data-pwr-preset="ENGINES" style="min-height:50px; padding:7px 4px;">
+            <span>MAX ENG</span><span class="mfd-sub" id="sys-pw-e">F6</span>
+          </button>
+          <button class="mfd-btn" data-action="power_shields" data-pwr-preset="SHIELDS" style="min-height:50px; padding:7px 4px;">
+            <span>MAX SHD</span><span class="mfd-sub" id="sys-pw-s">F7</span>
+          </button>
+          <button class="mfd-btn active" data-action="power_reset" data-pwr-preset="BALANCED" style="min-height:50px; padding:7px 4px;">
+            <span>BALANCED</span><span class="mfd-sub" id="sys-pw-r">F8</span>
+          </button>
         </div>
 
         <!-- Master Caution Annunciator Panel -->
@@ -455,6 +449,10 @@ export function mountFlight(container, api) {
 
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
+    if (btn.dataset.pwrPreset) {
+      const lbl = container.querySelector("#fl-pwr-active");
+      if (lbl) lbl.textContent = btn.dataset.pwrPreset;
+    }
     api.triggerAction(btn.dataset.action);
   });
 }
@@ -599,6 +597,10 @@ export function updateFlight(container, state) {
   setText("sys-tgt", k("target_reticle", "T"));
   setText("sys-hos", k("cycle_hostiles", "5"));
   setText("sys-exit", k("exit_seat", "Y"));
+  setText("sys-pw-w", k("power_weapons", "F5"));
+  setText("sys-pw-e", k("power_engines", "F6"));
+  setText("sys-pw-s", k("power_shields", "F7"));
+  setText("sys-pw-r", k("power_reset", "F8"));
 
   for (const [key, cls, subId, subText] of deckState) {
     const btn = container.querySelector(`[data-sys="${key}"]`);
