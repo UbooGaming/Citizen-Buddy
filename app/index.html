@@ -137,6 +137,19 @@
     <!-- Live Warning / Toast Banner -->
     <div class="warning-strip hidden" id="warning-strip"></div>
 
+    <!-- Dismissible App Update Available Notification Banner -->
+    <div class="quickstart-strip hidden" id="update-banner" style="border-bottom-color:var(--ok); background:rgba(16, 48, 32, 0.92);">
+      <div class="row" style="gap:10px; align-items:center;">
+        <span class="badge badge-live">NEW UPDATE</span>
+        <span id="upd-banner-text" style="font-size:0.82rem;">A newer version of Citizen Buddy is available on GitHub!</span>
+      </div>
+      <div class="row" style="gap:6px;">
+        <button class="btn btn-ok btn-sm" id="upd-banner-apply">⬇ 1-CLICK UPDATE &amp; RESTART</button>
+        <button class="btn btn-sm" id="upd-banner-notes">RELEASE NOTES</button>
+        <button class="mini-btn" id="upd-banner-hide" title="Hide this update notification">✕ HIDE</button>
+      </div>
+    </div>
+
     <!-- Main Viewport -->
     <main class="viewport" id="viewport">
       <section class="tab-pane active" id="pane-flight"></section>

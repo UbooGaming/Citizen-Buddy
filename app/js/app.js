@@ -279,13 +279,26 @@ function handleStateUpdate(state) {
     syncTopProfileSelect(state.profiles, state.active_profile || settings.active_profile);
   }
 
-  // Top-bar GitHub Update Available pill
+  // Top-bar GitHub Update Available pill + Dismissible Update Notification Banner
   const upd = state.updater;
   const updPill = document.getElementById("btn-update-pill");
+  const updBanner = document.getElementById("update-banner");
   if (updPill && upd) {
     updPill.classList.toggle("hidden", !upd.update_available);
     if (upd.update_available) {
       updPill.textContent = `↑ UPDATE v${upd.latest_version}`;
+    }
+  }
+  if (updBanner && upd && !isPopout) {
+    const dismissedVer = localStorage.getItem("cb_upd_dismissed") || "";
+    const showBanner = !!(upd.update_available && dismissedVer !== upd.latest_version);
+    updBanner.classList.toggle("hidden", !showBanner);
+    if (showBanner) {
+      const txt = document.getElementById("upd-banner-text");
+      if (txt) {
+        txt.innerHTML = `<strong>Citizen Buddy v${upd.latest_version}</strong> is available (you have v${upd.current_version}). Update in 1 click while keeping all your profiles &amp; settings!`;
+      }
+      updBanner.dataset.ver = upd.latest_version;
     }
   }
 
@@ -560,6 +573,39 @@ async function init() {
       }, 1500);
     } else if (res.error) {
       toast(res.error);
+    }
+  });
+
+  // Dismissible Update Banner buttons
+  document.getElementById("upd-banner-hide")?.addEventListener("click", () => {
+    const b = document.getElementById("update-banner");
+    const ver = b?.dataset.ver || "";
+    if (ver) localStorage.setItem("cb_upd_dismissed", ver);
+    b?.classList.add("hidden");
+    toast("Update notice hidden — you can still update anytime via SETUP → Updates");
+  });
+  document.getElementById("upd-banner-notes")?.addEventListener("click", () => {
+    setActiveTab("settings");
+    panes.settings._switchSection?.("updates");
+  });
+  document.getElementById("upd-banner-apply")?.addEventListener("click", async () => {
+    const btn = document.getElementById("upd-banner-apply");
+    if (btn) { btn.disabled = true; btn.textContent = "UPDATING & RESTARTING..."; }
+    toast("Downloading update from GitHub — Citizen Buddy will restart automatically!");
+    const res = await fetch("/api/app/apply-update", { method: "POST" }).then((r) => r.json()).catch(() => ({ ok: true }));
+    if (res.ok) {
+      const poll = setInterval(async () => {
+        try {
+          const b = await fetch("/api/bootstrap", { cache: "no-store" }).then((r) => r.json());
+          if (b && b.version) {
+            clearInterval(poll);
+            window.location.reload();
+          }
+        } catch {}
+      }, 1500);
+    } else {
+      if (btn) { btn.disabled = false; btn.textContent = "⬇ 1-CLICK UPDATE & RESTART"; }
+      toast(res.error || "Update failed");
     }
   });
 
