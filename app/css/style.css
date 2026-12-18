@@ -732,11 +732,11 @@ body.popout #btn-popout {
 .mfd-btn {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(22, 37, 56, 0.94), rgba(10, 18, 30, 0.96));
-  color: var(--text);
+  background: linear-gradient(180deg, rgba(16, 26, 40, 0.88), rgba(8, 14, 24, 0.96));
+  color: rgba(215, 228, 242, 0.82);
   border: 1px solid var(--panel-border);
   border-radius: 6px;
-  padding: 14px 10px 11px;
+  padding: 15px 10px 11px;
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.8px;
@@ -753,16 +753,17 @@ body.popout #btn-popout {
   content: "";
   position: absolute;
   top: 0;
-  left: 18%;
-  right: 18%;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background: rgba(127, 155, 181, 0.28);
+  left: 14%;
+  right: 14%;
+  height: 4px;
+  border-radius: 0 0 4px 4px;
+  background: rgba(127, 155, 181, 0.22);
   transition: all 0.15s ease;
 }
 .mfd-btn:hover {
   border-color: var(--accent);
   box-shadow: 0 0 14px var(--accent-soft);
+  color: #ffffff;
 }
 .mfd-btn:active {
   transform: scale(0.97);
@@ -773,32 +774,47 @@ body.popout #btn-popout {
   transform: scale(0.97);
 }
 .mfd-btn.active {
-  border-color: rgba(34, 197, 94, 0.75);
-  background: linear-gradient(180deg, rgba(22, 62, 46, 0.55), rgba(10, 26, 22, 0.92));
-  color: #bbf7d0;
-  box-shadow: inset 0 0 14px rgba(34, 197, 94, 0.14);
+  border-color: #22c55e;
+  background: linear-gradient(180deg, rgba(22, 101, 52, 0.62), rgba(10, 40, 24, 0.94));
+  color: #ecfdf5;
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.32), inset 0 0 18px rgba(34, 197, 94, 0.22);
 }
 .mfd-btn.active::before {
   background: #4ade80;
-  box-shadow: 0 0 8px #4ade80;
+  box-shadow: 0 0 12px #4ade80;
+}
+.mfd-btn.active:not(.emote-tile)::after {
+  content: "● ON";
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #4ade80;
+  text-shadow: 0 0 6px rgba(74, 222, 128, 0.8);
+  pointer-events: none;
 }
 .mfd-btn.warn {
-  border-color: rgba(245, 158, 11, 0.8);
-  background: linear-gradient(180deg, rgba(68, 44, 14, 0.6), rgba(24, 18, 10, 0.92));
-  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.9);
+  background: linear-gradient(180deg, rgba(92, 56, 12, 0.65), rgba(32, 20, 8, 0.94));
+  color: #fef3c7;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.22), inset 0 0 12px rgba(245, 158, 11, 0.16);
 }
 .mfd-btn.warn::before {
   background: #fbbf24;
-  box-shadow: 0 0 8px #fbbf24;
+  box-shadow: 0 0 10px #fbbf24;
 }
 .mfd-btn.danger {
-  border-color: rgba(239, 68, 68, 0.85);
-  background: linear-gradient(180deg, rgba(72, 20, 24, 0.65), rgba(26, 10, 12, 0.92));
-  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.9);
+  background: linear-gradient(180deg, rgba(96, 22, 26, 0.72), rgba(34, 10, 12, 0.94));
+  color: #fee2e2;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.25), inset 0 0 12px rgba(239, 68, 68, 0.18);
 }
 .mfd-btn.danger::before {
   background: #f87171;
-  box-shadow: 0 0 8px #f87171;
+  box-shadow: 0 0 10px #f87171;
 }
 .mfd-sub {
   font-family: var(--font-mono);
