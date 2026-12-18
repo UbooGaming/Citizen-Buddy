@@ -449,11 +449,20 @@ export function mountFlight(container, api) {
 
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
+    const act = btn.dataset.action;
     if (btn.dataset.pwrPreset) {
       const lbl = container.querySelector("#fl-pwr-active");
       if (lbl) lbl.textContent = btn.dataset.pwrPreset;
+      container.querySelectorAll("[data-pwr-preset]").forEach((p) => p.classList.toggle("active", p === btn));
+    } else if (act === "scan_mode") {
+      const on = btn.dataset.toggled !== "1";
+      btn.dataset.toggled = on ? "1" : "0";
+      btn.classList.toggle("active", on);
+    } else {
+      btn.classList.add("tap-flash");
+      setTimeout(() => btn.classList.remove("tap-flash"), 220);
     }
-    api.triggerAction(btn.dataset.action);
+    api.triggerAction(act);
   });
 }
 

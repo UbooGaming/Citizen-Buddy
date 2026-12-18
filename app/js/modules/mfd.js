@@ -1026,12 +1026,32 @@ export function mountMfd(container, api) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action_id: "custom", keybind: customBtn.dataset.customKeybind }),
       }).then((r) => r.json());
+      if (res.ok !== false) {
+        // Visual ON/OFF toggle for every deck & custom button (pulse for one-shot triggers)
+        const txt = (customBtn.textContent || "").toUpperCase();
+        const isOneShot = /ACCEPT|DECLINE|PING|EXIT|RESPAWN|JETTISON|RESET|CYCLE|NEXT|PREV|WIPE|RELOAD|CONSUMABLE|MEDPEN/.test(txt);
+        if (isOneShot) {
+          customBtn.classList.add("tap-flash");
+          setTimeout(() => customBtn.classList.remove("tap-flash"), 240);
+        } else {
+          const nowOn = customBtn.dataset.toggled !== "1";
+          customBtn.dataset.toggled = nowOn ? "1" : "0";
+          customBtn.classList.toggle("active", nowOn);
+          const sub = customBtn.querySelector(".mfd-sub");
+          if (sub) {
+            if (!sub.dataset.origSub) sub.dataset.origSub = sub.textContent;
+            sub.textContent = `${nowOn ? "ON" : "OFF"} • ${sub.dataset.origSub}`;
+          }
+        }
+      }
       api.toast(res.message || res.error || "Keybind sent");
       return;
     }
 
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
+    btn.classList.add("tap-flash");
+    setTimeout(() => btn.classList.remove("tap-flash"), 220);
     api.triggerAction(btn.dataset.action);
   });
 

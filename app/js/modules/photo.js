@@ -212,6 +212,16 @@ export function mountPhoto(container, api) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action_id: "custom", keybind: camBtn.dataset.photoKeybind }),
     }).then((r) => r.json());
+    if (res.ok !== false) {
+      const nowOn = camBtn.dataset.toggled !== "1";
+      camBtn.dataset.toggled = nowOn ? "1" : "0";
+      camBtn.classList.toggle("active", nowOn);
+      const sub = camBtn.querySelector(".mfd-sub");
+      if (sub) {
+        if (!sub.dataset.origSub) sub.dataset.origSub = sub.textContent;
+        sub.textContent = `${nowOn ? "ON" : "OFF"} • ${sub.dataset.origSub}`;
+      }
+    }
     api.toast(res.message || res.error || "Camera command sent");
   });
 
