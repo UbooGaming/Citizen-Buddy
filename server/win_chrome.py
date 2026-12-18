@@ -156,14 +156,14 @@ def allow_firewall_rule_elevated(port: int = 8765) -> dict:
 def restart_as_admin() -> dict:
     """Relaunch Citizen Buddy with standard Windows UAC elevation so SendInput reaches elevated StarCitizen.exe."""
     root = Path(__file__).resolve().parent.parent
-    vbs = root / "Start Citizen Buddy.vbs"
-    if not vbs.is_file():
-        return {"ok": False, "error": "Start Citizen Buddy.vbs not found"}
+    launcher = root / "Start Citizen Buddy.cmd"
+    if not launcher.is_file():
+        return {"ok": False, "error": "Start Citizen Buddy.cmd not found"}
     ret = ctypes.windll.shell32.ShellExecuteW(
         None,
         "runas",
-        "wscript.exe",
-        f'//B //Nologo "{vbs}"',
+        "cmd.exe",
+        f'/c "{launcher}"',
         str(root),
         0,
     )
@@ -172,7 +172,14 @@ def restart_as_admin() -> dict:
     return {"ok": True, "restarting": True, "message": "Restarting Citizen Buddy with Administrator permission..."}
 
 
-def _startup_vbs_path() -> Path:
+def _startup_cmd_path() -> Path:
+    import os
+
+    appdata = os.environ.get("APPDATA") or str(Path.home())
+    return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "CitizenBuddy-Silent.cmd"
+
+
+def _legacy_startup_vbs_path() -> Path:
     import os
 
     appdata = os.environ.get("APPDATA") or str(Path.home())
@@ -180,13 +187,20 @@ def _startup_vbs_path() -> Path:
 
 
 def get_startup_status() -> dict:
-    p = _startup_vbs_path()
+    p = _startup_cmd_path()
     return {"ok": True, "enabled": p.is_file(), "path": str(p)}
 
 
 def set_startup_enabled(enabled: bool, port: int = 8765) -> dict:
-    """Enable/disable silent background launch when Windows starts (no admin required)."""
-    p = _startup_vbs_path()
+    """Enable/disable silent background launch when Windows starts (Smart App Control safe .cmd, no .vbs)."""
+    p = _startup_cmd_path()
+    legacy = _legacy_startup_vbs_path()
+    if legacy.is_file():
+        try:
+            legacy.unlink()
+        except OSError:
+            pass
+
     root = Path(__file__).resolve().parent.parent
     venv_pyw = root / ".venv" / "Scripts" / "pythonw.exe"
     if not venv_pyw.is_file():
@@ -200,14 +214,15 @@ def set_startup_enabled(enabled: bool, port: int = 8765) -> dict:
                 return {"ok": False, "enabled": True, "error": str(exc)}
         return {"ok": True, "enabled": False, "message": "Removed Citizen Buddy from Windows Startup"}
 
-    vbs = (
-        'Set sh = CreateObject("WScript.Shell")\n'
-        f'sh.CurrentDirectory = "{root}"\n'
-        f'sh.Run """{venv_pyw}"" ""{root}\\server\\run_silent.py"" {int(port)}", 0, False\n'
+    cmd_txt = (
+        "@echo off\n"
+        f'cd /d "{root}"\n'
+        f'start "" "{venv_pyw}" "{root}\\server\\run_silent.py" {int(port)}\n'
+        "exit /b 0\n"
     )
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(vbs, encoding="utf-8")
+        p.write_text(cmd_txt, encoding="utf-8")
         return {
             "ok": True,
             "enabled": True,

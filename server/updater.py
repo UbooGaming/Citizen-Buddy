@@ -42,7 +42,7 @@ TMP_DIR = DATA_DIR / "_update_tmp"
 
 # Only these paths are updated — user `data/` and `.venv/` are NEVER touched
 ALLOWED_TOP_DIRS = ("app", "server", "tools")
-ALLOWED_TOP_FILES = ("Start Citizen Buddy.vbs", "requirements.txt", "README.md")
+ALLOWED_TOP_FILES = ("Start Citizen Buddy.cmd", "requirements.txt", "README.md")
 
 
 def parse_version(tag: str) -> Tuple[int, ...]:
@@ -260,11 +260,11 @@ class AppUpdater:
     def _schedule_relaunch(self) -> None:
         def _go() -> None:
             time.sleep(0.8)
-            vbs = ROOT_DIR / "Start Citizen Buddy.vbs"
+            launcher = ROOT_DIR / "Start Citizen Buddy.cmd"
             try:
-                if vbs.exists() and os.name == "nt":
+                if launcher.exists() and os.name == "nt":
                     subprocess.Popen(
-                        ["wscript.exe", "//B", "//Nologo", str(vbs)],
+                        ["cmd.exe", "/c", str(launcher)],
                         cwd=str(ROOT_DIR),
                         creationflags=0x00000008 | 0x08000000,  # DETACHED_PROCESS | CREATE_NO_WINDOW
                         close_fds=True,
