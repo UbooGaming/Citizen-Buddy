@@ -94,20 +94,66 @@ export function mountNav(container, api) {
             <div style="display:flex; flex-direction:column; align-items:center; gap:10px; padding:6px 0;">
               <div class="kv-label" id="nav-target-label">SELECT A SAVED SPOT ON THE RIGHT TO START GUIDANCE</div>
 
-              <svg id="nav-compass-svg" width="210" height="210" viewBox="0 0 210 210">
-                <circle cx="105" cy="105" r="94" fill="rgba(6, 16, 28, 0.85)" stroke="var(--panel-border)" stroke-width="2" />
-                <circle cx="105" cy="105" r="82" fill="none" stroke="var(--accent)" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="5 5" />
-                <circle cx="105" cy="105" r="44" fill="none" stroke="var(--panel-border)" stroke-width="1" />
-                <text x="105" y="23" text-anchor="middle" fill="var(--accent)" font-size="11" font-weight="800" font-family="monospace">FWD</text>
-                <text x="191" y="109" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">R</text>
-                <text x="105" y="196" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">BACK</text>
-                <text x="19" y="109" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">L</text>
+              <div class="nav3d-stage">
+                <div class="nav3d-ring">
+                  <svg viewBox="0 0 220 220" width="220" height="220" class="nav3d-grid-svg">
+                    <defs>
+                      <radialGradient id="navHoloBg" cx="50%" cy="45%" r="55%">
+                        <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.22" />
+                        <stop offset="65%" stop-color="#071322" stop-opacity="0.72" />
+                        <stop offset="100%" stop-color="#040a12" stop-opacity="0.96" />
+                      </radialGradient>
+                    </defs>
+                    <circle cx="110" cy="110" r="102" fill="url(#navHoloBg)" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="2" />
+                    <circle cx="110" cy="110" r="84" fill="none" stroke="var(--accent)" stroke-opacity="0.32" stroke-width="1.4" stroke-dasharray="5 5" />
+                    <ellipse cx="110" cy="110" rx="84" ry="30" fill="none" stroke="var(--accent)" stroke-opacity="0.22" stroke-width="1" />
+                    <ellipse cx="110" cy="110" rx="30" ry="84" fill="none" stroke="var(--accent)" stroke-opacity="0.18" stroke-width="1" />
+                    <circle cx="110" cy="110" r="42" fill="none" stroke="var(--panel-border)" stroke-width="1" />
+                    <text x="110" y="21" text-anchor="middle" fill="var(--accent)" font-size="11" font-weight="800" font-family="monospace">FWD</text>
+                    <text x="202" y="114" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">R</text>
+                    <text x="110" y="207" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">BACK</text>
+                    <text x="18" y="114" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">L</text>
+                  </svg>
 
-                <g id="nav-arrow-rot" transform="rotate(0 105 105)" style="transition: transform 0.22s ease-out;">
-                  <polygon points="105,30 132,146 105,124 78,146" fill="var(--accent)" stroke="#ffffff" stroke-width="2" />
-                  <circle cx="105" cy="105" r="7" fill="#070d15" stroke="#ffffff" stroke-width="2" />
-                </g>
-              </svg>
+                  <!-- 3D Projected Shadow on the Radar Floor -->
+                  <div class="nav3d-shadow" id="nav-arrow-shadow"></div>
+
+                  <!-- True 3D Pitch + Yaw Faceted Holographic Arrow -->
+                  <div class="nav3d-arrow-wrap" id="nav-arrow-3d">
+                    <svg viewBox="0 0 140 160" width="136" height="156" class="nav3d-arrow-svg">
+                      <defs>
+                        <linearGradient id="facetLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+                          <stop offset="32%" stop-color="var(--accent)" stop-opacity="1" />
+                          <stop offset="100%" stop-color="#0f2942" stop-opacity="0.95" />
+                        </linearGradient>
+                        <linearGradient id="facetRight" x1="100%" y1="0%" x2="0%" y2="100%">
+                          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.92" />
+                          <stop offset="55%" stop-color="#0b1d30" stop-opacity="0.96" />
+                          <stop offset="100%" stop-color="#050d17" stop-opacity="1" />
+                        </linearGradient>
+                        <linearGradient id="facetBase" x1="0%" y1="0%" x2="0%" y2="100%">
+                          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.85" />
+                          <stop offset="100%" stop-color="#040910" stop-opacity="0.95" />
+                        </linearGradient>
+                      </defs>
+                      <!-- 3D Extruded Depth Sidewall -->
+                      <polygon points="70,18 118,136 70,114 22,136" transform="translate(0,10)" fill="rgba(4,10,18,0.88)" stroke="var(--accent)" stroke-opacity="0.45" stroke-width="1.2" />
+                      <!-- Left Illuminated Facet -->
+                      <polygon points="70,12 70,108 22,132" fill="url(#facetLeft)" stroke="rgba(255,255,255,0.85)" stroke-width="1.4" stroke-linejoin="round" />
+                      <!-- Right Shaded Facet -->
+                      <polygon points="70,12 118,132 70,108" fill="url(#facetRight)" stroke="var(--accent)" stroke-width="1.4" stroke-linejoin="round" />
+                      <!-- Tail Bevel -->
+                      <polygon points="70,108 118,132 70,122 22,132" fill="url(#facetBase)" stroke="rgba(255,255,255,0.4)" stroke-width="1" />
+                      <!-- Glowing Center Specular Spine -->
+                      <line x1="70" y1="14" x2="70" y2="108" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.9" />
+                      <!-- Core Pivot Jewel -->
+                      <circle cx="70" cy="84" r="7" fill="#07101c" stroke="#ffffff" stroke-width="2" />
+                      <circle cx="70" cy="84" r="3" fill="var(--accent)" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
 
               <div class="verdict-pill verdict-ok" id="nav-steer-pill" style="min-width:220px; font-size:1rem;">
                 READY FOR TARGET
@@ -242,7 +288,10 @@ export function mountNav(container, api) {
     container.querySelector("#nav-dist-big").textContent = "—";
     container.querySelector("#nav-vert-big").textContent = "—";
     container.querySelector("#nav-hdg-big").textContent = "—";
-    container.querySelector("#nav-arrow-rot")?.setAttribute("transform", "rotate(0 105 105)");
+    const a3d = container.querySelector("#nav-arrow-3d");
+    if (a3d) a3d.style.transform = "rotateX(28deg) rotateZ(0deg) translateZ(14px)";
+    const sh = container.querySelector("#nav-arrow-shadow");
+    if (sh) sh.style.transform = "rotateZ(0deg)";
     api.toast("Navigation stopped");
   });
 
@@ -360,10 +409,11 @@ export function updateNav(container, state) {
     }
   }
 
-  // Update Big Live Guidance Arrow + Distance + Vertical + Bearing
+  // Update Big Live 3D Guidance Arrow (Yaw + Pitch) + Distance + Vertical + Bearing
   if (container._navTarget) {
     const tgt = container._navTarget;
-    const arrowRot = container.querySelector("#nav-arrow-rot");
+    const arrow3d = container.querySelector("#nav-arrow-3d");
+    const arrowShadow = container.querySelector("#nav-arrow-shadow");
     const steerEl = container.querySelector("#nav-steer-pill");
     const distEl = container.querySelector("#nav-dist-big");
     const vertEl = container.querySelector("#nav-vert-big");
@@ -374,12 +424,21 @@ export function updateNav(container, state) {
       const dx = tgt.x - container._livePos.x;
       const dy = tgt.y - container._livePos.y;
       const dz = tgt.z - container._livePos.z;
-      const dist3d = Math.hypot(dx, dy, dz);
+      const horiz = Math.hypot(dx, dy);
+      const dist3d = Math.hypot(horiz, dz);
       const targetBearing = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
       const hasVec = container._moveHeadingDeg !== null;
       const arrowDeg = hasVec ? (targetBearing - container._moveHeadingDeg + 360) % 360 : targetBearing;
+      // 3D Pitch angle: climbs smoothly toward viewer when target is above, dips down when below
+      const pitchAngle = Math.max(-42, Math.min(42, Math.atan2(dz, Math.max(1, horiz)) * 180 / Math.PI));
+      const tiltX = Math.round(28 - pitchAngle * 0.85);
 
-      if (arrowRot) arrowRot.setAttribute("transform", `rotate(${Math.round(arrowDeg)} 105 105)`);
+      if (arrow3d) {
+        arrow3d.style.transform = `rotateX(${tiltX}deg) rotateZ(${Math.round(arrowDeg)}deg) translateZ(${Math.round(14 + pitchAngle * 0.3)}px)`;
+      }
+      if (arrowShadow) {
+        arrowShadow.style.transform = `rotateZ(${Math.round(arrowDeg)}deg)`;
+      }
       if (distEl) distEl.textContent = dist3d < 150 ? "ARRIVED!" : fmtDist(dist3d);
       if (vertEl) {
         vertEl.textContent = Math.abs(dz) < 35 ? "● LEVEL" : dz > 0 ? `▲ +${fmtDist(dz)}` : `▼ -${fmtDist(dz)}`;

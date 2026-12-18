@@ -1351,3 +1351,48 @@ body.tablet-max .topbar {
   padding-top: 10px;
   border-top: 1px solid var(--panel-border);
 }
+
+/* 3D Holographic NAV Guidance Arrow */
+.nav3d-stage {
+  perspective: 580px;
+  width: 224px;
+  height: 224px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nav3d-ring {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  transform-style: preserve-3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nav3d-grid-svg {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 0 14px var(--accent-soft));
+}
+.nav3d-shadow {
+  position: absolute;
+  width: 56px;
+  height: 92px;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.72), transparent 72%);
+  filter: blur(5px);
+  transform: rotateZ(0deg);
+  transition: transform 0.22s ease-out;
+  pointer-events: none;
+}
+.nav3d-arrow-wrap {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateX(28deg) rotateZ(0deg) translateZ(14px);
+  transition: transform 0.22s ease-out;
+  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 14px var(--accent-soft));
+  pointer-events: none;
+}
+.nav3d-arrow-svg {
+  display: block;
+}
