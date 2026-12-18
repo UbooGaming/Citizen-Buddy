@@ -211,11 +211,13 @@ function handleStateUpdate(state) {
 
   const shipEl = document.getElementById("top-ship-name");
   if (shipEl) {
-    shipEl.textContent = !isLive
+    const txt = !isLive
       ? "Launch Star Citizen to connect"
       : t.context_mode === "onfoot"
         ? `ON FOOT • ${t.character.location}`
         : `${t.ship.name}`;
+    shipEl.textContent = txt;
+    shipEl.title = txt;
   }
 
   // Warnings banner

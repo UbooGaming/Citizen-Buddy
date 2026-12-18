@@ -276,7 +276,7 @@ body.popout #btn-popout {
 .ship-pill {
   font-size: 0.82rem;
   color: var(--muted);
-  max-width: 240px;
+  max-width: 420px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
