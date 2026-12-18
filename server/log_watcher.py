@@ -22,6 +22,14 @@ UPDATE_SHARD_RE = re.compile(r"New Shard Id:\s*([A-Za-z0-9_\-]+)", re.IGNORECASE
 ZONE_RE = re.compile(r"(?:RequestLocationInventory|Zone|Location|ObjectContainer)[=:\s\"'\[]+([A-Za-z0-9_\- ]{3,48})", re.IGNORECASE)
 DEATH_RE = re.compile(r"<Actor Death> CActor::Kill: '([^']+)' \[.*?\] in zone '([^']+)' killed by '([^']+)' \[.*?\] using '([^']+)'", re.IGNORECASE)
 DESTROY_RE = re.compile(r"<Vehicle Destruction> CVehicle::OnAdvanceDestroyLevel: Vehicle '([^']+)' .*? in zone '([^']+)' .*? caused by '([^']+)'", re.IGNORECASE)
+DESTROY_410_RE = re.compile(
+    r"<Vehicle Destroyed>\s*Vehicle\s+'([^']+)'\s*\[[^\]]*\]\s*class\s+'([^']+)'.*?destroyed:\s*reason\s*\[([^\]]*)\]\s*level\s*\[[^\]]*\]\s*->\s*\[(\d+)\].*?killer\s+'([^']+)'",
+    re.IGNORECASE,
+)
+ACTOR_DEAD_410_RE = re.compile(
+    r"<\[ActorState\]\s*Dead>.*?Actor\s+'([^']+)'\s*\[[^\]]*\].*?ejected\s+from\s+zone\s+'([^']+)'",
+    re.IGNORECASE,
+)
 SPAWN_RE = re.compile(r"<Spawn Flow>.*?player '([^']+)'", re.IGNORECASE)
 MISSION_RE = re.compile(r"(?:Mission|Contract)\s+(?:Accepted|Completed|Failed|Updated|Shared)[^\r\n]{0,120}", re.IGNORECASE)
 
@@ -110,6 +118,7 @@ class GameLogWatcher:
         self.events: Deque[Dict[str, Any]] = deque(maxlen=150)
         self.kill_feed: Deque[Dict[str, Any]] = deque(maxlen=80)
         self.contracts: List[Dict[str, Any]] = []
+        self._last_ship_killer: Dict[str, tuple[str, str]] = {}
         self._file_pos: int = 0
         self._stop = False
 
@@ -212,6 +221,64 @@ class GameLogWatcher:
                 "combat",
                 f"{victim} incapacitated by {killer}",
                 f"Zone: {zone} • Weapon: {weapon}",
+                ts_short,
+            )
+            return
+
+        vm410 = DESTROY_410_RE.search(line)
+        if vm410:
+            veh_id, veh_cls, reason, lvl, killer = vm410.groups()
+            self.vehicle_destructions += 1
+            me = self.player_handle.lower()
+            clean_cls = veh_cls.replace("_", " ")
+            soft = lvl == "1"
+            self._last_ship_killer[veh_id] = (killer, clean_cls)
+            is_my_kill = killer.lower() == me
+            if is_my_kill:
+                self.kills += 1
+            self.kill_feed.appendleft(
+                {
+                    "time": ts_short,
+                    "kind": "kill" if is_my_kill else "ship",
+                    "killer": killer,
+                    "victim": f"{clean_cls} ({'Soft Death' if soft else 'Destroyed'})",
+                    "weapon": reason or "Combat",
+                    "zone": format_zone_name(self.last_zone),
+                    "involves_me": is_my_kill,
+                }
+            )
+            self._push_event(
+                "ship",
+                f"{clean_cls} destroyed by {killer}",
+                f"Reason: {reason} • Level {lvl}",
+                ts_short,
+            )
+            return
+
+        ad410 = ACTOR_DEAD_410_RE.search(line)
+        if ad410:
+            victim, zone_id = ad410.groups()
+            me = self.player_handle.lower()
+            is_my_death = victim.lower() == me
+            killer, ship_cls = self._last_ship_killer.get(zone_id, ("Unknown", zone_id.replace("_", " ")))
+            is_my_kill = killer.lower() == me and not is_my_death
+            if is_my_death:
+                self.deaths += 1
+            self.kill_feed.appendleft(
+                {
+                    "time": ts_short,
+                    "kind": "death" if is_my_death else ("kill" if is_my_kill else "nearby"),
+                    "killer": killer,
+                    "victim": victim,
+                    "weapon": ship_cls,
+                    "zone": format_zone_name(self.last_zone),
+                    "involves_me": is_my_death or is_my_kill,
+                }
+            )
+            self._push_event(
+                "combat",
+                f"{victim} killed by {killer}",
+                f"Ship: {ship_cls}",
                 ts_short,
             )
             return
