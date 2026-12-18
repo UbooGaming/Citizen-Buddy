@@ -247,7 +247,7 @@ export function mountSettings(container, api, bootstrap) {
           <div class="panel">
             <div class="panel-head">
               <span class="panel-title">Quick Telemetry Setup Tutorial (3 Steps)</span>
-              <span class="badge badge-live">READ FIRST</span>
+              <button class="btn btn-sm btn-ok" id="set-open-wizard">🧭 OPEN SETUP WIZARD</button>
             </div>
             <div class="col" style="gap:6px; font-size:0.8rem;">
               <div class="list-item" style="padding:7px 10px;">
@@ -494,6 +494,10 @@ export function mountSettings(container, api, bootstrap) {
       }, 2500);
     });
   }
+
+  container.querySelector("#set-open-wizard")?.addEventListener("click", () => {
+    api.openOnboarding?.();
+  });
 
   // Star Citizen folder detection & USER.cfg toggle
   container.querySelector("#set-rescan").addEventListener("click", async () => {

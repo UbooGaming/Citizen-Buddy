@@ -198,6 +198,114 @@
     </div>
   </div>
 
+  <!-- First-Run Interactive Onboarding Setup Wizard Modal -->
+  <div id="onboarding-modal" class="onb-backdrop hidden" role="dialog" aria-modal="true" aria-label="Citizen Buddy First-Time Setup">
+    <div class="onb-card">
+      <div class="onb-head">
+        <div class="row" style="gap:10px; align-items:center;">
+          <img src="/img/logo.svg" alt="Citizen Buddy" style="width:30px; height:30px;" />
+          <div>
+            <div style="font-weight:800; font-size:1.05rem; letter-spacing:1.2px; color:var(--accent);">WELCOME TO CITIZEN BUDDY</div>
+            <div class="muted" style="font-size:0.75rem;" id="onb-step-subtitle">Step 1 of 3 — Quick Setup</div>
+          </div>
+        </div>
+        <button class="mini-btn" id="onb-skip-top" title="Hide for now (you can reopen anytime in SETUP → Game Connection)">SKIP FOR NOW ✕</button>
+      </div>
+
+      <div class="onb-steps-bar">
+        <span class="onb-pip active" data-onb-pip="1">1. LOOK</span>
+        <span class="onb-pip" data-onb-pip="2">2. STAR CITIZEN</span>
+        <span class="onb-pip" data-onb-pip="3">3. TABLET &amp; GO</span>
+      </div>
+
+      <!-- Step 1: Pick Your Look -->
+      <div class="onb-pane" data-onb-pane="1">
+        <p class="muted" style="font-size:0.84rem; margin:0 0 10px;">
+          Let's get your live cockpit dashboard ready in under 60 seconds. First, pick a color theme (instant preview — you can customize colors &amp; profiles anytime):
+        </p>
+        <div class="col" style="gap:8px;">
+          <div>
+            <div class="kv-label">Cockpit Theme</div>
+            <select class="select" id="onb-theme" style="margin-top:4px;">
+              <option value="ramp">★ I Love RAMP (Animated Midnight &amp; Orange)</option>
+              <option value="aegis">Deep Space Cyan</option>
+              <option value="rsi">Cobalt Night</option>
+              <option value="drake">Industrial Amber</option>
+              <option value="anvil">Tactical Emerald</option>
+              <option value="crusader">Nebula Violet</option>
+              <option value="stealth">Stealth Monochrome</option>
+              <option value="cb-rg">Color-Blind Safe: Red-Green</option>
+              <option value="cb-by">Color-Blind Safe: Blue-Yellow</option>
+              <option value="cb-hc">High Contrast</option>
+            </select>
+          </div>
+          <div class="list-item" style="padding:9px 12px; font-size:0.8rem;">
+            <strong>What Citizen Buddy does:</strong> Live Star Citizen Flight &amp; On-Foot gauges, Touch Controls, Macros, Emotes, Sub-Targeting, Voice Control, Lossless 4K PNG Photo Mode, Live Server FPS, Mining Overlay, and Tablet/Phone remote control!
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Star Citizen Telemetry & Keybinds -->
+      <div class="onb-pane hidden" data-onb-pane="2">
+        <div class="col" style="gap:10px;">
+          <div class="list-item contract" style="padding:10px 12px;">
+            <div class="kv-row" style="gap:8px; flex-wrap:wrap;">
+              <div>
+                <strong>A. Enable Star Citizen Live Telemetry</strong>
+                <div class="muted" id="onb-sc-detect" style="font-size:0.78rem; margin-top:2px;">Checking for Star Citizen folder...</div>
+              </div>
+              <button class="btn btn-ok btn-sm" id="onb-enable-telem">1-CLICK ENABLE TELEMETRY</button>
+            </div>
+          </div>
+
+          <div class="list-item" style="padding:10px 12px;">
+            <div class="kv-row" style="gap:8px; flex-wrap:wrap;">
+              <div>
+                <strong>B. Sync Your Custom Keybinds (Optional)</strong>
+                <div class="muted" id="onb-kb-status" style="font-size:0.78rem; margin-top:2px;">Reads your custom keyboard binds from <code>actionmaps.xml</code>.</div>
+              </div>
+              <button class="btn btn-sm" id="onb-sync-kb">🔄 SYNC SC KEYBINDS</button>
+            </div>
+          </div>
+
+          <div class="list-item ship" style="padding:10px 12px; font-size:0.8rem;">
+            <strong>⚠ IMPORTANT — Launch Order:</strong><br/>
+            Always open <strong>Citizen Buddy FIRST</strong>, then launch <strong>Star Citizen</strong>. If Star Citizen was already open before you clicked Enable Telemetry, restart Star Citizen once so telemetry connects cleanly. If SC runs as Administrator, click <strong>🛡 Enable Controls</strong> in the top bar.
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Tablet / Phone & Done -->
+      <div class="onb-pane hidden" data-onb-pane="3">
+        <div class="col" style="gap:10px;">
+          <div class="list-item" style="padding:10px 12px;">
+            <div class="kv-row" style="gap:8px; flex-wrap:wrap;">
+              <div>
+                <strong>Optional: Use on a Tablet or Phone (Zero Install)</strong>
+                <div class="muted" style="font-size:0.78rem; margin-top:2px;">
+                  Open <code id="onb-lan-url">http://...</code> on any tablet/phone on your Wi-Fi — or scan the QR code under <strong>SETUP → Tablet &amp; Phone</strong>.
+                </div>
+              </div>
+              <button class="btn btn-sm" id="onb-allow-fw">ALLOW TABLET FIREWALL</button>
+            </div>
+          </div>
+
+          <div class="list-item contract" style="padding:10px 12px; font-size:0.8rem;">
+            <strong>Need this guide again later?</strong><br/>
+            You can reopen this Setup Wizard anytime under <strong>SETUP → GAME CONNECTION → 🧭 OPEN SETUP WIZARD</strong>.
+          </div>
+        </div>
+      </div>
+
+      <div class="onb-foot">
+        <button class="btn btn-sm hidden" id="onb-back">← BACK</button>
+        <div style="flex:1;"></div>
+        <button class="btn btn-ok" id="onb-next">NEXT →</button>
+        <button class="btn btn-ok hidden" id="onb-finish">✓ I'M ALL SET — LAUNCH COCKPIT</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toast-root" class="toast-root"></div>
 

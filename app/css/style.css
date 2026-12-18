@@ -1287,3 +1287,67 @@ body.tablet-max .topbar {
   background: var(--panel-border);
   margin: 3px 6px;
 }
+
+/* First-Run Interactive Onboarding Modal */
+.onb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(3, 8, 15, 0.84);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.onb-card {
+  width: 100%;
+  max-width: 600px;
+  background: linear-gradient(180deg, rgba(13, 23, 38, 0.99), rgba(7, 13, 22, 0.99));
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), 0 0 28px var(--accent-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.onb-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.onb-steps-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.onb-pip {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--panel-border);
+  color: var(--muted);
+}
+.onb-pip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.onb-pip.done {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.6);
+  color: var(--ok);
+}
+.onb-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--panel-border);
+}

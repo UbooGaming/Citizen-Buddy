@@ -180,6 +180,7 @@ const api = {
   toast,
   triggerAction,
   updateSettings: updateSettingsRemote,
+  openOnboarding: () => openOnboardingModal(1),
   applyRemoteSettings: (newSettings) => {
     if (newSettings && typeof newSettings === "object") {
       settings = { ...settings, ...newSettings };
@@ -347,6 +348,8 @@ function connectWebSocket() {
   };
 }
 
+let openOnboardingModal = () => {};
+
 async function init() {
   bootstrapData = await fetch("/api/bootstrap").then((r) => r.json());
   settings = bootstrapData.settings || {};
@@ -371,6 +374,112 @@ async function init() {
       setActiveTab("settings");
       panes.settings._switchSection?.("tablet");
     });
+  }
+
+  // Interactive First-Run Onboarding Setup Wizard Modal
+  const onbModal = document.getElementById("onboarding-modal");
+  let onbStep = 1;
+  const setOnbStep = (step) => {
+    onbStep = Math.max(1, Math.min(3, step));
+    const titles = {
+      1: "Step 1 of 3 — Pick Your Cockpit Theme",
+      2: "Step 2 of 3 — Connect Star Citizen & Sync Keybinds",
+      3: "Step 3 of 3 — Tablet Access & Ready to Fly",
+    };
+    const sub = document.getElementById("onb-step-subtitle");
+    if (sub) sub.textContent = titles[onbStep] || "";
+    onbModal?.querySelectorAll("[data-onb-pane]").forEach((p) => {
+      p.classList.toggle("hidden", Number(p.dataset.onbPane) !== onbStep);
+    });
+    onbModal?.querySelectorAll("[data-onb-pip]").forEach((pip) => {
+      const n = Number(pip.dataset.onbPip);
+      pip.classList.toggle("active", n === onbStep);
+      pip.classList.toggle("done", n < onbStep);
+    });
+    document.getElementById("onb-back")?.classList.toggle("hidden", onbStep === 1);
+    document.getElementById("onb-next")?.classList.toggle("hidden", onbStep === 3);
+    document.getElementById("onb-finish")?.classList.toggle("hidden", onbStep !== 3);
+  };
+
+  openOnboardingModal = (startStep = 1) => {
+    if (!onbModal) return;
+    const themeSel = document.getElementById("onb-theme");
+    if (themeSel) themeSel.value = settings.theme || "ramp";
+    const lanEl = document.getElementById("onb-lan-url");
+    if (lanEl) lanEl.textContent = bootstrapData.lan_url || "";
+    const scInfo = document.getElementById("onb-sc-detect");
+    const scBtn = document.getElementById("onb-enable-telem");
+    const inst = (bootstrapData.installations || [])[0];
+    if (inst) {
+      const on = !!(inst.telemetry && inst.telemetry.enabled);
+      if (scInfo) scInfo.innerHTML = on
+        ? `✅ <strong>${inst.channel}</strong> detected — Telemetry is already ENABLED!`
+        : `Detected <strong>${inst.channel}</strong> (${inst.path}). Click to enable in <code>USER.cfg</code>.`;
+      if (scBtn) {
+        scBtn.textContent = on ? "✓ TELEMETRY ENABLED" : "1-CLICK ENABLE TELEMETRY";
+        scBtn.disabled = on;
+      }
+    } else if (scInfo) {
+      scInfo.textContent = "No Star Citizen folder auto-detected yet — you can add your path in SETUP → Game Connection.";
+    }
+    const kbSt = document.getElementById("onb-kb-status");
+    if (kbSt && bootstrapData.keybinds && bootstrapData.keybinds.imported_count) {
+      kbSt.textContent = `✅ Auto-synced ${bootstrapData.keybinds.imported_count} custom keybind(s) from actionmaps.xml!`;
+    }
+    setOnbStep(startStep);
+    onbModal.classList.remove("hidden");
+  };
+
+  const closeOnboarding = async (markDone = true) => {
+    onbModal?.classList.add("hidden");
+    if (markDone) {
+      await updateSettingsRemote({ onboarding_done: true });
+      toast("Setup complete! Reopen anytime under SETUP → Game Connection → Open Setup Wizard.");
+    }
+  };
+
+  document.getElementById("onb-theme")?.addEventListener("change", (e) => {
+    updateSettingsRemote({ theme: e.target.value });
+  });
+  document.getElementById("onb-enable-telem")?.addEventListener("click", async () => {
+    const inst = (bootstrapData.installations || [])[0];
+    if (!inst) {
+      onbModal?.classList.add("hidden");
+      setActiveTab("settings");
+      panes.settings._switchSection?.("game");
+      return;
+    }
+    const res = await fetch("/api/telemetry/toggle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel_path: inst.path, enable: true }),
+    }).then((r) => r.json());
+    if (res.ok) {
+      const scInfo = document.getElementById("onb-sc-detect");
+      const scBtn = document.getElementById("onb-enable-telem");
+      if (scInfo) scInfo.innerHTML = `✅ <strong>Telemetry ENABLED</strong> for ${inst.channel}! Restart Star Citizen once.`;
+      if (scBtn) { scBtn.textContent = "✓ TELEMETRY ENABLED"; scBtn.disabled = true; }
+      toast(`Telemetry ENABLED for ${inst.channel}!`);
+    }
+  });
+  document.getElementById("onb-sync-kb")?.addEventListener("click", async () => {
+    const res = await fetch("/api/keybinds/sync", { method: "POST" }).then((r) => r.json());
+    const kbSt = document.getElementById("onb-kb-status");
+    if (kbSt) kbSt.textContent = res.ok ? `✅ ${res.message}` : (res.error || "Could not sync");
+    toast(res.message || res.error || "Keybinds synced");
+  });
+  document.getElementById("onb-allow-fw")?.addEventListener("click", async () => {
+    const res = await fetch("/api/network/allow-firewall", { method: "POST" }).then((r) => r.json());
+    toast(res.message || res.error || "Firewall prompt opened");
+  });
+  document.getElementById("onb-back")?.addEventListener("click", () => setOnbStep(onbStep - 1));
+  document.getElementById("onb-next")?.addEventListener("click", () => setOnbStep(onbStep + 1));
+  document.getElementById("onb-finish")?.addEventListener("click", () => closeOnboarding(true));
+  document.getElementById("onb-skip-top")?.addEventListener("click", () => closeOnboarding(true));
+
+  // Automatically show the First-Run Onboarding Wizard for brand-new users (not in popout windows)
+  if (!isPopout && !settings.onboarding_done) {
+    openOnboardingModal(1);
   }
 
   // Guided 3-Step First-Time Setup Tutorial (shown while waiting for SC unless dismissed)
