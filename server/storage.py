@@ -77,6 +77,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "auto_switch": True,        # Auto-switch Flight / On-Foot / Ground tab
     "cockpit_lock": False,      # Lock MFD buttons against accidental taps
     "grpc_address": "127.0.0.1:2942",
+    "telemetry_passphrase": "",
     "extra_sc_roots": [],
     "active_channel_path": "",
     "onboarding_done": False,

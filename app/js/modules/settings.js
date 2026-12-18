@@ -275,6 +275,13 @@ export function mountSettings(container, api, bootstrap) {
               <input class="input" id="set-add-root" placeholder="Missing a folder? Paste your StarCitizen path here..." style="flex:1;" />
               <button class="btn btn-sm" id="set-add-root-btn">ADD FOLDER</button>
             </div>
+            <div class="row" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--panel-border); gap:8px; align-items:flex-end;">
+              <div style="flex:1;">
+                <div class="kv-label">Telemetry Passphrase (Alpha 5.0+ — Options → Comms, FOIP &amp; Head Tracking)</div>
+                <input class="input" id="set-telem-pass" type="password" value="${s.telemetry_passphrase || ""}" placeholder="Leave blank on Alpha 4.x • Paste passphrase on Alpha 5.0+" style="margin-top:3px;" />
+              </div>
+              <button class="btn btn-sm btn-ok" id="set-save-pass">SAVE PASSPHRASE</button>
+            </div>
           </div>
 
           <div class="panel">
@@ -651,6 +658,12 @@ export function mountSettings(container, api, bootstrap) {
   container.querySelector("#sd-restart")?.addEventListener("click", async () => {
     const res = await fetch("/api/streamdeck/restart", { method: "POST" }).then((r) => r.json());
     api.toast(res.message || res.error || "Stream Deck restarted");
+  });
+
+  container.querySelector("#set-save-pass")?.addEventListener("click", async () => {
+    const val = (container.querySelector("#set-telem-pass")?.value || "").trim();
+    await api.updateSettings({ telemetry_passphrase: val });
+    api.toast(val ? "Telemetry Passphrase saved — reconnecting..." : "Telemetry Passphrase cleared");
   });
 
   container.querySelector("#set-sync-kb")?.addEventListener("click", async () => {

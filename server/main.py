@@ -113,7 +113,10 @@ def get_lan_ip() -> str:
 
 # Global runtime services
 settings_state: Dict[str, Any] = load_settings()
-grpc_client = SCGrpcTelemetryClient(address=settings_state.get("grpc_address", "127.0.0.1:2942"))
+grpc_client = SCGrpcTelemetryClient(
+    address=settings_state.get("grpc_address", "127.0.0.1:2942"),
+    passphrase=settings_state.get("telemetry_passphrase", ""),
+)
 log_watcher = GameLogWatcher()
 demo_sim = DemoSimulator()
 displayinfo_reader = DisplayInfoReader()
@@ -233,14 +236,17 @@ def build_state_payload() -> Dict[str, Any]:
 
     if use_live:
         telemetry = dict(grpc_client.latest_normalized)
-        telemetry["contracts"] = list(log_watcher.contracts)
+        if not telemetry.get("contracts"):
+            telemetry["contracts"] = list(log_watcher.contracts)
     else:
         telemetry = _offline_telemetry()
 
     # Merge player handle / shard / zone from Game.log when available
     log_snap = log_watcher.snapshot()
-    if log_snap["last_zone"] != "—" and telemetry["source"] == "LIVE":
-        if telemetry["character"]["location"] in ("", "Stanton System"):
+    if telemetry["source"] == "LIVE":
+        if telemetry["character"].get("player_name") and log_snap["player_handle"] == "Citizen":
+            log_snap["player_handle"] = telemetry["character"]["player_name"]
+        if log_snap["last_zone"] != "—" and telemetry["character"]["location"] in ("", "Stanton System"):
             telemetry["character"]["location"] = log_snap["last_zone"]
 
     return {
@@ -536,6 +542,7 @@ async def api_save_settings(req: SettingsUpdateReq) -> Dict[str, Any]:
     settings_state.clear()
     settings_state.update(updated)
     grpc_client.set_address(settings_state.get("grpc_address", "127.0.0.1:2942"))
+    grpc_client.set_passphrase(settings_state.get("telemetry_passphrase", ""))
     _apply_debug_logging()
     refresh_installations()
     return {"ok": True, "settings": settings_state}

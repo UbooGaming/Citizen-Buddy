@@ -382,13 +382,14 @@ export function mountFlight(container, api) {
     grid.innerHTML = items
       .map((it) => {
         const key = resolveCfgKey(it);
-        const isOn = !!cfgStates[it.id];
+        const hasLive = container._liveMfdFlags && (it.id in container._liveMfdFlags);
+        const isOn = hasLive ? !!container._liveMfdFlags[it.id] : !!cfgStates[it.id];
         return `
           <div class="mfd-btn ${isOn ? "active" : ""}" data-mfd-cfg-id="${it.id}" style="position:relative; min-height:58px; padding:10px 8px;">
             <button data-mfd-cfg-edit="${it.id}" title="Set Star Citizen keybind for ${it.label}"
               style="position:absolute; top:3px; right:4px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.72rem; padding:2px 4px;">✎</button>
             <span>${it.label}</span>
-            <span class="mfd-sub">${key ? `${isOn ? "ON" : "OFF"} • ${key}` : "TAP ✎ TO SET KEY"}</span>
+            <span class="mfd-sub">${key ? `${isOn ? "ON" : "OFF"} • ${key}` : (isOn ? "ON • LIVE" : "TAP ✎ TO SET KEY")}</span>
           </div>`;
       })
       .join("");
@@ -570,6 +571,17 @@ export function updateFlight(container, state) {
   setBar("fl-decoy-bar", (dec / 24) * 100, dec <= 5 ? "danger" : "warn");
   setText("fl-noise-cnt", `${noi}`);
   setBar("fl-noise-bar", (noi / 6) * 100, noi <= 1 ? "danger" : "");
+
+  // Sync live MFD Config flags directly from official SC Telemetry (3.2.8.2 + 4.1)
+  const mfdFlags = s.mfd_flags;
+  if (mfdFlags && typeof mfdFlags === "object") {
+    const fSig = JSON.stringify(mfdFlags);
+    if (fSig !== container._lastMfdFlagSig) {
+      container._lastMfdFlagSig = fSig;
+      container._liveMfdFlags = mfdFlags;
+      container._renderMfdCfg?.();
+    }
+  }
 
   // Sync live actionmaps.xml keybinds onto Flight quick controls
   const kb = (state.keybinds && state.keybinds.active_keybinds) || {};

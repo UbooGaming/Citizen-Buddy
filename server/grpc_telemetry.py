@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, List, Optional
 logger = logging.getLogger("citizen_buddy.grpc")
 
 TELEMETRY_METHOD = "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream"
-TRIGGER_ACTION_METHOD = "/sc.game.telemetry.v1.GameTelemetryService/TriggerGameActions"
+TRIGGER_ACTION_METHOD = "/sc.game.telemetry.v1.GameTelemetryService/TriggerGameAction"
 LIST_ACTIONS_METHOD = "/sc.game.telemetry.v1.GameTelemetryService/ListTriggerableActions"
 
 try:
@@ -170,8 +170,9 @@ def _encode_string_field(field_num: int, text: str) -> bytes:
 class SCGrpcTelemetryClient:
     """Resilient async client for Star Citizen's local gRPC TelemetryStream."""
 
-    def __init__(self, address: str = "127.0.0.1:2942") -> None:
+    def __init__(self, address: str = "127.0.0.1:2942", passphrase: str = "") -> None:
         self.address = address
+        self.passphrase = (passphrase or "").strip()
         self.connected = False
         self.last_error: Optional[str] = None
         self.last_packet_ts: float = 0.0
@@ -181,6 +182,8 @@ class SCGrpcTelemetryClient:
         self.triggerable_actions: List[Dict[str, Any]] = []
         self.latest_raw: Dict[str, Any] = {}
         self.latest_normalized: Dict[str, Any] = {}
+        self._last_contract: Optional[Dict[str, Any]] = None
+        self._last_contract_rev: int = -1
 
         self._stop = False
         self._channel: Optional[Any] = None
@@ -190,6 +193,17 @@ class SCGrpcTelemetryClient:
         if address and address != self.address:
             self.address = address
             self.connected = False
+
+    def set_passphrase(self, passphrase: str) -> None:
+        clean = (passphrase or "").strip()
+        if clean != self.passphrase:
+            self.passphrase = clean
+            self.connected = False
+
+    def _auth_metadata(self) -> Optional[List[Tuple[str, str]]]:
+        if self.passphrase:
+            return [("authorization", f"Bearer {self.passphrase}")]
+        return None
 
     def set_callback(self, cb: Callable[[Dict[str, Any], Dict[str, Any]], None]) -> None:
         self._on_update = cb
@@ -239,6 +253,7 @@ class SCGrpcTelemetryClient:
             self.last_error = f"Waiting for Star Citizen on {self.address}"
             return
 
+        meta = self._auth_metadata()
         # Try fetching ListTriggerableActions (non-fatal if not supported on this build)
         try:
             list_rpc = channel.unary_unary(
@@ -246,7 +261,7 @@ class SCGrpcTelemetryClient:
                 request_serializer=lambda x: x,
                 response_deserializer=lambda x: x,
             )
-            raw_actions = await list_rpc(b"", timeout=2.0)
+            raw_actions = await list_rpc(b"", timeout=2.0, metadata=meta)
             decoded_actions = decode_wire(raw_actions)
             self.triggerable_actions = self._extract_wire_actions(decoded_actions)
         except Exception:
@@ -263,7 +278,7 @@ class SCGrpcTelemetryClient:
         logger.info("Connected LIVE to Star Citizen telemetry on %s", self.address)
 
         try:
-            async for raw_frame in stream_rpc(b""):
+            async for raw_frame in stream_rpc(b"", metadata=meta):
                 if self._stop:
                     break
                 decoded = decode_wire(raw_frame)
@@ -271,6 +286,15 @@ class SCGrpcTelemetryClient:
                 self.last_packet_ts = time.time()
                 self.frames_received += 1
                 norm = self.normalize_wire_frame(decoded)
+                # Cache revisioned Tracked Contract (6.2.7) across frames per types.proto
+                tc = norm.pop("_tracked_contract", None)
+                if tc and tc.get("details"):
+                    self._last_contract = tc["details"]
+                    self._last_contract_rev = tc.get("revision", 0)
+                elif tc is None and not _get(decoded, "6", "2", "7"):
+                    self._last_contract = None
+                if self._last_contract:
+                    norm["contracts"] = [self._last_contract]
                 self.latest_normalized = norm
                 if self._on_update:
                     self._on_update(norm, decoded)
@@ -280,7 +304,7 @@ class SCGrpcTelemetryClient:
             self._channel = None
 
     async def trigger_action(self, action_name: str) -> Dict[str, Any]:
-        """Attempt native TriggerGameActions call over local gRPC."""
+        """Attempt native TriggerGameAction call over local gRPC (official Alpha 5.0+ RPC)."""
         if not self.connected or not self._channel:
             return {"ok": False, "mode": "unavailable", "error": "Not connected to live Star Citizen telemetry"}
         try:
@@ -289,12 +313,17 @@ class SCGrpcTelemetryClient:
                 request_serializer=lambda x: x,
                 response_deserializer=lambda x: x,
             )
-            resp_bytes = await rpc(_encode_string_field(1, action_name), timeout=2.5)
+            resp_bytes = await rpc(_encode_string_field(1, action_name), timeout=2.5, metadata=self._auth_metadata())
+            decoded = decode_wire(resp_bytes) if resp_bytes else {}
+            status_code = int(_as_float(decoded.get("1"), 1))
+            if status_code not in (0, 1):
+                return {"ok": False, "mode": "grpc_live", "action": action_name, "error": str(decoded.get("2") or f"Action rejected (status {status_code})")}
             return {
                 "ok": True,
                 "mode": "grpc_live",
                 "action": action_name,
-                "response": decode_wire(resp_bytes) if resp_bytes else {},
+                "message": f"Triggered [{action_name}] natively via SC Telemetry",
+                "response": decoded,
             }
         except Exception as exc:
             return {"ok": False, "mode": "grpc_live", "action": action_name, "error": str(exc)}
@@ -368,60 +397,113 @@ class SCGrpcTelemetryClient:
         auec = int(_as_float(meta.get("4"), 0))
         ambient_temp = round(_as_float(env.get("1"), 21.0), 1)
 
-        # Vehicle / Ship state (Field 3 -> 3.2)
+        # Vehicle / Ship state (Official sc.game.telemetry.v1.VehicleState at 3.2)
         v_state = _get(w, "3", "2", default={}) if in_ship else {}
         if not isinstance(v_state, dict):
             v_state = {}
 
-        # Prefer clean ship class ("ANVL Arrow") over raw entity ID ("ANVL Arrow 987406734991")
         if in_ship:
             if isinstance(v_state.get("2"), str) and v_state["2"]:
                 ship_class = _clean_ship_name(v_state["2"])
             if isinstance(v_state.get("1"), str) and v_state["1"]:
                 ship_name = _clean_ship_name(v_state["1"])
+        veh_type = int(_as_float(v_state.get("4"), 0))  # 1=SPACESHIP, 2=GROUND, 3=GRAVLEV, 4=BOAT
+        in_turret = isinstance(w.get("8"), dict) and bool(w.get("8"))
+        crew_role = int(_as_float(meta.get("2"), 0))  # 1=PILOT, 2=GUNNER, 3=CREW
+        op_mode = int(_as_float(meta.get("5"), 0))    # 4=TURRET, 7=MINING, 11=SALVAGE
+        if in_turret or crew_role == 2 or op_mode == 4:
+            context_mode = "turret"
+        elif in_ship:
+            if veh_type in (2, 3):
+                context_mode = "ground"
+            else:
+                context_mode = "flight"
+        else:
+            context_mode = "onfoot"
 
-        # Flight Dynamics (3.2.8 -> 1: mode, 2: ifcs, 3: kinematics)
+        # Flight Dynamics (3.2.8 -> 1: VehicleFlightState, 2: VehicleFlightSettings, 3: VehicleFlightInstruments)
         flight = v_state.get("8") if isinstance(v_state.get("8"), dict) else {}
-        mode_node = flight.get("1") if isinstance(flight.get("1"), dict) else {}
-        ifcs_node = flight.get("2") if isinstance(flight.get("2"), dict) else {}
+        f_state = flight.get("1") if isinstance(flight.get("1"), dict) else {}
+        f_set = flight.get("2") if isinstance(flight.get("2"), dict) else {}
         kin = flight.get("3") if isinstance(flight.get("3"), dict) else {}
 
-        mm_code = int(_as_float(mode_node.get("1"), 1))
-        master_mode = "NAV" if mm_code == 2 else "SCM"
-
+        # Official VehicleFlightInstruments (types.proto lines 151-172)
         speed = round(abs(_as_float(kin.get("1"), 0.0)), 1)
-        boost_pct = _pair_pct(kin.get("2"), 100.0)
+        hydrogen_pct = round(max(0.0, min(100.0, _as_float(kin.get("2"), 1.0) * 100.0)), 1) if "2" in kin else 100.0
+        quantum_pct = round(max(0.0, min(100.0, _as_float(kin.get("3"), 1.0) * 100.0)), 1) if "3" in kin else 100.0
+        g_meter = kin.get("4") if isinstance(kin.get("4"), dict) else {}
+        if "1" in g_meter:
+            g_force = round(_as_float(g_meter.get("1"), g_force), 2)
+        boost_node = kin.get("5") if isinstance(kin.get("5"), dict) else {}
+        boost_pct = round(max(0.0, min(100.0, _as_float(boost_node.get("3"), 1.0) * 100.0)), 1) if "3" in boost_node else 100.0
         sea_alt = _as_float(kin.get("6"), 0.0)
         radar_alt = _as_float(kin.get("7"), 0.0)
-        # SC sends FLT_MAX (~3.4e38) for sea altitude when in hangar/deep space
-        altitude = round(radar_alt if (sea_alt > 1e12 or sea_alt < -1e12) else sea_alt, 1)
+        altitude = round(radar_alt if (sea_alt > 1e12 or sea_alt < -1e12 or "6" not in kin) else sea_alt, 1)
+        atmo_density = _as_float(kin.get("9"), 0.0)
         heading = round(_as_float(kin.get("10"), 0.0) % 360.0, 1)
         scm_speed = 210.0
         max_speed = 1150.0
 
-        # System states (3.2.7)
-        sys_node = v_state.get("7") if isinstance(v_state.get("7"), dict) else {}
-        power_on = (_as_float(sys_node.get("1"), 1 if in_ship else 0) > 0) if in_ship else False
-        engines_on = (_as_float(sys_node.get("2"), 1 if in_ship else 0) > 0) if in_ship else False
-        shields_on = (_as_float(sys_node.get("3"), 1 if in_ship else 0) > 0) if in_ship else False
-        weapons_on = (_as_float(sys_node.get("4"), 1 if in_ship else 0) > 0) if in_ship else False
-        landing_gear = int(_as_float(sys_node.get("5"), 0)) == 2
-        doors_open = int(_as_float(sys_node.get("6"), 0)) == 1
-        lights_on = int(_as_float(sys_node.get("7"), 0)) >= 2
-        coupled_on = _as_float(_get(ifcs_node, "1", "1", default=1), 1) > 0
+        # Official Master Mode (3.2.12: 1=NAV, 2=SCM, 3=STEALTH)
+        mm_node = v_state.get("12") if isinstance(v_state.get("12"), dict) else {}
+        mm_code = int(_as_float(mm_node.get("1"), 2))
+        master_mode = "NAV" if mm_code == 1 else ("STEALTH" if mm_code == 3 else "SCM")
 
-        # Power Distribution / Pips (3.2.9: 1=Weapons, 2=Engines/Thrusters, 3=Shields)
+        # Official Quantum Travel (3.2.13)
+        qt_node = v_state.get("13") if isinstance(v_state.get("13"), dict) else {}
+        qt_state = int(_as_float(qt_node.get("1"), 0))  # 3=ALIGNING, 4=TRAVELING
+
+        # Official VehicleFlightState (3.2.8.1: 2=gear, 3=vtol; 3=DEPLOYED, 2=DEPLOYING)
+        gear_state = int(_as_float(f_state.get("2"), 0))
+        vtol_state = int(_as_float(f_state.get("3"), 0))
+        landing_gear = gear_state in (2, 3)
+        vtol_on = vtol_state in (2, 3)
+
+        # Official Doors & Lights (3.2.5 lights_enabled, 3.2.6 VehicleDoorState)
+        lights_on = bool(_as_float(v_state.get("5"), 0))
+        door_node = v_state.get("6") if isinstance(v_state.get("6"), dict) else {}
+        doors_open = int(_as_float(door_node.get("1"), 2)) == 1
+        ports_locked = int(_as_float(door_node.get("2"), 2)) == 2
+
+        # Official VehiclePowerState (3.2.9: 1=powerplants, 2=engines, 3=weapons, 8=shield_generators, 9=shield_emitters)
         pwr_node = v_state.get("9") if isinstance(v_state.get("9"), dict) else {}
-        p_wep = max(0.0, _as_float(pwr_node.get("1"), 1.0))
-        p_eng = max(0.0, _as_float(pwr_node.get("2"), 1.0))
-        p_shd = max(0.0, _as_float(pwr_node.get("3"), 1.0))
-        p_tot = p_wep + p_eng + p_shd
-        if p_tot > 0:
-            pwr_w_pct = round((p_wep / p_tot) * 100.0, 1)
-            pwr_e_pct = round((p_eng / p_tot) * 100.0, 1)
-            pwr_s_pct = round(max(0.0, 100.0 - pwr_w_pct - pwr_e_pct), 1)
+        power_on = bool(_as_float(pwr_node.get("1"), 1 if in_ship else 0)) if in_ship else False
+        engines_on = bool(_as_float(pwr_node.get("2"), 1 if in_ship else 0)) if in_ship else False
+        weapons_on = bool(_as_float(pwr_node.get("3"), 1 if in_ship else 0)) if in_ship else False
+        shields_on = bool(_as_float(pwr_node.get("8"), _as_float(pwr_node.get("9"), 1 if in_ship else 0))) if in_ship else False
+
+        # Official VehicleShields (3.2.10: 1=level, 2=faces [Front, Back, Left, Right]) & Health (3.2.11)
+        sh_node = v_state.get("10") if isinstance(v_state.get("10"), dict) else {}
+        sh_level = round(max(0.0, min(100.0, _as_float(sh_node.get("1"), 1.0) * 100.0)), 1) if "1" in sh_node else 100.0
+        sh_faces = sh_node.get("2")
+        if isinstance(sh_faces, list) and len(sh_faces) >= 4:
+            sh_f, sh_b, sh_l, sh_r = [round(max(0.0, min(100.0, _as_float(x, 1.0) * 100.0)), 1) for x in sh_faces[:4]]
+        elif isinstance(sh_faces, list) and len(sh_faces) == 2:
+            sh_f = round(max(0.0, min(100.0, _as_float(sh_faces[0], 1.0) * 100.0)), 1)
+            sh_b = round(max(0.0, min(100.0, _as_float(sh_faces[1], 1.0) * 100.0)), 1)
+            sh_l = sh_r = sh_level
         else:
-            pwr_w_pct, pwr_e_pct, pwr_s_pct = 33.3, 33.3, 33.4
+            sh_f = sh_b = sh_l = sh_r = sh_level
+        hull_pct = round(max(0.0, min(100.0, _as_float(v_state.get("11"), 1.0) * 100.0)), 1) if "11" in v_state else 100.0
+
+        # Official IFCS + MFD Config live states (3.2.8.2 + 4.1 WeaponsSettings)
+        def _avail_active(node: Any, default: bool = False) -> bool:
+            if isinstance(node, dict):
+                return bool(_as_float(node.get("2"), 0))
+            return default
+
+        coupled_on = _avail_active(f_set.get("1"), True)
+        grav_comp_on = _avail_active(f_set.get("3"), True)
+        gsafe_on = _avail_active(f_set.get("4"), True)
+        cruise_on = _avail_active(f_set.get("5"), False)
+        adv_hud_scm = bool(_as_float(f_set.get("12"), 0))
+        adv_hud_nav = bool(_as_float(f_set.get("13"), 0))
+        adv_hud_labels = bool(_as_float(f_set.get("14"), 0))
+
+        wep_set = _get(w, "4", "1", default={}) or {}
+        prec_lines = bool(_as_float(wep_set.get("3"), 0))
+        lag_pips = bool(_as_float(wep_set.get("5"), 0))
+        gimbals_locked = bool(_as_float(wep_set.get("8"), 0))
 
         # Live Countermeasures (Field 4.5: [{1: 1, 2: decoy_cnt}, {1: 2, 2: noise_cnt}])
         decoy_cnt = 0
@@ -440,14 +522,65 @@ class SCGrpcTelemetryClient:
                 elif cm_type == 2:
                     noise_cnt = cm_val
 
+        # Official Actor Location (6.2.6), Tracked Contract (6.2.7), CrimeStat (6.2.8), Player Name (6.2.9)
+        loc_text = ""
+        loc_node = meta.get("6") if isinstance(meta.get("6"), dict) else {}
+        hier = loc_node.get("1")
+        if isinstance(hier, dict):
+            hier = [hier]
+        if isinstance(hier, list) and hier:
+            names = [h.get("2") or h.get("1") for h in hier if isinstance(h, dict) and (h.get("2") or h.get("1"))]
+            if names:
+                loc_text = " • ".join(names[-2:])
+
+        crimestat = int(_as_float(meta.get("8"), 0))
+        player_name = str(meta.get("9") or "").strip()
+
+        tracked_contract = None
+        tc_node = meta.get("7") if isinstance(meta.get("7"), dict) else None
+        if tc_node:
+            rev = int(_as_float(tc_node.get("1"), 0))
+            det = tc_node.get("2") if isinstance(tc_node.get("2"), dict) else None
+            if det and det.get("2"):
+                cur_obj = _get(det, "4", "1", default="")
+                tracked_contract = {
+                    "revision": rev,
+                    "details": {
+                        "id": str(det.get("1") or rev),
+                        "title": str(det.get("2") or "Active Contract"),
+                        "giver": str(det.get("3") or ""),
+                        "reward": "",
+                        "objectives": [str(cur_obj)] if cur_obj else [],
+                        "progress": f"{int(_as_float(det.get('5'), 0))}/{int(_as_float(det.get('6'), 0))}",
+                    },
+                }
+
+        # Official GameDebugInfo (9.5 -> native Server FPS, Client FPS, Ping, Loss, Shard!)
+        dbg = _get(w, "9", "5", default={}) or {}
+        native_debug = None
+        if isinstance(dbg, dict) and dbg:
+            net = dbg.get("7") if isinstance(dbg.get("7"), dict) else {}
+            srv = dbg.get("8") if isinstance(dbg.get("8"), dict) else {}
+            native_debug = {
+                "client_fps": round(_as_float(dbg.get("1"), 0.0), 1) if "1" in dbg else None,
+                "server_fps": round(_as_float(srv.get("1"), 0.0), 1) if "1" in srv else None,
+                "ping_ms": round(_as_float(net.get("1"), 0.0), 1) if "1" in net else None,
+                "packet_loss_pct": round(_as_float(net.get("2"), 0.0), 2) if "2" in net else None,
+                "shard_id": str(dbg.get("10") or dbg.get("11") or "").strip() or None,
+            }
+
+        mfr = str(v_state.get("3") or "").strip()
         display_ship = ship_class or ship_name or ("On Foot" if not in_ship else "Active Ship")
         return {
             "source": "LIVE",
             "context_mode": context_mode,
+            "operator_mode": op_mode,
             "timestamp": time.time(),
+            "native_debug": native_debug,
+            "_tracked_contract": tracked_contract,
             "ship": {
                 "name": display_ship,
-                "manufacturer": (display_ship.split()[0].upper() if display_ship else "LIVE"),
+                "manufacturer": mfr or (display_ship.split()[0].upper() if display_ship else "LIVE"),
                 "in_ship": in_ship,
                 "speed": speed,
                 "scm_speed": scm_speed,
@@ -455,27 +588,39 @@ class SCGrpcTelemetryClient:
                 "altitude": altitude,
                 "heading": heading,
                 "g_force": g_force,
-                "in_atmosphere": altitude > 0 and altitude < 85000,
+                "in_atmosphere": atmo_density > 0.01 or (altitude > 0 and altitude < 85000),
                 "master_mode": master_mode,
-                "hydrogen_pct": 100.0,
-                "quantum_pct": 100.0,
+                "hydrogen_pct": hydrogen_pct,
+                "quantum_pct": quantum_pct,
                 "boost_pct": boost_pct,
-                "hull_pct": 100.0,
-                "shields": {"front": 100.0, "back": 100.0, "left": 100.0, "right": 100.0},
-                "power": {"weapons": pwr_w_pct, "engines": pwr_e_pct, "shields": pwr_s_pct},
+                "hull_pct": hull_pct,
+                "shields": {"front": sh_f, "back": sh_b, "left": sh_l, "right": sh_r},
+                "power": {"weapons": 33.3, "engines": 33.3, "shields": 33.4},
+                "mfd_flags": {
+                    "adv_hud_scm": adv_hud_scm,
+                    "adv_hud_nav": adv_hud_nav,
+                    "hud_labels": adv_hud_labels,
+                    "cfg_coupled": coupled_on,
+                    "cfg_cruise": cruise_on,
+                    "cfg_gsafe": gsafe_on,
+                    "cfg_grav": grav_comp_on,
+                    "cfg_gimbals": gimbals_locked,
+                    "cfg_prec": prec_lines,
+                    "cfg_pips": lag_pips,
+                },
                 "systems": {
                     "power_on": power_on,
                     "engines_on": engines_on,
                     "shields_on": shields_on,
                     "weapons_on": weapons_on,
                     "landing_gear": landing_gear,
-                    "vtol": False,
+                    "vtol": vtol_on,
                     "lights": lights_on,
                     "coupled": coupled_on,
-                    "cruise": False,
+                    "cruise": cruise_on,
                     "doors_open": doors_open,
-                    "ports_locked": True,
-                    "quantum_spooled": master_mode == "NAV",
+                    "ports_locked": ports_locked,
+                    "quantum_spooled": qt_state in (3, 4) or master_mode == "NAV",
                 },
                 "countermeasures": {"decoy": decoy_cnt, "noise": noise_cnt},
                 "warnings": [],
@@ -489,9 +634,10 @@ class SCGrpcTelemetryClient:
                 "ambient_temp_c": ambient_temp,
                 "heart_rate": heart_rate,
                 "stamina": stamina,
-                "posture": "Seated (Pilot)" if context_mode == "flight" else ("Seated (Driver)" if context_mode == "ground" else "On Foot"),
-                "location": "",
+                "posture": "Seated (Turret)" if context_mode == "turret" else ("Seated (Pilot)" if context_mode == "flight" else ("Seated (Driver)" if context_mode == "ground" else "On Foot")),
+                "location": loc_text,
                 "auec": auec,
-                "crimestat": 0,
+                "crimestat": crimestat,
+                "player_name": player_name,
             },
         }
