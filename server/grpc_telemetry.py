@@ -367,21 +367,86 @@ class SCGrpcTelemetryClient:
         auec = int(_as_float(meta.get("4"), 0))
         ambient_temp = round(_as_float(env.get("1"), 21.0), 1)
 
-        # Basic ship flight metrics if vehicle flight node (3.2.8) is present
-        flight = _get(w, "3", "2", "8", default={}) or {}
-        speed = round(_as_float(flight.get("1"), 0.0), 1) if isinstance(flight, dict) else 0.0
-        scm_speed = round(_as_float(flight.get("2"), 210.0), 1) if isinstance(flight, dict) else 210.0
-        max_speed = round(_as_float(flight.get("3"), 1150.0), 1) if isinstance(flight, dict) else 1150.0
-        altitude = round(_as_float(flight.get("4"), 0.0), 1) if isinstance(flight, dict) else 0.0
-        heading = round(_as_float(flight.get("5"), 0.0), 1) if isinstance(flight, dict) else 0.0
+        # Vehicle / Ship state (Field 3 -> 3.2)
+        v_state = _get(w, "3", "2", default={}) if in_ship else {}
+        if not isinstance(v_state, dict):
+            v_state = {}
 
+        # Prefer clean ship class ("ANVL Arrow") over raw entity ID ("ANVL Arrow 987406734991")
+        if in_ship:
+            if isinstance(v_state.get("2"), str) and v_state["2"]:
+                ship_class = _clean_ship_name(v_state["2"])
+            if isinstance(v_state.get("1"), str) and v_state["1"]:
+                ship_name = _clean_ship_name(v_state["1"])
+
+        # Flight Dynamics (3.2.8 -> 1: mode, 2: ifcs, 3: kinematics)
+        flight = v_state.get("8") if isinstance(v_state.get("8"), dict) else {}
+        mode_node = flight.get("1") if isinstance(flight.get("1"), dict) else {}
+        ifcs_node = flight.get("2") if isinstance(flight.get("2"), dict) else {}
+        kin = flight.get("3") if isinstance(flight.get("3"), dict) else {}
+
+        mm_code = int(_as_float(mode_node.get("1"), 1))
+        master_mode = "NAV" if mm_code == 2 else "SCM"
+
+        speed = round(abs(_as_float(kin.get("1"), 0.0)), 1)
+        boost_pct = _pair_pct(kin.get("2"), 100.0)
+        sea_alt = _as_float(kin.get("6"), 0.0)
+        radar_alt = _as_float(kin.get("7"), 0.0)
+        # SC sends FLT_MAX (~3.4e38) for sea altitude when in hangar/deep space
+        altitude = round(radar_alt if (sea_alt > 1e12 or sea_alt < -1e12) else sea_alt, 1)
+        heading = round(_as_float(kin.get("10"), 0.0) % 360.0, 1)
+        scm_speed = 210.0
+        max_speed = 1150.0
+
+        # System states (3.2.7)
+        sys_node = v_state.get("7") if isinstance(v_state.get("7"), dict) else {}
+        power_on = (_as_float(sys_node.get("1"), 1 if in_ship else 0) > 0) if in_ship else False
+        engines_on = (_as_float(sys_node.get("2"), 1 if in_ship else 0) > 0) if in_ship else False
+        shields_on = (_as_float(sys_node.get("3"), 1 if in_ship else 0) > 0) if in_ship else False
+        weapons_on = (_as_float(sys_node.get("4"), 1 if in_ship else 0) > 0) if in_ship else False
+        landing_gear = int(_as_float(sys_node.get("5"), 0)) == 2
+        doors_open = int(_as_float(sys_node.get("6"), 0)) == 1
+        lights_on = int(_as_float(sys_node.get("7"), 0)) >= 2
+        coupled_on = _as_float(_get(ifcs_node, "1", "1", default=1), 1) > 0
+
+        # Power Distribution / Pips (3.2.9: 1=Weapons, 2=Engines/Thrusters, 3=Shields)
+        pwr_node = v_state.get("9") if isinstance(v_state.get("9"), dict) else {}
+        p_wep = max(0.0, _as_float(pwr_node.get("1"), 1.0))
+        p_eng = max(0.0, _as_float(pwr_node.get("2"), 1.0))
+        p_shd = max(0.0, _as_float(pwr_node.get("3"), 1.0))
+        p_tot = p_wep + p_eng + p_shd
+        if p_tot > 0:
+            pwr_w_pct = round((p_wep / p_tot) * 100.0, 1)
+            pwr_e_pct = round((p_eng / p_tot) * 100.0, 1)
+            pwr_s_pct = round(max(0.0, 100.0 - pwr_w_pct - pwr_e_pct), 1)
+        else:
+            pwr_w_pct, pwr_e_pct, pwr_s_pct = 33.3, 33.3, 33.4
+
+        # Live Countermeasures (Field 4.5: [{1: 1, 2: decoy_cnt}, {1: 2, 2: noise_cnt}])
+        decoy_cnt = 0
+        noise_cnt = 0
+        cm_list = _get(w, "4", "5", default=[])
+        if isinstance(cm_list, dict):
+            cm_list = [cm_list]
+        if isinstance(cm_list, list):
+            for cm in cm_list:
+                if not isinstance(cm, dict):
+                    continue
+                cm_type = int(_as_float(cm.get("1"), 0))
+                cm_val = int(_as_float(cm.get("2"), 0))
+                if cm_type == 1:
+                    decoy_cnt = cm_val
+                elif cm_type == 2:
+                    noise_cnt = cm_val
+
+        display_ship = ship_class or ship_name or ("On Foot" if not in_ship else "Active Ship")
         return {
             "source": "LIVE",
             "context_mode": context_mode,
             "timestamp": time.time(),
             "ship": {
-                "name": ship_name or ship_class or ("On Foot" if not in_ship else "Active Ship"),
-                "manufacturer": (ship_name.split()[0].upper() if ship_name else "LIVE"),
+                "name": display_ship,
+                "manufacturer": (display_ship.split()[0].upper() if display_ship else "LIVE"),
                 "in_ship": in_ship,
                 "speed": speed,
                 "scm_speed": scm_speed,
@@ -390,28 +455,28 @@ class SCGrpcTelemetryClient:
                 "heading": heading,
                 "g_force": g_force,
                 "in_atmosphere": altitude > 0 and altitude < 85000,
-                "master_mode": "SCM",
+                "master_mode": master_mode,
                 "hydrogen_pct": 100.0,
                 "quantum_pct": 100.0,
-                "boost_pct": 100.0,
+                "boost_pct": boost_pct,
                 "hull_pct": 100.0,
                 "shields": {"front": 100.0, "back": 100.0, "left": 100.0, "right": 100.0},
-                "power": {"weapons": 33.3, "engines": 33.3, "shields": 33.4},
+                "power": {"weapons": pwr_w_pct, "engines": pwr_e_pct, "shields": pwr_s_pct},
                 "systems": {
-                    "power_on": in_ship,
-                    "engines_on": in_ship,
-                    "shields_on": in_ship,
-                    "weapons_on": in_ship,
-                    "landing_gear": False,
+                    "power_on": power_on,
+                    "engines_on": engines_on,
+                    "shields_on": shields_on,
+                    "weapons_on": weapons_on,
+                    "landing_gear": landing_gear,
                     "vtol": False,
-                    "lights": False,
-                    "coupled": True,
+                    "lights": lights_on,
+                    "coupled": coupled_on,
                     "cruise": False,
-                    "doors_open": False,
+                    "doors_open": doors_open,
                     "ports_locked": True,
-                    "quantum_spooled": False,
+                    "quantum_spooled": master_mode == "NAV",
                 },
-                "countermeasures": {"decoy": 24, "noise": 6},
+                "countermeasures": {"decoy": decoy_cnt, "noise": noise_cnt},
                 "warnings": [],
             },
             "character": {
