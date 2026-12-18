@@ -129,6 +129,8 @@ photo_studio = PhotoStudio(
     watermark_enabled=bool(settings_state.get("photo_watermark", False)),
     watermark_text=settings_state.get("photo_watermark_text", ""),
 )
+if settings_state.get("photo_hotkey_enabled"):
+    photo_studio.set_prtsc_enabled(True)
 ws_clients: Set[WebSocket] = set()
 cached_installations: List[Dict[str, Any]] = []
 
@@ -885,6 +887,7 @@ async def api_photo_capture() -> Dict[str, Any]:
 
 @app.post("/api/photo/prtsc")
 async def api_photo_prtsc(req: TopmostReq) -> Dict[str, Any]:
+    settings_state.update(save_settings({"photo_hotkey_enabled": bool(req.enabled)}))
     return {"ok": True, "photo_studio": photo_studio.set_prtsc_enabled(req.enabled)}
 
 

@@ -16,8 +16,8 @@ If Not fso.FileExists(venvPyw) Then
     WScript.Quit 0
 End If
 
-' Silently close any previous Citizen Buddy server & app window (0 = hidden, True = wait)
-killCmd = "powershell -NoProfile -WindowStyle Hidden -Command ""$c=Get-NetTCPConnection -LocalPort " & port & " -State Listen -ErrorAction SilentlyContinue; foreach($x in $c){ Stop-Process -Id $x.OwningProcess -Force -ErrorAction SilentlyContinue }; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'Citizen Buddy.*(run_silent\.py|app-profile)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 350"""
+' Silently close any previous Citizen Buddy server (even if running as Admin) & app window
+killCmd = "powershell -NoProfile -WindowStyle Hidden -Command ""try { Invoke-RestMethod -Uri 'http://127.0.0.1:" & port & "/api/server/shutdown' -Method Post -TimeoutSec 2 -ErrorAction SilentlyContinue | Out-Null; Start-Sleep -Milliseconds 600 } catch {}; $c=Get-NetTCPConnection -LocalPort " & port & " -State Listen -ErrorAction SilentlyContinue; foreach($x in $c){ Stop-Process -Id $x.OwningProcess -Force -ErrorAction SilentlyContinue }; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'Citizen Buddy.*(run_silent\.py|app-profile)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 350"""
 sh.Run killCmd, 0, True
 
 ' Start silent server and open cockpit window (zero console flash)

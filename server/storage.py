@@ -93,6 +93,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "photo_folder": "",
     "photo_prefix": "",
     "photo_hotkey": "PRTSC",
+    "photo_hotkey_enabled": False,
     "photo_watermark": False,
     "photo_watermark_text": "",
     "custom_accent": "",
