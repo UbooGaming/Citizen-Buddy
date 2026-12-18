@@ -48,6 +48,54 @@ def format_shard_info(shard_id: str) -> Dict[str, str]:
     return {"region": region, "short": f"{region} • Shard {num}"}
 
 
+ZONE_FRIENDLY_NAMES: Dict[str, str] = {
+    # Pyro Stations
+    "RR_P1_L1": "Checkmate Station (PYR1)",
+    "RR_P2_L1": "Gaslight (PYR2-L1)",
+    "RR_P2_L4": "Dudley & Daughters (PYR2-L4)",
+    "RR_P3_L1": "Starlight Service Station (PYR3-L1)",
+    "RR_P3_L3": "Orbituary (PYR3)",
+    "RR_P3_L4": "Patch City (PYR3-L4)",
+    "RR_P4_L1": "Megumi Refueling (PYR4-L1)",
+    "RR_P5_L1": "Endgame (PYR5-L1)",
+    "RR_P5_L2": "Rat's Nest (PYR5-L2)",
+    "RR_P6_L1": "Ruin Station (Terminus)",
+    "RR_P6_L3": "Ruin Station (Terminus)",
+    # Stanton Stations
+    "RR_CRU_L1": "CRU-L1 Ambitious Dream",
+    "RR_CRU_L4": "CRU-L4 Shallow Fields",
+    "RR_CRU_L5": "CRU-L5 Beautiful Glen",
+    "RR_HUR_L1": "HUR-L1 Green Glade",
+    "RR_HUR_L2": "HUR-L2 Faithful Dream",
+    "RR_HUR_L3": "HUR-L3 Thundering Express",
+    "RR_HUR_L4": "HUR-L4 Melodic Fields",
+    "RR_HUR_L5": "HUR-L5 High Course",
+    "RR_ARC_L1": "ARC-L1 Wide Forest",
+    "RR_ARC_L2": "ARC-L2 Lively Pathway",
+    "RR_ARC_L3": "ARC-L3 Modern Express",
+    "RR_ARC_L4": "ARC-L4 Faint Glen",
+    "RR_ARC_L5": "ARC-L5 Yellow Core",
+    "RR_MIC_L1": "MIC-L1 Shallow Frontier",
+    "RR_MIC_L2": "MIC-L2 Long Forest",
+    "RR_MIC_L3": "MIC-L3 Endless Odyssey",
+    "RR_MIC_L4": "MIC-L4 Red Crossroads",
+    "RR_MIC_L5": "MIC-L5 Modern Icarus",
+}
+
+
+def format_zone_name(raw_zone: str) -> str:
+    z = (raw_zone or "").strip()
+    if not z or z == "—":
+        return "—"
+    up = z.upper()
+    if up in ZONE_FRIENDLY_NAMES:
+        return ZONE_FRIENDLY_NAMES[up]
+    for code, friendly in ZONE_FRIENDLY_NAMES.items():
+        if code in up:
+            return friendly
+    return z
+
+
 class GameLogWatcher:
     def __init__(self) -> None:
         self.log_path: Optional[Path] = None
@@ -209,7 +257,7 @@ class GameLogWatcher:
         if "RequestLocationInventory" in line:
             zm = ZONE_RE.search(line)
             if zm:
-                self.last_zone = zm.group(1).strip()
+                self.last_zone = format_zone_name(zm.group(1).strip())
 
     async def run_forever(self) -> None:
         while not self._stop:
@@ -224,7 +272,10 @@ class GameLogWatcher:
                     if size > self._file_pos:
                         with self.log_path.open("r", encoding="utf-8", errors="ignore") as f:
                             f.seek(self._file_pos)
-                            for line in f:
+                            while True:
+                                line = f.readline()
+                                if not line:
+                                    break
                                 self._process_line(line)
                             self._file_pos = f.tell()
                 except OSError:
@@ -240,7 +291,7 @@ class GameLogWatcher:
             "shard_id": self.shard_id,
             "shard_region": sinfo["region"],
             "shard_label": sinfo["short"],
-            "last_zone": self.last_zone,
+            "last_zone": format_zone_name(self.last_zone),
             "session_uptime_sec": int(time.time() - self.session_start),
             "kills": self.kills,
             "deaths": self.deaths,

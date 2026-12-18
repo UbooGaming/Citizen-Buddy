@@ -358,8 +358,9 @@ class SCGrpcTelemetryClient:
 
         health = _pair_pct(vitals.get("1"), 100.0)
         o2 = _pair_pct(vitals.get("2"), 100.0)
-        hydration = _pair_pct(vitals.get("3"), 100.0)
-        hunger = _pair_pct(vitals.get("4"), 100.0)
+        # SC 4.10.3: 6.1.3 = Nutrition/Hunger, 6.1.4 = Hydration/Thirst
+        hunger = _pair_pct(vitals.get("3"), 100.0)
+        hydration = _pair_pct(vitals.get("4"), 100.0)
         body_temp = round(_as_float(_get(vitals, "5", "1", default=37.0), 37.0), 1)
         heart_rate = int(round(_as_float(vitals.get("7"), 72.0)))
         g_force = round(_as_float(vitals.get("8"), 1.0), 2)
