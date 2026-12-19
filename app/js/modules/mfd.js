@@ -528,6 +528,15 @@ export function mountMfd(container, api) {
           <button class="btn btn-ok" id="mfd-add-btn">+ ADD</button>
         </div>
 
+        <!-- Optional Live CIG ListTriggerableActions Picker (Alpha 5.0+) -->
+        <div class="row" id="mfd-native-picker-wrap" style="gap:6px; align-items:center; margin-top:6px; flex-wrap:wrap;">
+          <span class="kv-label">NATIVE 5.0 ACTION:</span>
+          <select class="select" id="mfd-native-action-sel" style="max-width:300px; font-size:0.76rem;">
+            <option value="">Click Refresh while Star Citizen is LIVE to browse CIG actions...</option>
+          </select>
+          <button class="mini-btn" id="mfd-native-action-refresh">🔄 LOAD LIVE ACTIONS</button>
+        </div>
+
         <div class="mfd-grid" id="mfd-custom-grid" style="margin-top:4px;"></div>
       </div>
     </div>
@@ -536,6 +545,33 @@ export function mountMfd(container, api) {
   container._autoDeck = true;
   container._activeDeck = "pilot";
   container._macros = DEFAULT_MACROS.map((m) => ({ ...m }));
+
+  // Native CIG ListTriggerableActions picker loader
+  const loadNativeActions = async (notify = false) => {
+    try {
+      const res = await fetch("/api/telemetry/actions").then((r) => r.json());
+      const sel = container.querySelector("#mfd-native-action-sel");
+      if (!sel) return;
+      const list = res.actions || [];
+      if (!list.length) {
+        sel.innerHTML = `<option value="">No live CIG actions yet — connect to Star Citizen 5.0+ first</option>`;
+        if (notify) api.toast("Connect to Star Citizen Alpha 5.0+ to load live CIG actions.");
+        return;
+      }
+      sel.innerHTML = `<option value="">Pick a native CIG action (${list.length} available)...</option>` +
+        list.map((a) => `<option value="${a.id}" data-lbl="${a.label}">[${a.category}] ${a.label}${a.holdable ? " [HOLDABLE]" : ""} (${a.id})</option>`).join("");
+      if (notify) api.toast(`Loaded ${list.length} native Star Citizen actions!`);
+    } catch {}
+  };
+  container.querySelector("#mfd-native-action-refresh")?.addEventListener("click", () => loadNativeActions(true));
+  container.querySelector("#mfd-native-action-sel")?.addEventListener("change", (e) => {
+    const opt = e.target.selectedOptions?.[0];
+    if (!opt || !opt.value) return;
+    const lblIn = container.querySelector("#mfd-add-label");
+    const keyIn = container.querySelector("#mfd-add-key");
+    if (lblIn && !lblIn.value.trim()) lblIn.value = opt.dataset.lbl || opt.value;
+    if (keyIn) keyIn.value = opt.value;
+  });
   container._combatOn = localStorage.getItem("cb_combat_on") === "1";
   container._combatDecouple = localStorage.getItem("cb_combat_decouple") !== "0";
 
@@ -1208,5 +1244,11 @@ export function updateMfd(container, state) {
     const on = !!lm[id];
     if (btn) btn.classList.toggle("active", on);
     if (sub) sub.textContent = on ? onTxt : offTxt;
+  }
+
+  // Respect optional Native CIG Action Picker toggle from Setup
+  const pickerWrap = container.querySelector("#mfd-native-picker-wrap");
+  if (pickerWrap && state.settings) {
+    pickerWrap.classList.toggle("hidden", state.settings.niche_native_action_picker === false);
   }
 }

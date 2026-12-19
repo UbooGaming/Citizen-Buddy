@@ -50,7 +50,12 @@ export function mountFlight(container, api) {
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">Flight Dynamics</span>
-          <span class="badge badge-live" id="fl-master-mode">SCM</span>
+          <div class="row" style="gap:5px; align-items:center;">
+            <span class="badge badge-off hidden" id="fl-stall-badge">⚠ STALL</span>
+            <span class="badge badge-live hidden" id="fl-landed-badge">LANDED</span>
+            <span class="badge badge-demo hidden" id="fl-xform-badge">WINGS</span>
+            <span class="badge badge-live" id="fl-master-mode">SCM</span>
+          </div>
         </div>
 
         <div class="speed-gauge-wrap">
@@ -72,11 +77,17 @@ export function mountFlight(container, api) {
               <div class="kv-val" id="fl-speed-limits">215 / 1225</div>
             </div>
             <div class="list-item" style="padding:6px 9px; border-left-color:var(--warn);">
-              <div class="kv-label">G-Load</div>
+              <div class="kv-row">
+                <span class="kv-label">G-Load</span>
+                <span class="muted mono" style="font-size:0.68rem;" id="fl-peak-g"></span>
+              </div>
               <div class="kv-val" id="fl-g">1.00 G</div>
             </div>
             <div class="list-item" style="padding:6px 9px;">
-              <div class="kv-label">Altitude</div>
+              <div class="kv-row">
+                <span class="kv-label">ALT / R-ALT</span>
+                <span class="muted mono" style="font-size:0.68rem;" id="fl-vsi">VSI 0 m/s</span>
+              </div>
               <div class="kv-val" id="fl-alt">0 m</div>
             </div>
           </div>
@@ -113,6 +124,7 @@ export function mountFlight(container, api) {
             <span class="kv-label">Flight Computer</span>
             <span class="kv-val" id="fl-ifcs-status" style="color:var(--ok);">IFCS NOMINAL</span>
           </div>
+          <div class="row" id="fl-extra-subsys" style="gap:4px; flex-wrap:wrap; margin-top:5px;"></div>
         </div>
       </div>
 
@@ -535,10 +547,67 @@ export function updateFlight(container, state) {
   setText("fl-compass-l", headingCardinal((hdg + 315) % 360));
   setText("fl-compass-r", headingCardinal((hdg + 45) % 360));
 
-  setText("fl-alt", `${Math.round(s.altitude).toLocaleString()} m`);
+  const altTxt = `${Math.round(s.altitude).toLocaleString()} m`;
+  const rAltTxt = (typeof s.radar_alt === "number" && Math.abs(s.radar_alt - s.altitude) > 5)
+    ? ` • R ${Math.round(s.radar_alt).toLocaleString()} m`
+    : "";
+  setText("fl-alt", altTxt + rAltTxt);
+  const vsiNum = Number(s.vsi || 0);
+  const vsiEl = container.querySelector("#fl-vsi");
+  if (vsiEl) {
+    vsiEl.textContent = `VSI ${vsiNum > 0.4 ? "+" : ""}${vsiNum.toFixed(1)} m/s`;
+    vsiEl.style.color = vsiNum < -12 ? "var(--danger)" : vsiNum < -4 ? "var(--warn)" : "";
+  }
   setText("fl-g", `${Number(s.g_force).toFixed(2)} G`);
+  setText("fl-peak-g", typeof s.peak_g === "number" && s.peak_g > 0 ? `PEAK ${Number(s.peak_g).toFixed(1)}G` : "");
   setText("fl-env", s.in_atmosphere ? "ATMOSPHERE" : "SPACE");
   setText("fl-ship-maker", s.manufacturer || "SHIP");
+
+  // Landed, Wing Transform & Optional Stall/Stick-Shaker Warning + Tablet Haptics
+  const landedBadge = container.querySelector("#fl-landed-badge");
+  if (landedBadge) landedBadge.classList.toggle("hidden", !s.is_landed);
+  const xformBadge = container.querySelector("#fl-xform-badge");
+  if (xformBadge) {
+    const xf = s.transform_state || "";
+    xformBadge.classList.toggle("hidden", !xf || xf === "RETRACTED");
+    if (xf) xformBadge.textContent = `WINGS ${xf}`;
+  }
+  const ffb = (state.telemetry && state.telemetry.force_feedback) || {};
+  const nicheStallOn = !state.settings || state.settings.niche_stall_haptics !== false;
+  const stalling = nicheStallOn && Number(ffb.stick_shaker || 0) > 0.25;
+  const stallBadge = container.querySelector("#fl-stall-badge");
+  if (stallBadge) stallBadge.classList.toggle("hidden", !stalling);
+  if (stalling && navigator.vibrate && Date.now() - (container._lastVibeTs || 0) > 900) {
+    container._lastVibeTs = Date.now();
+    try { navigator.vibrate([120, 60, 120]); } catch {}
+  }
+
+  // Extra Subsystem Power & IFCS live status chips
+  const extraSubEl = container.querySelector("#fl-extra-subsys");
+  if (extraSubEl && s.in_ship) {
+    const mf = s.mfd_flags || {};
+    const chips = [
+      ["COOL", sys.coolers_on],
+      ["LIFE", sys.life_support_on],
+      ["GRAV", sys.gravity_gen_on],
+      ["SENS", sys.sensors_on],
+      ["ESP", mf.cfg_esp],
+      ["SPD-LIM", mf.cfg_speed_lim],
+      ["PROX-A", mf.cfg_prox_assist],
+      ["WIND", mf.cfg_wind_comp],
+      ["STAG", mf.cfg_staggered],
+    ];
+    const sig = chips.map(([l, v]) => `${l}:${v ? 1 : 0}`).join(",");
+    if (container._lastExtraSubSig !== sig) {
+      container._lastExtraSubSig = sig;
+      extraSubEl.innerHTML = chips
+        .map(([l, on]) => `<span class="mono" style="font-size:0.62rem; padding:1px 5px; border-radius:4px; border:1px solid ${on ? "var(--ok)" : "var(--border)"}; color:${on ? "var(--ok)" : "var(--text-dim)"}; opacity:${on ? 1 : 0.55};">${l}</span>`)
+        .join("");
+    }
+  } else if (extraSubEl && container._lastExtraSubSig !== "") {
+    container._lastExtraSubSig = "";
+    extraSubEl.innerHTML = "";
+  }
 
   const ifcsEl = container.querySelector("#fl-ifcs-status");
   if (ifcsEl) {
@@ -550,7 +619,7 @@ export function updateFlight(container, state) {
 
   const mmBadge = container.querySelector("#fl-master-mode");
   if (mmBadge) {
-    mmBadge.textContent = s.master_mode;
+    mmBadge.textContent = s.master_mode_spooled === false ? `${s.master_mode} (SPOOLING)` : s.master_mode;
     mmBadge.className = `badge ${s.master_mode === "NAV" ? "badge-demo" : "badge-live"}`;
   }
 

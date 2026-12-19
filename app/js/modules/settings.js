@@ -163,6 +163,28 @@ export function mountSettings(container, api, bootstrap) {
               </div>
             </details>
           </div>
+
+          <!-- Optional Alpha 5.0 Niche Telemetry Features -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Optional Telemetry 5.0 Extras</span>
+              <span class="panel-sub">TOGGLE ANYTIME</span>
+            </div>
+            <div class="col" style="gap:7px;">
+              <label class="row" style="font-size:0.82rem; cursor:pointer; gap:8px;">
+                <input type="checkbox" id="set-niche-stall" ${s.niche_stall_haptics !== false ? "checked" : ""} />
+                <span><strong>Stall / Stick-Shaker Alert &amp; Tablet Haptics</strong> <span class="muted">(flashes STALL badge + vibrates tablets on ForceFeedback stick shaker)</span></span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer; gap:8px;">
+                <input type="checkbox" id="set-niche-events" ${s.niche_event_toasts !== false ? "checked" : ""} />
+                <span><strong>Instant Game Event Toasts</strong> <span class="muted">(instant EventsFrame alerts for Downed, Death, Spawn &amp; Seat Enter/Leave)</span></span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer; gap:8px;">
+                <input type="checkbox" id="set-niche-picker" ${s.niche_native_action_picker !== false ? "checked" : ""} />
+                <span><strong>Native CIG Action Browser</strong> <span class="muted">(show live ListTriggerableActions picker in Controls → Custom Buttons)</span></span>
+              </label>
+            </div>
+          </div>
         </section>
 
         <!-- 2. PROFILES & CUSTOMIZE -->
@@ -665,6 +687,16 @@ export function mountSettings(container, api, bootstrap) {
     const val = (container.querySelector("#set-telem-pass")?.value || "").trim();
     await api.updateSettings({ telemetry_passphrase: val });
     api.toast(val ? "Telemetry Passphrase saved — reconnecting..." : "Telemetry Passphrase cleared");
+  });
+
+  container.querySelector("#set-niche-stall")?.addEventListener("change", (e) => {
+    api.updateSettings({ niche_stall_haptics: e.target.checked });
+  });
+  container.querySelector("#set-niche-events")?.addEventListener("change", (e) => {
+    api.updateSettings({ niche_event_toasts: e.target.checked });
+  });
+  container.querySelector("#set-niche-picker")?.addEventListener("change", (e) => {
+    api.updateSettings({ niche_native_action_picker: e.target.checked });
   });
 
   container.querySelector("#set-sync-kb")?.addEventListener("click", async () => {

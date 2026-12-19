@@ -1108,6 +1108,15 @@ class KeybindImportReq(BaseModel):
     xml: str
 
 
+@app.get("/api/telemetry/actions")
+async def api_telemetry_actions() -> Dict[str, Any]:
+    return {
+        "ok": True,
+        "connected": grpc_client.connected,
+        "actions": grpc_client.triggerable_actions,
+    }
+
+
 @app.get("/api/keybinds/load")
 async def api_keybinds_load(channel: Optional[str] = None) -> Dict[str, Any]:
     install_path, ch_name = _resolve_install_for_channel(channel)

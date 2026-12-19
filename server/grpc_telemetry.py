@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import struct
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("citizen_buddy.grpc")
 
@@ -354,8 +355,10 @@ class SCGrpcTelemetryClient:
                 elif isinstance(item, dict):
                     aid = item.get("1")
                     if isinstance(aid, str) and aid:
-                        label = item.get("2") if isinstance(item.get("2"), str) else aid.replace("_", " ").title()
-                        actions.append({"id": aid, "label": label, "category": "LIVE"})
+                        cat = str(item.get("2") or "LIVE").strip()
+                        holdable = bool(_as_float(item.get("3"), 0))
+                        clean_lbl = re.sub(r"^(v_|pc_|turret_)", "", aid).replace("_", " ").strip().title() or aid
+                        actions.append({"id": aid, "label": clean_lbl, "category": cat, "holdable": holdable})
         return actions
 
     @staticmethod
@@ -447,22 +450,26 @@ class SCGrpcTelemetryClient:
         hydrogen_pct = round(max(0.0, min(100.0, _as_float(kin.get("2"), 1.0) * 100.0)), 1) if "2" in kin else 100.0
         quantum_pct = round(max(0.0, min(100.0, _as_float(kin.get("3"), 1.0) * 100.0)), 1) if "3" in kin else 100.0
         g_meter = kin.get("4") if isinstance(kin.get("4"), dict) else {}
+        peak_g = round(_as_float(g_meter.get("2"), 0.0), 2) if "2" in g_meter else None
         if "1" in g_meter:
             g_force = round(_as_float(g_meter.get("1"), g_force), 2)
         boost_node = kin.get("5") if isinstance(kin.get("5"), dict) else {}
         boost_pct = round(max(0.0, min(100.0, _as_float(boost_node.get("3"), 1.0) * 100.0)), 1) if "3" in boost_node else 100.0
         sea_alt = _as_float(kin.get("6"), 0.0)
-        radar_alt = _as_float(kin.get("7"), 0.0)
-        altitude = round(radar_alt if (sea_alt > 1e12 or sea_alt < -1e12 or "6" not in kin) else sea_alt, 1)
+        radar_alt = round(_as_float(kin.get("7"), 0.0), 1) if "7" in kin else None
+        vsi = round(_as_float(kin.get("8"), 0.0), 1) if "8" in kin else 0.0
+        has_valid_sea_alt = ("6" in kin) and (-1e12 < sea_alt < 1e12)
+        altitude = round(sea_alt if has_valid_sea_alt else (radar_alt or 0.0), 1)
         atmo_density = _as_float(kin.get("9"), 0.0)
         heading = round(_as_float(kin.get("10"), 0.0) % 360.0, 1)
         scm_speed = 210.0
         max_speed = 1150.0
 
-        # Official Master Mode (3.2.12: 1=NAV, 2=SCM, 3=STEALTH)
+        # Official Master Mode (3.2.12: 1=NAV, 2=SCM, 3=STEALTH; 2=spooled)
         mm_node = v_state.get("12") if isinstance(v_state.get("12"), dict) else {}
         mm_code = int(_as_float(mm_node.get("1"), 2))
         master_mode = "NAV" if mm_code == 1 else ("STEALTH" if mm_code == 3 else "SCM")
+        master_mode_spooled = bool(_as_float(mm_node.get("2"), 1)) if "2" in mm_node else True
 
         # Official Quantum Travel (3.2.13)
         qt_node = v_state.get("13") if isinstance(v_state.get("13"), dict) else {}
@@ -499,9 +506,13 @@ class SCGrpcTelemetryClient:
         if boost_node and bool(_as_float(boost_node.get("4"), 0)):
             warnings.append("BOOST CRITICAL")
 
-        # Official VehicleFlightState (3.2.8.1: 2=gear, 3=vtol; 3=DEPLOYED, 2=DEPLOYING)
+        # Official VehicleFlightState (3.2.8.1: 1=is_landed, 2=gear, 3=vtol, 4=transformation; 3=DEPLOYED, 2=DEPLOYING)
+        is_landed = bool(_as_float(f_state.get("1"), 0))
         gear_state = int(_as_float(f_state.get("2"), 0))
         vtol_state = int(_as_float(f_state.get("3"), 0))
+        transform_code = int(_as_float(f_state.get("4"), 0))
+        transform_names = {0: "", 1: "RETRACTED", 2: "DEPLOYING", 3: "DEPLOYED", 4: "RETRACTING"}
+        transform_state = transform_names.get(transform_code, "")
         landing_gear = gear_state in (2, 3)
         vtol_on = vtol_state in (2, 3)
 
@@ -511,11 +522,15 @@ class SCGrpcTelemetryClient:
         doors_open = int(_as_float(door_node.get("1"), 2)) == 1
         ports_locked = int(_as_float(door_node.get("2"), 2)) == 2
 
-        # Official VehiclePowerState (3.2.9: 1=powerplants, 2=engines, 3=weapons, 8=shield_generators, 9=shield_emitters)
+        # Official VehiclePowerState (3.2.9: 1=powerplants, 2=engines, 3=weapons, 4=coolers, 5=life_support, 6=gravity_gen, 7=sensors, 8=shld_gen, 9=shld_emit)
         pwr_node = v_state.get("9") if isinstance(v_state.get("9"), dict) else {}
         power_on = bool(_as_float(pwr_node.get("1"), 1 if in_ship else 0)) if in_ship else False
         engines_on = bool(_as_float(pwr_node.get("2"), 1 if in_ship else 0)) if in_ship else False
         weapons_on = bool(_as_float(pwr_node.get("3"), 1 if in_ship else 0)) if in_ship else False
+        coolers_on = bool(_as_float(pwr_node.get("4"), 1 if in_ship else 0)) if in_ship else False
+        life_support_on = bool(_as_float(pwr_node.get("5"), 1 if in_ship else 0)) if in_ship else False
+        gravity_gen_on = bool(_as_float(pwr_node.get("6"), 1 if in_ship else 0)) if in_ship else False
+        sensors_on = bool(_as_float(pwr_node.get("7"), 1 if in_ship else 0)) if in_ship else False
         shields_on = bool(_as_float(pwr_node.get("8"), _as_float(pwr_node.get("9"), 1 if in_ship else 0))) if in_ship else False
 
         # Official VehicleShields (3.2.10: 1=level, 2=faces [Front, Back, Left, Right]) & Health (3.2.11)
@@ -539,17 +554,23 @@ class SCGrpcTelemetryClient:
             return default
 
         coupled_on = _avail_active(f_set.get("1"), True)
+        esp_on = _avail_active(f_set.get("2"), False)
         grav_comp_on = _avail_active(f_set.get("3"), True)
         gsafe_on = _avail_active(f_set.get("4"), True)
         cruise_on = _avail_active(f_set.get("5"), False)
+        speed_lim_on = _avail_active(f_set.get("7"), False)
+        prox_assist_on = _avail_active(f_set.get("8"), False)
+        wind_comp_on = _avail_active(f_set.get("16"), False)
         adv_hud_scm = bool(_as_float(f_set.get("12"), 0))
         adv_hud_nav = bool(_as_float(f_set.get("13"), 0))
         adv_hud_labels = bool(_as_float(f_set.get("14"), 0))
+        course_pred_on = bool(_as_float(f_set.get("15"), 0))
         light_amp_on = bool(_as_float(f_set.get("19"), 0)) or bool(_as_float(_get(w, "8", "1", default=0), 0))
 
         wep_frame = w.get("4") if isinstance(w.get("4"), dict) else {}
         wep_set = wep_frame.get("1") if isinstance(wep_frame.get("1"), dict) else {}
         prec_lines = bool(_as_float(wep_set.get("3"), 0))
+        staggered_fire = bool(_as_float(wep_set.get("4"), 0))
         lag_pips = bool(_as_float(wep_set.get("5"), 0))
         gimbals_locked = bool(_as_float(wep_set.get("8"), 0))
 
@@ -608,8 +629,27 @@ class SCGrpcTelemetryClient:
         jurisdiction = str(juris_node.get("2") or juris_node.get("1") or "").strip()
         armistice_zone = bool(_as_float(loc_node.get("3"), 0))
         intoxication_level = int(_as_float(vitals.get("10"), 0))
+        local_gravity = round(_as_float(vitals.get("8"), 1.0), 2) if "8" in vitals else None
+        pressure_atm = round(_as_float(vitals.get("9"), 1.0), 2) if "9" in vitals else None
         radiation_rate = round(_as_float(env.get("2"), 0.0), 2)
         breathable_atmo = bool(_as_float(env.get("3"), 1)) if "3" in env else True
+
+        # Discrete EventsFrame (5.1) & ForceFeedbackFrame (7)
+        ev_names = {1: "SPAWN", 2: "DEAD", 3: "ENTER_SEAT", 4: "LEAVE_SEAT", 5: "RESPAWN", 6: "DOWNED"}
+        raw_evs = _get(w, "5", "1", default=[])
+        if isinstance(raw_evs, dict):
+            raw_evs = [raw_evs]
+        events_list: List[str] = []
+        if isinstance(raw_evs, list):
+            for ev in raw_evs:
+                if isinstance(ev, dict):
+                    ec = int(_as_float(ev.get("1"), 0))
+                    if ec in ev_names:
+                        events_list.append(ev_names[ec])
+
+        ffb_node = w.get("7") if isinstance(w.get("7"), dict) else {}
+        stick_shaker = round(_as_float(ffb_node.get("5"), 0.0), 2) if "5" in ffb_node else 0.0
+        gunfire_ffb = round(_as_float(ffb_node.get("4"), 0.0), 2) if "4" in ffb_node else 0.0
 
         crimestat = int(_as_float(meta.get("8"), 0))
         player_name = str(meta.get("9") or "").strip()
@@ -621,6 +661,7 @@ class SCGrpcTelemetryClient:
             det = tc_node.get("2") if isinstance(tc_node.get("2"), dict) else None
             if det and det.get("2"):
                 cur_obj = _get(det, "4", "1", default="")
+                ends_at = int(_as_float(det.get("7"), 0)) if "7" in det else None
                 tracked_contract = {
                     "revision": rev,
                     "details": {
@@ -630,10 +671,11 @@ class SCGrpcTelemetryClient:
                         "reward": "",
                         "objectives": [str(cur_obj)] if cur_obj else [],
                         "progress": f"{int(_as_float(det.get('5'), 0))}/{int(_as_float(det.get('6'), 0))}",
+                        "ends_at_unix_ms": ends_at if (ends_at and ends_at > 0) else None,
                     },
                 }
 
-        # Official GameDebugInfo (9.5 -> native Server FPS, Client FPS, Ping, Loss, BwIn/Out, VRAM, Shard, UniverseTime!)
+        # Official GameDebugInfo (9.5 -> native Server FPS, Client FPS, Ping, Loss, BwIn/Out, VRAM, Shard, Hitches, Frame Times!)
         dbg = _get(w, "9", "5", default={}) or {}
         native_debug = None
         if isinstance(dbg, dict) and dbg:
@@ -650,7 +692,13 @@ class SCGrpcTelemetryClient:
                     uni_str = ""
             native_debug = {
                 "client_fps": round(_as_float(dbg.get("1"), 0.0), 1) if "1" in dbg else None,
+                "main_thread_ms": round(_as_float(dbg.get("3"), 0.0), 1) if "3" in dbg else None,
+                "render_thread_ms": round(_as_float(dbg.get("4"), 0.0), 1) if "4" in dbg else None,
+                "gpu_ms": round(_as_float(dbg.get("5"), 0.0), 1) if "5" in dbg else None,
                 "server_fps": round(_as_float(srv.get("1"), 0.0), 1) if "1" in srv else None,
+                "server_min_ms": round(_as_float(srv.get("2"), 0.0), 1) if "2" in srv else None,
+                "server_max_ms": round(_as_float(srv.get("3"), 0.0), 1) if "3" in srv else None,
+                "server_hitches": int(_as_float(srv.get("4"), 0)) if "4" in srv else None,
                 "ping_ms": round(_as_float(net.get("1"), 0.0), 1) if "1" in net else None,
                 "packet_loss_pct": round(_as_float(net.get("2"), 0.0), 2) if "2" in net else None,
                 "bw_in_kbps": round(_as_float(net.get("3"), 0.0) / 1000.0, 1) if "3" in net else None,
@@ -669,6 +717,8 @@ class SCGrpcTelemetryClient:
             "operator_mode": op_mode,
             "timestamp": time.time(),
             "native_debug": native_debug,
+            "events": events_list,
+            "force_feedback": {"stick_shaker": stick_shaker, "gunfire": gunfire_ffb},
             "_tracked_contract": tracked_contract,
             "ship": {
                 "name": display_ship,
@@ -678,10 +728,16 @@ class SCGrpcTelemetryClient:
                 "scm_speed": scm_speed,
                 "max_speed": max_speed,
                 "altitude": altitude,
+                "radar_alt": radar_alt,
+                "vsi": vsi,
                 "heading": heading,
                 "g_force": g_force,
+                "peak_g": peak_g,
+                "is_landed": is_landed,
+                "transform_state": transform_state,
                 "in_atmosphere": atmo_density > 0.01 or (altitude > 0 and altitude < 85000),
                 "master_mode": master_mode,
+                "master_mode_spooled": master_mode_spooled,
                 "hydrogen_pct": hydrogen_pct,
                 "quantum_pct": quantum_pct,
                 "boost_pct": boost_pct,
@@ -700,8 +756,14 @@ class SCGrpcTelemetryClient:
                     "cfg_cruise": cruise_on,
                     "cfg_gsafe": gsafe_on,
                     "cfg_grav": grav_comp_on,
+                    "cfg_esp": esp_on,
+                    "cfg_speed_lim": speed_lim_on,
+                    "cfg_prox_assist": prox_assist_on,
+                    "cfg_wind_comp": wind_comp_on,
+                    "cfg_course_pred": course_pred_on,
                     "cfg_gimbals": gimbals_locked,
                     "cfg_prec": prec_lines,
+                    "cfg_staggered": staggered_fire,
                     "cfg_pips": lag_pips,
                     "light_amp": light_amp_on,
                 },
@@ -710,6 +772,10 @@ class SCGrpcTelemetryClient:
                     "engines_on": engines_on,
                     "shields_on": shields_on,
                     "weapons_on": weapons_on,
+                    "coolers_on": coolers_on,
+                    "life_support_on": life_support_on,
+                    "gravity_gen_on": gravity_gen_on,
+                    "sensors_on": sensors_on,
                     "landing_gear": landing_gear,
                     "vtol": vtol_on,
                     "lights": lights_on,
@@ -732,6 +798,8 @@ class SCGrpcTelemetryClient:
                 "ambient_temp_c": ambient_temp,
                 "heart_rate": heart_rate,
                 "stamina": stamina,
+                "gravity": local_gravity,
+                "pressure_atm": pressure_atm,
                 "posture": "Seated (Turret)" if context_mode == "turret" else ("Seated (Pilot)" if context_mode == "flight" else ("Seated (Driver)" if context_mode == "ground" else "On Foot")),
                 "location": loc_text,
                 "jurisdiction": jurisdiction,

@@ -338,6 +338,25 @@ function handleStateUpdate(state) {
   // Co-Pilot Voice & Refinery Ready chime alerts
   checkVoiceAndRefineryAlerts(state, settings, toast);
 
+  // Optional Alpha 5.0 Discrete EventsFrame instant alerts (Spawn / Downed / Dead / Seat)
+  if (settings.niche_event_toasts !== false && Array.isArray(t.events) && t.events.length) {
+    const evSig = `${t.timestamp}:${t.events.join(",")}`;
+    if (evSig !== window._cbLastEvSig) {
+      window._cbLastEvSig = evSig;
+      const evLabels = {
+        DOWNED: "⚠ You were incapacitated (DOWNED)!",
+        DEAD: "☠ Character died",
+        RESPAWN: "✨ Respawned",
+        SPAWN: "✨ Spawned in verse",
+        ENTER_SEAT: "🛫 Entered seat",
+        LEAVE_SEAT: "🚶 Left seat",
+      };
+      for (const ev of t.events) {
+        if (evLabels[ev]) toast(evLabels[ev]);
+      }
+    }
+  }
+
   // Update Mini-HUD overlay if open
   const mh = document.getElementById("mini-hud-overlay");
   if (mh && !mh.classList.contains("hidden")) {

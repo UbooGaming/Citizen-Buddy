@@ -58,13 +58,6 @@ export function mountOnFoot(container) {
           <span class="badge badge-live" id="of-cs">CS 0</span>
         </div>
 
-        <div class="row" style="gap:6px; flex-wrap:wrap; margin-bottom:2px;">
-          <span class="badge badge-live" id="of-atmo-badge">HELMET SAFE (BREATHABLE)</span>
-          <span class="badge badge-demo" id="of-arm-badge">OPEN ZONE</span>
-          <span class="badge badge-demo hidden" id="of-rad-badge">RAD 0.0</span>
-          <span class="badge badge-off hidden" id="of-intox-badge">INTOXICATED</span>
-        </div>
-
         <div class="grid-2" style="gap:10px;">
           <div class="list-item">
             <div class="kv-label">Body Temp</div>
@@ -73,6 +66,14 @@ export function mountOnFoot(container) {
           <div class="list-item">
             <div class="kv-label">Ambient Temp</div>
             <div class="kv-val" style="font-size:1.3rem;" id="of-atemp">21.0 °C</div>
+          </div>
+          <div class="list-item">
+            <div class="kv-label">Local Gravity</div>
+            <div class="kv-val" style="font-size:1.15rem;" id="of-grav">1.00 G</div>
+          </div>
+          <div class="list-item">
+            <div class="kv-label">Atmo Pressure</div>
+            <div class="kv-val" style="font-size:1.15rem;" id="of-press">1.00 atm</div>
           </div>
         </div>
 
@@ -127,6 +128,8 @@ export function updateOnFoot(container, state) {
 
   setText("of-btemp", `${c.body_temp_c} °C`);
   setText("of-atemp", `${c.ambient_temp_c} °C`);
+  setText("of-grav", typeof c.gravity === "number" ? `${c.gravity.toFixed(2)} G` : "—");
+  setText("of-press", typeof c.pressure_atm === "number" ? `${c.pressure_atm.toFixed(2)} atm` : "—");
   const detLoc = state.mining_overlay && state.mining_overlay.detected_location;
   const rawZone = (c.location && c.location !== "—" ? c.location : "") || (log.last_zone && log.last_zone !== "—" ? log.last_zone : "");
   const isFriendlyZone = rawZone && !/^RR_/i.test(rawZone);

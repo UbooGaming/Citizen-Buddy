@@ -180,9 +180,10 @@ export function updateLogs(container, state) {
     }
   }
 
-  // Active Contracts
+  // Active Contracts (supports Alpha 5.0 Tracked Contract + live countdown timer)
   const contracts = (state.telemetry && state.telemetry.contracts) || [];
-  const ctSig = JSON.stringify(contracts);
+  const hasTimed = contracts.some((c) => c.ends_at_unix_ms);
+  const ctSig = JSON.stringify(contracts) + (hasTimed ? `:${Math.floor(Date.now() / 1000)}` : "");
   if (container._lastCtSig !== ctSig) {
     container._lastCtSig = ctSig;
     setText("ct-count", `${contracts.length} active`);
@@ -190,23 +191,37 @@ export function updateLogs(container, state) {
     if (ctEl) {
       ctEl.innerHTML = contracts.length
         ? contracts
-            .map(
-              (c) => `
+            .map((c) => {
+              let timerHtml = "";
+              if (c.ends_at_unix_ms) {
+                const remSec = Math.max(0, Math.floor((Number(c.ends_at_unix_ms) - Date.now()) / 1000));
+                const m = Math.floor(remSec / 60);
+                const s = remSec % 60;
+                const h = Math.floor(m / 60);
+                const tStr = h > 0 ? `${h}h ${m % 60}m` : `${m}m ${String(s).padStart(2, "0")}s`;
+                timerHtml = `<span class="badge ${remSec < 180 ? "badge-off" : "badge-demo"}">⏱ ${tStr}</span>`;
+              }
+              const badgeTxt = c.payout || c.progress || "ACTIVE";
+              const subTxt = [c.giver || c.issuer, c.rep].filter(Boolean).join(" • ");
+              const objs = (c.steps && c.steps.length)
+                ? c.steps
+                : (c.objectives || []).map((t) => ({ text: t, done: false }));
+              return `
               <div class="list-item contract">
                 <div class="kv-row">
                   <strong style="color:var(--accent);">${c.title}</strong>
-                  <span class="badge badge-live">${c.payout}</span>
+                  <div class="row" style="gap:4px;">${timerHtml}<span class="badge badge-live">${badgeTxt}</span></div>
                 </div>
-                <div class="muted" style="font-size:0.75rem; margin:2px 0 6px;">${c.issuer} • ${c.rep}</div>
-                ${(c.steps || [])
+                ${subTxt ? `<div class="muted" style="font-size:0.75rem; margin:2px 0 6px;">${subTxt}</div>` : ""}
+                ${objs
                   .map(
                     (st) => `<div style="font-size:0.8rem; opacity:${st.done ? 0.55 : 1}; text-decoration:${st.done ? "line-through" : "none"};">
                       ${st.done ? "✓" : "▸"} ${st.text}
                     </div>`
                   )
                   .join("")}
-              </div>`
-            )
+              </div>`;
+            })
             .join("")
         : `<div class="muted" style="font-size:0.82rem;">No active contracts tracked yet.</div>`;
     }

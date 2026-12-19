@@ -70,8 +70,14 @@ export function mountServer(container, api) {
               <div class="kv-val" style="font-size:1.15rem;" id="srv-players">—</div>
             </div>
             <div class="list-item">
-              <div class="kv-label">Active Entities</div>
-              <div class="kv-val" style="font-size:1.15rem;" id="srv-entities">—</div>
+              <div class="kv-label">Server Hitches / Entities</div>
+              <div class="kv-val" style="font-size:1.05rem;" id="srv-entities">—</div>
+            </div>
+          </div>
+          <div class="list-item" style="margin-top:6px;">
+            <div class="kv-row">
+              <span class="kv-label">Server Frame Min / Max</span>
+              <span class="kv-val mono" id="srv-frame-minmax">—</span>
             </div>
           </div>
         </div>
@@ -109,8 +115,14 @@ export function mountServer(container, api) {
 
           <div class="list-item">
             <div class="kv-row">
-              <span class="kv-label">RAM Working / Committed</span>
+              <span class="kv-label">VRAM / RAM Working</span>
               <span class="kv-val" id="srv-ram">—</span>
+            </div>
+          </div>
+          <div class="list-item" style="margin-top:6px;">
+            <div class="kv-row">
+              <span class="kv-label">CPU Main / Render / GPU</span>
+              <span class="kv-val mono" id="srv-frametimes">—</span>
             </div>
           </div>
         </div>
@@ -199,8 +211,12 @@ export function updateServer(container, state) {
   setText("srv-ping", m.ping_ms !== undefined ? `${m.ping_ms}` : "—");
   setText("srv-loss", m.packet_loss_pct !== undefined ? `${m.packet_loss_pct}%` : "—");
   setText("srv-bw", m.bw_in_kbps !== undefined ? `${m.bw_in_kbps} / ${m.bw_out_kbps ?? "—"} kbps` : "—");
-  setText("srv-entities", m.entities !== undefined ? Number(m.entities).toLocaleString() : "—");
+  const hitchesTxt = m.server_hitches !== undefined ? `${m.server_hitches} hitches` : "";
+  const entTxt = m.entities !== undefined ? Number(m.entities).toLocaleString() : "";
+  setText("srv-entities", [hitchesTxt, entTxt].filter(Boolean).join(" • ") || "—");
+  setText("srv-frame-minmax", m.server_min_ms !== undefined ? `${m.server_min_ms} ms / ${m.server_max_ms ?? "—"} ms` : "—");
   setText("srv-ram", m.ram_working_gb !== undefined ? `${m.ram_working_gb} / ${m.ram_committed_gb ?? "—"} GiB` : "—");
+  setText("srv-frametimes", m.main_thread_ms !== undefined ? `${m.main_thread_ms} / ${m.render_thread_ms ?? "—"} / ${m.gpu_ms ?? "—"} ms` : "—");
   setText("srv-renderer", m.renderer || "—");
 
   const playersText =
