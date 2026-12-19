@@ -188,7 +188,8 @@ def toggle_user_cfg_telemetry(
     inside_block = False
     telemetry_key_re = re.compile(
         r"^\s*(grpc\.client\.server\.enabled|grpc\.client\.server\.address|"
-        r"server\.game\.telemetry\.stream\.interval\.ms|server\.game\.telemetry\.enabled)\s*=",
+        r"server\.game\.telemetry\.stream\.interval\.ms|server\.game\.telemetry\.enabled|"
+        r"server\.game\.telemetry\.trigger\.actions\.enabled|server\.game\.telemetry\.debug\.displayinfo)\s*=",
         re.IGNORECASE,
     )
 
@@ -218,6 +219,9 @@ def toggle_user_cfg_telemetry(
                 TELEMETRY_BLOCK_START,
                 "grpc.client.server.enabled = 1",
                 f"grpc.client.server.address = {address}",
+                "server.game.telemetry.enabled = 1",
+                "server.game.telemetry.trigger.actions.enabled = 1",
+                "server.game.telemetry.debug.displayinfo = 1",
                 f"server.game.telemetry.stream.interval.ms = {int(interval_ms)}",
                 TELEMETRY_BLOCK_END,
             ]

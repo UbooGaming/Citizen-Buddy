@@ -199,11 +199,17 @@ function handleStateUpdate(state) {
   const badge = document.getElementById("mode-badge");
   const dot = document.getElementById("conn-dot");
   const isLive = t.source === "LIVE";
+  const ageMs = state.grpc && typeof state.grpc.last_packet_age_ms === "number" ? state.grpc.last_packet_age_ms : 0;
+  const isStale = isLive && ageMs > 5000;
   if (badge) {
-    badge.textContent = isLive ? "LIVE" : "WAITING";
-    badge.className = `badge ${isLive ? "badge-live" : "badge-off"}`;
+    badge.textContent = isStale ? "STALE" : (isLive ? "LIVE" : "WAITING");
+    badge.className = `badge ${isStale ? "badge-demo" : (isLive ? "badge-live" : "badge-off")}`;
   }
-  if (dot) dot.classList.toggle("live", isLive);
+  if (dot) dot.classList.toggle("live", isLive && !isStale);
+
+  // Red cockpit tint when character is downed / dead (clears automatically on respawn)
+  const isDown = isLive && t.character && typeof t.character.health === "number" && t.character.health <= 0;
+  document.body.classList.toggle("pilot-down", !!isDown);
 
   // Auto-hide the 3-step Setup Guide once Star Citizen goes LIVE
   if (isLive) {

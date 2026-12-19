@@ -1403,3 +1403,11 @@ body.tablet-max .topbar {
 .nav3d-arrow-svg {
   display: block;
 }
+
+/* Red Incapacitated / Dead Cockpit Tint (clears automatically on respawn) */
+body.pilot-down .app-shell {
+  box-shadow: inset 0 0 60px rgba(239, 68, 68, 0.45);
+}
+body.pilot-down .topbar {
+  border-bottom-color: rgba(239, 68, 68, 0.85);
+}
