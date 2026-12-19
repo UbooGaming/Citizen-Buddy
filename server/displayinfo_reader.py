@@ -282,6 +282,28 @@ class DisplayInfoReader:
                     self.status = "watching"
         return {"ok": True, "parsed": parsed, "lines": lines}
 
+    def ingest_native_debug(self, nd: Dict[str, Any]) -> None:
+        """Ingest Alpha 5.0+ native GameDebugInfo (Field 9.5) directly — zero OCR required!"""
+        if not isinstance(nd, dict):
+            return
+        clean = {k: v for k, v in nd.items() if v is not None}
+        if not clean:
+            return
+        now = time.time()
+        with self._lock:
+            self.metrics.update(clean)
+            if self.status != "active":
+                self.status = "native"
+            self.error = ""
+            # Append to sparklines at ~1 Hz so graphs stay smooth
+            if now - getattr(self, "_last_native_hist_ts", 0.0) >= 1.0:
+                self._last_native_hist_ts = now
+                if "server_fps" in clean:
+                    self.sfps_history.append(clean["server_fps"])
+                if "ping_ms" in clean:
+                    self.ping_history.append(clean["ping_ms"])
+            self.last_update_ts = now
+
     def _loop(self) -> None:
         while not self._stop.is_set():
             with self._lock:

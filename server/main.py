@@ -250,15 +250,11 @@ def build_state_payload() -> Dict[str, Any]:
         if log_snap["last_zone"] != "—" and telemetry["character"]["location"] in ("", "Stanton System"):
             telemetry["character"]["location"] = log_snap["last_zone"]
 
-    # Merge native Alpha 5.0 GameDebugInfo (Field 9.5) into server_stats if present
-    srv_snap = displayinfo_reader.snapshot()
+    # Feed native Alpha 5.0 GameDebugInfo (Field 9.5) into DisplayInfoReader (zero OCR needed!)
     nd = telemetry.get("native_debug") if isinstance(telemetry, dict) else None
     if isinstance(nd, dict) and any(v is not None for v in nd.values()):
-        merged_m = dict(srv_snap.get("metrics") or {})
-        for k in ("server_fps", "client_fps", "ping_ms", "packet_loss_pct", "shard_id"):
-            if nd.get(k) is not None:
-                merged_m[k] = nd[k]
-        srv_snap = {**srv_snap, "metrics": merged_m, "status": "active", "source": "native_telemetry"}
+        displayinfo_reader.ingest_native_debug(nd)
+    srv_snap = displayinfo_reader.snapshot()
 
     return {
         "type": "state",

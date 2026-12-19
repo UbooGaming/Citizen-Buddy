@@ -633,18 +633,32 @@ class SCGrpcTelemetryClient:
                     },
                 }
 
-        # Official GameDebugInfo (9.5 -> native Server FPS, Client FPS, Ping, Loss, Shard!)
+        # Official GameDebugInfo (9.5 -> native Server FPS, Client FPS, Ping, Loss, BwIn/Out, VRAM, Shard, UniverseTime!)
         dbg = _get(w, "9", "5", default={}) or {}
         native_debug = None
         if isinstance(dbg, dict) and dbg:
             net = dbg.get("7") if isinstance(dbg.get("7"), dict) else {}
             srv = dbg.get("8") if isinstance(dbg.get("8"), dict) else {}
+            vram = dbg.get("6") if isinstance(dbg.get("6"), dict) else {}
+            uni_ms = int(_as_float(dbg.get("9"), 0))
+            uni_str = ""
+            if uni_ms > 0:
+                try:
+                    from datetime import datetime, timezone
+                    uni_str = datetime.fromtimestamp(uni_ms / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                except Exception:
+                    uni_str = ""
             native_debug = {
                 "client_fps": round(_as_float(dbg.get("1"), 0.0), 1) if "1" in dbg else None,
                 "server_fps": round(_as_float(srv.get("1"), 0.0), 1) if "1" in srv else None,
                 "ping_ms": round(_as_float(net.get("1"), 0.0), 1) if "1" in net else None,
                 "packet_loss_pct": round(_as_float(net.get("2"), 0.0), 2) if "2" in net else None,
+                "bw_in_kbps": round(_as_float(net.get("3"), 0.0) / 1000.0, 1) if "3" in net else None,
+                "bw_out_kbps": round(_as_float(net.get("4"), 0.0) / 1000.0, 1) if "4" in net else None,
+                "ram_working_gb": round(_as_float(vram.get("1"), 0.0) / 1024.0, 2) if "1" in vram else None,
+                "ram_committed_gb": round(_as_float(vram.get("2"), 0.0) / 1024.0, 2) if "2" in vram else None,
                 "shard_id": str(dbg.get("10") or dbg.get("11") or "").strip() or None,
+                "universe_time": uni_str or None,
             }
 
         mfr = str(v_state.get("3") or "").strip()

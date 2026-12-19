@@ -176,7 +176,11 @@ export function updateServer(container, state) {
 
   const togBtn = container.querySelector("#srv-btn-toggle");
   if (togBtn) {
-    togBtn.textContent = ss.enabled ? "AUTO-READ DISPLAYINFO: ON" : "AUTO-READ DISPLAYINFO: OFF";
+    togBtn.textContent = ss.enabled
+      ? "OCR READER (POP / NAV): ON"
+      : ss.status === "native"
+        ? "OCR (OPTIONAL FOR POP/NAV): OFF"
+        : "AUTO-READ DISPLAYINFO: OFF";
     togBtn.className = `btn btn-sm ${ss.enabled ? "btn-danger" : "btn-ok"}`;
   }
 
@@ -188,7 +192,8 @@ export function updateServer(container, state) {
   const sBadge = container.querySelector("#srv-sfps-badge");
   if (sBadge) { sBadge.textContent = health; sBadge.className = `badge ${hCls}`; }
 
-  setText("srv-age", ss.last_update_age_sec !== null && ss.last_update_age_sec !== undefined ? `${ss.last_update_age_sec}s ago` : (ss.status || "OFF").toUpperCase());
+  const srcTag = ss.status === "native" ? "NATIVE TELEMETRY • " : "";
+  setText("srv-age", ss.last_update_age_sec !== null && ss.last_update_age_sec !== undefined ? `${srcTag}${ss.last_update_age_sec}s ago` : (ss.status || "OFF").toUpperCase());
   setText("srv-sfps", m.server_fps !== undefined ? `${m.server_fps}` : "—");
   setText("srv-cfps", m.client_fps !== undefined ? `${m.client_fps} FPS` : "—");
   setText("srv-ping", m.ping_ms !== undefined ? `${m.ping_ms}` : "—");
