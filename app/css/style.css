@@ -647,11 +647,18 @@ body.popout #btn-popout {
   opacity: 0.65;
 }
 
-/* Master Caution Annunciator Panel */
+/* Master Caution Annunciator Panel (10 official SC lamps: 2 rows of 5) */
 .annunciator-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
+}
+@keyframes annPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.97); }
+}
+.ann-lamp.flash {
+  animation: annPulse 0.55s infinite;
 }
 .ann-lamp {
   font-family: var(--font-mono);

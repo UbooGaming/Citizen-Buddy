@@ -1105,13 +1105,17 @@ export function updateMfd(container, state) {
   const s = t.ship;
   const sys = s.systems;
 
-  // Auto-switch MFD deck when context changes (Pilot / Turret / On-Foot)
-  if (container._autoDeck && t.context_mode !== container._lastCtx) {
-    container._lastCtx = t.context_mode;
+  // Auto-switch CONTROLS deck when context OR Alpha 5.0 Operator Mode changes (Pilot / Turret / Mining / Salvage / On-Foot)
+  const opMode = Number(t.operator_mode || 0); // 4=TURRET, 7=MINING, 11=SALVAGE
+  const ctxKey = `${t.context_mode}|${opMode}`;
+  if (container._autoDeck && ctxKey !== container._lastCtx) {
+    container._lastCtx = ctxKey;
     const mapped =
-      t.context_mode === "turret" ? "turret" :
-      t.context_mode === "onfoot" ? "onfoot" : "pilot";
-    if (!["subtarget", "mining", "salvage", "macros", "emotes", "sounds"].includes(container._activeDeck)) {
+      t.context_mode === "onfoot" ? "onfoot" :
+      opMode === 7 ? "mining" :
+      opMode === 11 ? "salvage" :
+      (t.context_mode === "turret" || opMode === 4) ? "turret" : "pilot";
+    if (!["subtarget", "macros", "emotes", "sounds"].includes(container._activeDeck)) {
       container._showDeck?.(mapped);
     }
   }

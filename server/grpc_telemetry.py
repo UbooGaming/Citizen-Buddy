@@ -167,6 +167,10 @@ def _encode_string_field(field_num: int, text: str) -> bytes:
     return _encode_varint((field_num << 3) | 2) + _encode_varint(len(raw)) + raw
 
 
+def _encode_varint_field(field_num: int, val: int) -> bytes:
+    return _encode_varint((field_num << 3) | 0) + _encode_varint(max(0, int(val)))
+
+
 class SCGrpcTelemetryClient:
     """Resilient async client for Star Citizen's local gRPC TelemetryStream."""
 
@@ -311,8 +315,8 @@ class SCGrpcTelemetryClient:
             await channel.close()
             self._channel = None
 
-    async def trigger_action(self, action_name: str) -> Dict[str, Any]:
-        """Attempt native TriggerGameAction call over local gRPC (official Alpha 5.0+ RPC)."""
+    async def trigger_action(self, action_name: str, hold_ms: int = 0) -> Dict[str, Any]:
+        """Attempt native TriggerGameAction call over local gRPC (official Alpha 5.0+ RPC with optional hold_ms)."""
         if not self.connected or not self._channel:
             return {"ok": False, "mode": "unavailable", "error": "Not connected to live Star Citizen telemetry"}
         try:
@@ -321,7 +325,10 @@ class SCGrpcTelemetryClient:
                 request_serializer=lambda x: x,
                 response_deserializer=lambda x: x,
             )
-            resp_bytes = await rpc(_encode_string_field(1, action_name), timeout=2.5, metadata=self._auth_metadata())
+            payload = _encode_string_field(1, action_name)
+            if hold_ms and int(hold_ms) > 0:
+                payload += _encode_varint_field(2, min(10000, int(hold_ms)))
+            resp_bytes = await rpc(payload, timeout=max(2.5, (hold_ms / 1000.0) + 2.0), metadata=self._auth_metadata())
             decoded = decode_wire(resp_bytes) if resp_bytes else {}
             status_code = int(_as_float(decoded.get("1"), 1))
             if status_code not in (0, 1):
@@ -330,7 +337,7 @@ class SCGrpcTelemetryClient:
                 "ok": True,
                 "mode": "grpc_live",
                 "action": action_name,
-                "message": f"Triggered [{action_name}] natively via SC Telemetry",
+                "message": f"Triggered [{action_name}]{f' ({hold_ms}ms hold)' if hold_ms else ''} natively via SC Telemetry",
                 "response": decoded,
             }
         except Exception as exc:
@@ -459,7 +466,38 @@ class SCGrpcTelemetryClient:
 
         # Official Quantum Travel (3.2.13)
         qt_node = v_state.get("13") if isinstance(v_state.get("13"), dict) else {}
-        qt_state = int(_as_float(qt_node.get("1"), 0))  # 3=ALIGNING, 4=TRAVELING
+        qt_state_code = int(_as_float(qt_node.get("1"), 0))  # 1=OFF, 2=IDLE, 3=ALIGNING, 4=TRAVELING, 5=COOLDOWN
+        qt_state_names = {0: "OFF", 1: "OFF", 2: "IDLE", 3: "ALIGNING", 4: "TRAVELING", 5: "COOLDOWN"}
+        qt_dest_node = qt_node.get("4") if isinstance(qt_node.get("4"), dict) else {}
+        quantum_travel = {
+            "state": qt_state_names.get(qt_state_code, "OFF"),
+            "spool_pct": round(max(0.0, min(100.0, _as_float(qt_node.get("2"), 0.0) * 100.0)), 1),
+            "calibration_pct": round(max(0.0, min(100.0, _as_float(qt_node.get("3"), 0.0) * 100.0)), 1),
+            "destination": str(qt_dest_node.get("2") or qt_dest_node.get("1") or "").strip(),
+            "eta_seconds": round(_as_float(qt_node.get("5"), 0.0), 1) if "5" in qt_node else None,
+            "remaining_distance_m": round(_as_float(qt_node.get("6"), 0.0), 1) if "6" in qt_node else None,
+        }
+
+        # Official 10-Lamp VehicleAnnunciator (3.2.7: 1=NOMINAL, 2=OFF, 3=MINOR_FLASH, 4=MINOR, 5=MAJOR_FLASH, 6=MAJOR)
+        ann_node = v_state.get("7") if isinstance(v_state.get("7"), dict) else {}
+        ann_map_keys = [
+            ("1", "pwr"), ("2", "wpn"), ("3", "thr"), ("4", "shld"), ("5", "cool"),
+            ("6", "qdrv"), ("7", "radr"), ("8", "prox"), ("9", "hit"), ("10", "misl"),
+        ]
+        ann_state_names = {0: "off", 1: "nominal", 2: "off", 3: "minor_flash", 4: "minor", 5: "major_flash", 6: "major"}
+        annunciators: Dict[str, str] = {}
+        for fnum, akey in ann_map_keys:
+            annunciators[akey] = ann_state_names.get(int(_as_float(ann_node.get(fnum), 0)), "off")
+
+        warnings: List[str] = []
+        if annunciators["misl"] in ("minor", "minor_flash", "major", "major_flash"):
+            warnings.append("INCOMING MISSILE")
+        if annunciators["hit"] in ("minor", "minor_flash", "major", "major_flash"):
+            warnings.append("TAKING FIRE")
+        if annunciators["prox"] in ("minor", "minor_flash", "major", "major_flash"):
+            warnings.append("PROXIMITY ALERT")
+        if boost_node and bool(_as_float(boost_node.get("4"), 0)):
+            warnings.append("BOOST CRITICAL")
 
         # Official VehicleFlightState (3.2.8.1: 2=gear, 3=vtol; 3=DEPLOYED, 2=DEPLOYING)
         gear_state = int(_as_float(f_state.get("2"), 0))
@@ -507,11 +545,37 @@ class SCGrpcTelemetryClient:
         adv_hud_scm = bool(_as_float(f_set.get("12"), 0))
         adv_hud_nav = bool(_as_float(f_set.get("13"), 0))
         adv_hud_labels = bool(_as_float(f_set.get("14"), 0))
+        light_amp_on = bool(_as_float(f_set.get("19"), 0)) or bool(_as_float(_get(w, "8", "1", default=0), 0))
 
-        wep_set = _get(w, "4", "1", default={}) or {}
+        wep_frame = w.get("4") if isinstance(w.get("4"), dict) else {}
+        wep_set = wep_frame.get("1") if isinstance(wep_frame.get("1"), dict) else {}
         prec_lines = bool(_as_float(wep_set.get("3"), 0))
         lag_pips = bool(_as_float(wep_set.get("5"), 0))
         gimbals_locked = bool(_as_float(wep_set.get("8"), 0))
+
+        # Live Weapon Group & Individual Weapons (4.2, 4.3, 4.4)
+        weapon_preset_name = str(wep_frame.get("3") or "").strip()
+        raw_weps = wep_frame.get("4") or []
+        if isinstance(raw_weps, dict):
+            raw_weps = [raw_weps]
+        weapons_list: List[Dict[str, Any]] = []
+        if isinstance(raw_weps, list):
+            for wp in raw_weps[:10]:
+                if not isinstance(wp, dict):
+                    continue
+                wname = _clean_ship_name(str(wp.get("1") or ""))
+                # Strip trailing numeric entity ID if present (e.g. "... 987406735034")
+                parts = wname.split()
+                if len(parts) > 1 and parts[-1].isdigit() and len(parts[-1]) >= 6:
+                    wname = " ".join(parts[:-1])
+                weapons_list.append(
+                    {
+                        "name": wname or "Weapon",
+                        "powered": bool(_as_float(wp.get("2"), 0)),
+                        "ready": bool(_as_float(wp.get("3"), 0)),
+                        "in_preset": bool(_as_float(wp.get("4"), 1)),
+                    }
+                )
 
         # Live Countermeasures (Field 4.5: [{1: 1, 2: decoy_cnt}, {1: 2, 2: noise_cnt}])
         decoy_cnt = 0
@@ -540,6 +604,12 @@ class SCGrpcTelemetryClient:
             names = [h.get("2") or h.get("1") for h in hier if isinstance(h, dict) and (h.get("2") or h.get("1"))]
             if names:
                 loc_text = " • ".join(names[-2:])
+        juris_node = loc_node.get("2") if isinstance(loc_node.get("2"), dict) else {}
+        jurisdiction = str(juris_node.get("2") or juris_node.get("1") or "").strip()
+        armistice_zone = bool(_as_float(loc_node.get("3"), 0))
+        intoxication_level = int(_as_float(vitals.get("10"), 0))
+        radiation_rate = round(_as_float(env.get("2"), 0.0), 2)
+        breathable_atmo = bool(_as_float(env.get("3"), 1)) if "3" in env else True
 
         crimestat = int(_as_float(meta.get("8"), 0))
         player_name = str(meta.get("9") or "").strip()
@@ -604,6 +674,10 @@ class SCGrpcTelemetryClient:
                 "hull_pct": hull_pct,
                 "shields": {"front": sh_f, "back": sh_b, "left": sh_l, "right": sh_r},
                 "power": {"weapons": 33.3, "engines": 33.3, "shields": 33.4},
+                "quantum_travel": quantum_travel,
+                "annunciators": annunciators,
+                "weapon_preset": weapon_preset_name,
+                "weapons_list": weapons_list,
                 "mfd_flags": {
                     "adv_hud_scm": adv_hud_scm,
                     "adv_hud_nav": adv_hud_nav,
@@ -615,6 +689,7 @@ class SCGrpcTelemetryClient:
                     "cfg_gimbals": gimbals_locked,
                     "cfg_prec": prec_lines,
                     "cfg_pips": lag_pips,
+                    "light_amp": light_amp_on,
                 },
                 "systems": {
                     "power_on": power_on,
@@ -628,10 +703,11 @@ class SCGrpcTelemetryClient:
                     "cruise": cruise_on,
                     "doors_open": doors_open,
                     "ports_locked": ports_locked,
-                    "quantum_spooled": qt_state in (3, 4) or master_mode == "NAV",
+                    "quantum_spooled": qt_state_code in (3, 4) or master_mode == "NAV",
+                    "light_amp": light_amp_on,
                 },
                 "countermeasures": {"decoy": decoy_cnt, "noise": noise_cnt},
-                "warnings": [],
+                "warnings": warnings,
             },
             "character": {
                 "health": health,
@@ -644,6 +720,11 @@ class SCGrpcTelemetryClient:
                 "stamina": stamina,
                 "posture": "Seated (Turret)" if context_mode == "turret" else ("Seated (Pilot)" if context_mode == "flight" else ("Seated (Driver)" if context_mode == "ground" else "On Foot")),
                 "location": loc_text,
+                "jurisdiction": jurisdiction,
+                "armistice_zone": armistice_zone,
+                "breathable_atmosphere": breathable_atmo,
+                "radiation_rate": radiation_rate,
+                "intoxication_level": intoxication_level,
                 "auec": auec,
                 "crimestat": crimestat,
                 "player_name": player_name,

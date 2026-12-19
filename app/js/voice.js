@@ -132,6 +132,13 @@ export function checkVoiceAndRefineryAlerts(state, settings, toastFn) {
   if (!settings || !settings.voice_alerts || t.source !== "LIVE") return;
 
   if (t.context_mode !== "onfoot") {
+    const ann = s.annunciators || {};
+    if (ann.misl && ann.misl !== "off" && ann.misl !== "nominal") {
+      speakWithCooldown("misl", "Warning! Incoming missile!", 10000, settings);
+    }
+    if (ann.prox && ann.prox !== "off" && ann.prox !== "nominal") {
+      speakWithCooldown("prox", "Caution! Proximity alert!", 12000, settings);
+    }
     const sh = s.shields || {};
     const avgSh = ((sh.front ?? 100) + (sh.back ?? 100) + (sh.left ?? 100) + (sh.right ?? 100)) / 4;
     if (avgSh > 0 && avgSh < 25) {

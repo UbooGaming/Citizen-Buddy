@@ -16,6 +16,13 @@ export function mountOnFoot(container) {
           <span class="panel-sub" id="of-posture">STANDING</span>
         </div>
 
+        <div class="row" style="gap:6px; flex-wrap:wrap; margin-bottom:2px;">
+          <span class="badge badge-live" id="of-atmo-badge">HELMET SAFE (BREATHABLE)</span>
+          <span class="badge badge-demo" id="of-arm-badge">OPEN ZONE</span>
+          <span class="badge badge-demo hidden" id="of-rad-badge">RAD 0.0</span>
+          <span class="badge badge-off hidden" id="of-intox-badge">INTOXICATED</span>
+        </div>
+
         <div class="grid-2" style="gap:10px;">
           <div class="list-item" style="border-left-color:var(--ok);">
             <div class="kv-label">Health</div>
@@ -51,6 +58,13 @@ export function mountOnFoot(container) {
           <span class="badge badge-live" id="of-cs">CS 0</span>
         </div>
 
+        <div class="row" style="gap:6px; flex-wrap:wrap; margin-bottom:2px;">
+          <span class="badge badge-live" id="of-atmo-badge">HELMET SAFE (BREATHABLE)</span>
+          <span class="badge badge-demo" id="of-arm-badge">OPEN ZONE</span>
+          <span class="badge badge-demo hidden" id="of-rad-badge">RAD 0.0</span>
+          <span class="badge badge-off hidden" id="of-intox-badge">INTOXICATED</span>
+        </div>
+
         <div class="grid-2" style="gap:10px;">
           <div class="list-item">
             <div class="kv-label">Body Temp</div>
@@ -65,6 +79,7 @@ export function mountOnFoot(container) {
         <div class="list-item">
           <div class="kv-label">Current Location / Zone</div>
           <div class="kv-val" style="font-size:1.05rem; margin-top:2px;" id="of-loc">—</div>
+          <div class="muted" style="font-size:0.74rem; margin-top:2px;" id="of-juris"></div>
         </div>
 
         <div class="list-item" style="border-left-color:var(--warn);">
@@ -121,6 +136,38 @@ export function updateOnFoot(container, state) {
       ? `${detLoc.place_name} (${(detLoc.system || "").toUpperCase()})`
       : (rawZone || "—");
   setText("of-loc", friendlyLoc);
+  setText("of-juris", c.jurisdiction ? `Jurisdiction: ${c.jurisdiction}` : "");
+
+  // Alpha 5.0 Survival Badges (Breathable Atmo, Armistice, Radiation, Intoxication)
+  const atmoEl = container.querySelector("#of-atmo-badge");
+  if (atmoEl) {
+    const safe = c.breathable_atmosphere !== false;
+    atmoEl.textContent = safe ? "✓ HELMET SAFE (BREATHABLE)" : "⚠ VACUUM — KEEP HELMET ON";
+    atmoEl.className = `badge ${safe ? "badge-live" : "badge-off"}`;
+  }
+  const armEl = container.querySelector("#of-arm-badge");
+  if (armEl) {
+    armEl.textContent = c.armistice_zone ? "🛡 ARMISTICE ZONE" : "⚔ OPEN ZONE";
+    armEl.className = `badge ${c.armistice_zone ? "badge-live" : "badge-demo"}`;
+  }
+  const radEl = container.querySelector("#of-rad-badge");
+  if (radEl) {
+    const rad = Number(c.radiation_rate || 0);
+    radEl.classList.toggle("hidden", rad <= 0);
+    if (rad > 0) {
+      radEl.textContent = `☢ RADIATION ${rad.toFixed(1)}`;
+      radEl.className = `badge ${rad > 2 ? "badge-off" : "badge-demo"}`;
+    }
+  }
+  const intoxEl = container.querySelector("#of-intox-badge");
+  if (intoxEl) {
+    const lvl = Number(c.intoxication_level || 0);
+    intoxEl.classList.toggle("hidden", lvl <= 0);
+    if (lvl > 0) {
+      const names = { 1: "MILDLY INTOXICATED", 2: "INTOXICATED", 3: "OVERDOSED" };
+      intoxEl.textContent = `⚠ ${names[lvl] || "INTOXICATED"}`;
+    }
+  }
   setText("of-auec", `${Number(c.auec || 0).toLocaleString()} aUEC`);
   const shardDisp = log.shard_label && log.shard_label !== "—" ? `${log.shard_label} (${log.shard_id})` : (log.shard_id || "—");
   setText("of-handle-shard", `${log.player_handle || "Citizen"}  •  ${shardDisp}`);

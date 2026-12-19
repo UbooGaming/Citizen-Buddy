@@ -29,6 +29,22 @@ function headingCardinal(deg) {
 
 export function mountFlight(container, api) {
   container.innerHTML = `
+    <!-- Live Alpha 5.0 Quantum Travel Strip (auto-appears while spooling/aligning/jumping/cooldown) -->
+    <div class="panel hidden" id="fl-qt-strip" style="margin-bottom:10px; padding:10px 14px; border-color:var(--accent); background:linear-gradient(90deg, rgba(14,38,62,0.92), rgba(8,18,32,0.96));">
+      <div class="row" style="justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div class="row" style="gap:10px; align-items:center;">
+          <span class="badge badge-live" id="fl-qt-state">TRAVELING</span>
+          <strong id="fl-qt-dest" style="font-size:1.05rem; color:var(--accent); letter-spacing:0.8px;">QUANTUM JUMP</strong>
+        </div>
+        <div class="row" style="gap:16px; align-items:center;">
+          <div><span class="kv-label">ETA </span><strong class="mono" id="fl-qt-eta" style="font-size:1.05rem; color:var(--ok);">—</strong></div>
+          <div><span class="kv-label">REMAINING </span><strong class="mono" id="fl-qt-dist" style="font-size:1.05rem;">—</strong></div>
+          <div><span class="kv-label">SPOOL </span><strong class="mono" id="fl-qt-spool">0%</strong></div>
+          <div><span class="kv-label">CALIB </span><strong class="mono" id="fl-qt-calib">0%</strong></div>
+        </div>
+      </div>
+    </div>
+
     <div class="grid-flight">
       <!-- Column 1: Flight Dynamics, Radial Speed Gauge, Compass & Propulsion -->
       <div class="panel">
@@ -182,18 +198,20 @@ export function mountFlight(container, api) {
           </button>
         </div>
 
-        <!-- Master Caution Annunciator Panel -->
+        <!-- Master Caution Annunciator Panel (10 Official SC Alpha 5.0 Lamps) -->
         <div style="margin-top:auto;">
-          <div class="kv-label" style="margin-bottom:5px;">Master Annunciator</div>
+          <div class="kv-label" style="margin-bottom:5px;">Master Caution Annunciator</div>
           <div class="annunciator-grid">
             <div class="ann-lamp ok" id="ann-pwr">PWR</div>
-            <div class="ann-lamp ok" id="ann-eng">ENG</div>
-            <div class="ann-lamp ok" id="ann-shd">SHD</div>
-            <div class="ann-lamp ok" id="ann-wep">WEP</div>
-            <div class="ann-lamp" id="ann-gear">GEAR</div>
-            <div class="ann-lamp" id="ann-vtol">VTOL</div>
-            <div class="ann-lamp" id="ann-doors">DOORS</div>
-            <div class="ann-lamp" id="ann-cpl">DECPL</div>
+            <div class="ann-lamp ok" id="ann-wpn">WPN</div>
+            <div class="ann-lamp ok" id="ann-thr">THR</div>
+            <div class="ann-lamp ok" id="ann-shld">SHLD</div>
+            <div class="ann-lamp ok" id="ann-cool">COOL</div>
+            <div class="ann-lamp" id="ann-qdrv">QDRV</div>
+            <div class="ann-lamp" id="ann-radr">RADR</div>
+            <div class="ann-lamp" id="ann-prox">PROX</div>
+            <div class="ann-lamp" id="ann-hit">HIT</div>
+            <div class="ann-lamp" id="ann-misl">MISL</div>
           </div>
         </div>
       </div>
@@ -266,8 +284,8 @@ export function mountFlight(container, api) {
               <button class="mfd-btn" data-action="toggle_quantum" data-sys="quantum_spooled" style="min-height:52px; padding:8px 6px;">
                 <span>QUANTUM</span><span class="mfd-sub" id="sys-qt">STBY</span>
               </button>
-              <button class="mfd-btn" data-action="ping_scan" style="min-height:52px; padding:8px 6px;">
-                <span>PING SCAN</span><span class="mfd-sub" id="sys-ping">TAB</span>
+              <button class="mfd-btn" data-action="ping_scan" data-hold-ms="1500" style="min-height:52px; padding:8px 6px;" title="Native 1.5s charged radar ping">
+                <span>PING SCAN</span><span class="mfd-sub" id="sys-ping">TAB • 1.5s</span>
               </button>
               <button class="mfd-btn" data-action="scan_mode" style="min-height:52px; padding:8px 6px;">
                 <span>SCAN MODE</span><span class="mfd-sub" id="sys-scan">V</span>
@@ -308,19 +326,33 @@ export function mountFlight(container, api) {
       </div>
     </div>
 
-    <!-- In-Ship MFD Configuration Strip (FLIGHT / GUNNERY / HUD) -->
-    <div class="panel" style="margin-top:10px; padding:10px 14px;">
-      <div class="row" style="justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-        <div class="row" style="gap:6px; align-items:center;">
-          <span class="panel-title" style="margin-right:6px;">SHIP MFD CONFIG</span>
-          <button class="mini-btn active-mfd-sub" data-mfd-cfg-tab="hud" style="border-color:var(--accent); color:var(--accent);">HUD</button>
-          <button class="mini-btn" data-mfd-cfg-tab="flight">FLIGHT</button>
-          <button class="mini-btn" data-mfd-cfg-tab="gunnery">GUNNERY</button>
-          <button class="mini-btn" data-mfd-cfg-tab="subtarget">SUB-TARGET</button>
+    <!-- Bottom Row: Ship MFD Config + Live Weapons Rack -->
+    <div class="grid-2" style="gap:10px; margin-top:10px; align-items:start;">
+      <!-- In-Ship MFD Configuration Strip (HUD / FLIGHT / GUNNERY / SUB-TARGET) -->
+      <div class="panel" style="padding:10px 14px;">
+        <div class="row" style="justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <div class="row" style="gap:6px; align-items:center;">
+            <span class="panel-title" style="margin-right:6px;">SHIP MFD CONFIG</span>
+            <button class="mini-btn active-mfd-sub" data-mfd-cfg-tab="hud" style="border-color:var(--accent); color:var(--accent);">HUD</button>
+            <button class="mini-btn" data-mfd-cfg-tab="flight">FLIGHT</button>
+            <button class="mini-btn" data-mfd-cfg-tab="gunnery">GUNNERY</button>
+            <button class="mini-btn" data-mfd-cfg-tab="subtarget">SUB-TARGET</button>
+          </div>
+          <span class="muted" style="font-size:0.7rem;">Live sync • ✎ to rebind</span>
         </div>
-        <span class="muted" style="font-size:0.72rem;">Click ✎ on any switch to match your Star Citizen keybind</span>
+        <div class="mfd-grid" id="fl-mfd-cfg-grid" style="grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));"></div>
       </div>
-      <div class="mfd-grid" id="fl-mfd-cfg-grid" style="grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));"></div>
+
+      <!-- Live Weapon Group & Individual Gun Readiness (Alpha 5.0 WeaponsFrame) -->
+      <div class="panel" style="padding:10px 14px;">
+        <div class="panel-head" style="margin-bottom:6px;">
+          <span class="panel-title">Ship Weapons &amp; Readiness</span>
+          <span class="badge badge-live" id="fl-wep-preset">ALL WEAPONS</span>
+        </div>
+        <div id="fl-wep-list" class="row" style="gap:6px; flex-wrap:wrap;">
+          <span class="muted" style="font-size:0.78rem;">Enter a ship with weapons to see live gun status.</span>
+        </div>
+      </div>
     </div>
   `;
 
@@ -463,7 +495,8 @@ export function mountFlight(container, api) {
       btn.classList.add("tap-flash");
       setTimeout(() => btn.classList.remove("tap-flash"), 220);
     }
-    api.triggerAction(act);
+    const holdMs = Number(btn.dataset.holdMs || 0);
+    api.triggerAction(act, holdMs);
   });
 }
 
@@ -553,15 +586,80 @@ export function updateFlight(container, state) {
   setText("fl-pwr-s", `${Math.round(s.power.shields)}%`);
   setBar("fl-pwr-s-bar", s.power.shields, "");
 
-  // Annunciator lamps
-  setLamp("ann-pwr", sys.power_on ? "ok" : "danger");
-  setLamp("ann-eng", sys.engines_on ? "ok" : "warn");
-  setLamp("ann-shd", sys.shields_on ? "ok" : "warn");
-  setLamp("ann-wep", sys.weapons_on ? "ok" : "");
-  setLamp("ann-gear", sys.landing_gear ? "warn" : "");
-  setLamp("ann-vtol", sys.vtol ? "ok" : "");
-  setLamp("ann-doors", sys.doors_open ? "danger" : "");
-  setLamp("ann-cpl", !sys.coupled ? "warn" : "");
+  // Live Quantum Travel HUD Strip (Alpha 5.0 VehicleQuantumTravel)
+  const qt = s.quantum_travel || {};
+  const qtStrip = container.querySelector("#fl-qt-strip");
+  if (qtStrip) {
+    const showQt = qt.state && !["OFF", "IDLE"].includes(qt.state);
+    qtStrip.classList.toggle("hidden", !showQt);
+    if (showQt) {
+      setText("fl-qt-state", qt.state);
+      setText("fl-qt-dest", qt.destination || "QUANTUM TRAVEL");
+      setText("fl-qt-spool", `${Math.round(qt.spool_pct || 0)}%`);
+      setText("fl-qt-calib", `${Math.round(qt.calibration_pct || 0)}%`);
+      if (typeof qt.eta_seconds === "number" && qt.eta_seconds > 0) {
+        const m = Math.floor(qt.eta_seconds / 60);
+        const sec = Math.round(qt.eta_seconds % 60);
+        setText("fl-qt-eta", `${m}:${String(sec).padStart(2, "0")}`);
+      } else {
+        setText("fl-qt-eta", "—");
+      }
+      if (typeof qt.remaining_distance_m === "number" && qt.remaining_distance_m > 0) {
+        const d = qt.remaining_distance_m;
+        setText("fl-qt-dist", d >= 1e9 ? `${(d / 1e9).toFixed(2)} Mkm` : d >= 1e3 ? `${(d / 1e3).toFixed(1)} km` : `${Math.round(d)} m`);
+      } else {
+        setText("fl-qt-dist", "—");
+      }
+    }
+  }
+
+  // Official 10-Lamp Master Caution Annunciator Panel (3.2.7)
+  const ann = s.annunciators || {};
+  const mapAnnClass = (st, fallbackCls = "") => {
+    if (!st) return fallbackCls;
+    if (st === "nominal") return "ok";
+    if (st === "off") return "";
+    if (st === "minor") return "warn";
+    if (st === "minor_flash") return "warn flash";
+    if (st === "major") return "danger";
+    if (st === "major_flash") return "danger flash";
+    return fallbackCls;
+  };
+  setLamp("ann-pwr", mapAnnClass(ann.pwr, sys.power_on ? "ok" : "danger"));
+  setLamp("ann-wpn", mapAnnClass(ann.wpn, sys.weapons_on ? "ok" : ""));
+  setLamp("ann-thr", mapAnnClass(ann.thr, sys.engines_on ? "ok" : "warn"));
+  setLamp("ann-shld", mapAnnClass(ann.shld, sys.shields_on ? "ok" : "warn"));
+  setLamp("ann-cool", mapAnnClass(ann.cool, sys.power_on ? "ok" : ""));
+  setLamp("ann-qdrv", mapAnnClass(ann.qdrv, sys.quantum_spooled ? "ok" : ""));
+  setLamp("ann-radr", mapAnnClass(ann.radr, sys.power_on ? "ok" : ""));
+  setLamp("ann-prox", mapAnnClass(ann.prox, ""));
+  setLamp("ann-hit", mapAnnClass(ann.hit, ""));
+  setLamp("ann-misl", mapAnnClass(ann.misl, ""));
+
+  // Live Ship Weapons Rack (4.2-4.4)
+  const wepPresetEl = container.querySelector("#fl-wep-preset");
+  if (wepPresetEl) wepPresetEl.textContent = (s.weapon_preset || "ALL WEAPONS").toUpperCase();
+  const weps = s.weapons_list || [];
+  const wepSig = JSON.stringify(weps);
+  if (container._lastWepSig !== wepSig) {
+    container._lastWepSig = wepSig;
+    const wl = container.querySelector("#fl-wep-list");
+    if (wl) {
+      wl.innerHTML = weps.length
+        ? weps
+            .map((w) => {
+              const cls = w.ready ? "contract" : (w.powered ? "ship" : "combat");
+              const st = w.ready ? "● READY" : (w.powered ? "CHARGING" : "OFF");
+              const col = w.ready ? "var(--ok)" : (w.powered ? "var(--warn)" : "var(--danger)");
+              return `<div class="list-item ${cls}" style="padding:5px 9px; font-size:0.75rem; flex:1 1 160px;">
+                <div style="font-weight:700;">${w.name}</div>
+                <div class="mono" style="font-size:0.68rem; color:${col};">${st}</div>
+              </div>`;
+            })
+            .join("")
+        : `<span class="muted" style="font-size:0.78rem;">Enter a ship with weapons to see live gun status.</span>`;
+    }
+  }
 
   // Countermeasures
   const dec = s.countermeasures.decoy;

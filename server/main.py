@@ -377,6 +377,7 @@ class TelemetryToggleReq(BaseModel):
 class ActionReq(BaseModel):
     action_id: str
     keybind: str = ""
+    hold_ms: int = 0
 
 
 class CustomButtonReq(BaseModel):
@@ -565,17 +566,17 @@ async def api_trigger_action(req: ActionReq) -> Dict[str, Any]:
     if req.keybind:
         return await asyncio.to_thread(send_keybind, req.keybind)
 
-    # 2. Alpha 5.0+: try native TriggerGameAction over gRPC first (zero Admin needed!)
+    # 2. Alpha 5.0+: try native TriggerGameAction over gRPC first (zero Admin needed, supports hold_ms!)
     if grpc_client.connected and (grpc_client.triggerable_actions or grpc_client.passphrase):
         sc_action = CB_TO_SC_ACTION.get(req.action_id, req.action_id)
-        native_res = await grpc_client.trigger_action(sc_action)
+        native_res = await grpc_client.trigger_action(sc_action, hold_ms=req.hold_ms)
         if native_res.get("ok"):
             return native_res
 
     # 3. Fallback: send hardware scan-code keybind directly to Star Citizen
     combo = CORE_ACTION_KEYBINDS.get(req.action_id)
     if combo:
-        return await asyncio.to_thread(send_keybind, combo)
+        return await asyncio.to_thread(send_keybind, combo, True, max(80, req.hold_ms or 80))
     return {"ok": False, "error": f"No keybind mapped for '{req.action_id}'"}
 
 

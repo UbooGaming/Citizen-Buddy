@@ -158,7 +158,7 @@ async function updateSettingsRemote(updates) {
   }
 }
 
-async function triggerAction(actionId) {
+async function triggerAction(actionId, holdMs = 0) {
   if (settings.cockpit_lock && !actionId.startsWith("demo_mode_")) {
     toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
     return;
@@ -166,7 +166,7 @@ async function triggerAction(actionId) {
   const res = await fetch("/api/action", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action_id: actionId }),
+    body: JSON.stringify({ action_id: actionId, hold_ms: Number(holdMs) || 0 }),
   }).then((r) => r.json());
 
   if (res.message) {
