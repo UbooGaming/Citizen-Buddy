@@ -810,11 +810,41 @@ async function init() {
     setTimeout(() => window.close(), 300);
   });
 
-  // Clock tick
+  // Clock tick & friendly rotating quick tips in bottom status bar
   setInterval(() => {
     const el = document.getElementById("status-clock");
     if (el) el.textContent = new Date().toLocaleTimeString([], { hour12: false });
   }, 1000);
+
+  const quickTips = [
+    "Tip: Press Alt+1 through Alt+9 to jump between cockpit tabs instantly",
+    "Tip: Back up your Star Citizen keybinds in ⌨ KEYBINDS before major patches",
+    "Tip: Tap any shield face on ✈ FLIGHT to divert shields (tap center to balance)",
+    "Tip: Click the LAN address on the right to open Citizen Buddy on an iPad or phone",
+    "Tip: Double-tap 🔒 Locked in the top bar to unlock cockpit buttons on mobile",
+    "Tip: Turn on 🎙 Voice in the top bar for hands-free ship & shield commands",
+  ];
+  let tipIdx = 0;
+  setInterval(() => {
+    const el = document.getElementById("status-tip");
+    if (!el) return;
+    tipIdx = (tipIdx + 1) % quickTips.length;
+    el.innerHTML = `<span class="muted">${quickTips[tipIdx]}</span>`;
+  }, 16000);
+
+  // Alt+1..9 fast keyboard tab switcher (ignored when typing or capturing keybinds)
+  const tabShortcutOrder = ["flight", "onfoot", "mfd", "keybinds", "mining", "nav", "ops", "photo", "server"];
+  window.addEventListener("keydown", (e) => {
+    if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
+    const tag = (e.target && e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (document.getElementById("kb-capture-modal")) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < tabShortcutOrder.length) {
+      e.preventDefault();
+      setActiveTab(tabShortcutOrder[idx]);
+    }
+  });
 
   applySettingsVisuals();
   setActiveTab(initialTab);

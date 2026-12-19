@@ -998,21 +998,23 @@ function renderAll() {
   containerEl.innerHTML = `
     <div class="kb-shell">
       <div class="panel kb-top-header">
-        <div class="row" style="gap:8px; align-items:center; flex-wrap:wrap;">
-          <span class="panel-title">⌨ KEYBIND MAPPER &amp; BACKUPS</span>
-          <select class="select" id="kb-channel-sel" style="width:110px; font-size:0.78rem;">${chOpts}</select>
-          <button class="mini-btn" id="kb-reload-btn" title="Reload from Star Citizen actionmaps.xml">🔄 RELOAD</button>
+        <div class="kb-top-row">
+          <div class="row" style="gap:8px; align-items:center; flex-wrap:wrap;">
+            <span class="panel-title">⌨ KEYBIND MAPPER &amp; BACKUPS</span>
+            <select class="select" id="kb-channel-sel" style="width:110px; font-size:0.78rem;">${chOpts}</select>
+            <button class="mini-btn" id="kb-reload-btn" title="Reload from Star Citizen actionmaps.xml">🔄 RELOAD</button>
+          </div>
+          <div class="row" style="gap:6px; align-items:center;">
+            <button class="btn btn-sm" id="kb-quick-backup" title="Create instant timestamped backup of actionmaps.xml">🛡 BACKUP NOW</button>
+            <button class="btn btn-sm ${pendingChanges.size ? "btn-ok" : ""}" id="kb-save-btn" ${pendingChanges.size ? "" : "disabled"}>
+              💾 ${pendingChanges.size ? `SAVE ${pendingChanges.size} CHANGE${pendingChanges.size > 1 ? "S" : ""}` : "SAVED"}
+            </button>
+          </div>
         </div>
-        <div class="row" style="gap:6px; flex-wrap:wrap;">
+        <div class="kb-subtab-bar">
           <button class="btn btn-sm ${subView === "keyboard" ? "btn-ok" : ""}" data-kb-sub="keyboard">⌨ KEYBOARD MAP</button>
           <button class="btn btn-sm ${subView === "joysticks" ? "btn-ok" : ""}" data-kb-sub="joysticks">🕹 JOYSTICKS / HOSAS</button>
           <button class="btn btn-sm ${subView === "table" ? "btn-ok" : ""}" data-kb-sub="table">📋 ALL BINDS &amp; BACKUPS (${backupsList.length})</button>
-        </div>
-        <div class="row" style="gap:6px; align-items:center;">
-          <button class="btn btn-sm" id="kb-quick-backup" title="Create instant timestamped backup of actionmaps.xml">🛡 BACKUP NOW</button>
-          <button class="btn btn-sm ${pendingChanges.size ? "btn-ok" : ""}" id="kb-save-btn" ${pendingChanges.size ? "" : "disabled"}>
-            💾 ${pendingChanges.size ? `SAVE ${pendingChanges.size} CHANGE${pendingChanges.size > 1 ? "S" : ""}` : "SAVED"}
-          </button>
         </div>
       </div>
 

@@ -284,19 +284,28 @@ body.popout #btn-popout {
 
 .tab-bar {
   display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 4px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  padding: 2px 0;
+}
+.tab-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .tab-btn {
   background: transparent;
   color: var(--muted);
   border: 1px solid transparent;
-  padding: 6px 12px;
+  padding: 6px 10px;
   border-radius: 6px;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.9px;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: all 0.14s ease;
 }
@@ -1424,11 +1433,25 @@ body.pilot-down .topbar {
 
 .kb-top-header {
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.kb-top-row {
+  display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 10px 14px;
+}
+
+.kb-subtab-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--panel-border);
 }
 
 .kb-toolbar {
@@ -1439,7 +1462,7 @@ body.pilot-down .topbar {
   gap: 10px;
   margin-bottom: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--panel-border);
 }
 
 .kb-board-wrap {
@@ -1477,7 +1500,7 @@ body.pilot-down .topbar {
   align-items: flex-start;
   padding: 4px 5px;
   border-radius: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--panel-border);
   background: rgba(14, 24, 38, 0.86);
   color: var(--text);
   cursor: pointer;
@@ -1521,7 +1544,7 @@ body.pilot-down .topbar {
 .kb-key-lbl {
   font-size: 0.68rem;
   font-weight: 700;
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   opacity: 0.92;
   line-height: 1;
 }
@@ -1555,9 +1578,9 @@ body.pilot-down .topbar {
   gap: 12px;
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--panel-border);
   font-size: 0.72rem;
-  color: var(--text-dim);
+  color: var(--muted);
 }
 
 .kb-leg-item {
@@ -1577,7 +1600,7 @@ body.pilot-down .topbar {
   background: var(--accent-soft);
   border: 1px solid var(--accent);
   color: var(--accent);
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-weight: 700;
   font-size: 0.82rem;
   padding: 3px 10px;
@@ -1631,7 +1654,7 @@ body.pilot-down .topbar {
   gap: 10px;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--panel-border);
 }
 
 .stick-bottom-zones .stick-ctrl-list {
@@ -1645,9 +1668,9 @@ body.pilot-down .topbar {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 5px 8px;
+  padding: 6px 9px;
   border-radius: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--panel-border);
   background: rgba(12, 22, 36, 0.82);
   color: var(--text);
   cursor: pointer;
@@ -1679,8 +1702,8 @@ body.pilot-down .topbar {
 .stick-node-id {
   font-size: 0.68rem;
   font-weight: 700;
-  color: var(--text-dim);
-  font-family: var(--mono);
+  color: var(--muted);
+  font-family: var(--font-mono);
 }
 
 .stick-node-bind {
@@ -1704,7 +1727,7 @@ body.pilot-down .topbar {
 .kb-table-scroll {
   max-height: 520px;
   overflow-y: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--panel-border);
   border-radius: 8px;
 }
 
@@ -1719,17 +1742,22 @@ body.pilot-down .topbar {
   top: 0;
   background: rgba(10, 18, 30, 0.98);
   text-align: left;
-  padding: 7px 8px;
+  padding: 8px 10px;
   font-size: 0.68rem;
   letter-spacing: 0.8px;
-  color: var(--text-dim);
-  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  border-bottom: 1px solid var(--panel-border);
+  z-index: 2;
 }
 
 .kb-table td {
-  padding: 6px 8px;
+  padding: 7px 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   vertical-align: middle;
+}
+
+.kb-table tbody tr:hover {
+  background: var(--accent-soft);
 }
 
 .kb-backup-list {
@@ -1753,7 +1781,7 @@ body.pilot-down .topbar {
 }
 
 .kb-capture-card {
-  background: var(--bg-panel);
+  background: var(--panel);
   border: 1px solid var(--accent);
   border-radius: 12px;
   padding: 20px 24px;
@@ -1761,6 +1789,33 @@ body.pilot-down .topbar {
   width: 92%;
   text-align: center;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+}
+
+/* Sleek Dark Cockpit Scrollbars & Accessibility Focus Rings */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--panel-border) transparent;
+}
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(5, 10, 18, 0.45);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--panel-border);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @media (max-width: 1180px) {
