@@ -164,6 +164,47 @@ export function mountSettings(container, api, bootstrap) {
             </details>
           </div>
 
+          <!-- Configurable Low-Vitals, Fuel & Hazard Alerts (F7) -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Low-Vitals, Fuel &amp; Hazard Alerts</span>
+              <span class="panel-sub">WORKS EVEN WITH VOICE OFF</span>
+            </div>
+            <label class="row" style="font-size:0.82rem; cursor:pointer; gap:8px; margin-bottom:8px;">
+              <input type="checkbox" id="set-alert-chime" ${(s.alert_config && s.alert_config.chime_on_alert === false) ? "" : "checked"} />
+              <span><strong>Play gentle chime on alerts</strong> <span class="muted">(visual toast always triggers; Voice speaks too if enabled)</span></span>
+            </label>
+            <div class="grid-2" id="set-alert-grid" style="gap:8px;">
+              ${[
+                ["oxygen", "Suit Oxygen <", "%", 30, 5, 95, 5],
+                ["hydration", "Hydration <", "%", 25, 5, 95, 5],
+                ["hunger", "Nutrition / Hunger <", "%", 25, 5, 95, 5],
+                ["radiation", "Radiation ≥", " rad", 1.5, 0.2, 20, 0.1],
+                ["hydrogen", "Hydrogen Fuel <", "%", 20, 5, 90, 5],
+                ["quantum", "Quantum Fuel <", "%", 15, 5, 90, 5],
+                ["shields", "Ship Shields <", "%", 25, 5, 90, 5],
+                ["hull", "Ship Hull <", "%", 35, 5, 90, 5],
+              ]
+                .map(([key, label, unit, defVal, minV, maxV, stepV]) => {
+                  const cfg = (s.alert_config && s.alert_config[key]) || { enabled: true, threshold: defVal };
+                  return `
+                  <div class="list-item" style="padding:6px 9px;">
+                    <div class="row" style="justify-content:space-between; align-items:center; gap:6px;">
+                      <label class="row" style="font-size:0.78rem; cursor:pointer; gap:6px;">
+                        <input type="checkbox" data-alert-en="${key}" ${cfg.enabled !== false ? "checked" : ""} />
+                        <span>${label}</span>
+                      </label>
+                      <div class="row" style="gap:4px; align-items:center;">
+                        <input class="input mono" type="number" data-alert-th="${key}" value="${cfg.threshold ?? defVal}" min="${minV}" max="${maxV}" step="${stepV}" style="width:66px; padding:3px 6px; font-size:0.76rem;" />
+                        <span class="muted" style="font-size:0.72rem;">${unit}</span>
+                      </div>
+                    </div>
+                  </div>`;
+                })
+                .join("")}
+            </div>
+          </div>
+
           <!-- Optional Alpha 5.0 Niche Telemetry Features -->
           <div class="panel">
             <div class="panel-head">
@@ -207,6 +248,35 @@ export function mountSettings(container, api, bootstrap) {
             </div>
 
             <div class="col" id="prof-list" style="gap:8px; margin-top:6px;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Context-Based Automatic Profile Switching</span>
+              <span class="panel-sub">OFF BY DEFAULT</span>
+            </div>
+            <label class="row" style="font-size:0.82rem; cursor:pointer; gap:8px; margin-bottom:8px;">
+              <input type="checkbox" id="set-auto-prof-en" ${s.auto_profile_switch ? "checked" : ""} />
+              <span><strong>Auto-switch profile when changing Star Citizen activity</strong> <span class="muted">(2s debounce + 1-click Undo toast)</span></span>
+            </label>
+            <div class="grid-3" id="set-ctx-prof-grid" style="gap:8px;">
+              ${[
+                ["flight", "✈ Flight / Pilot"],
+                ["combat", "⚔ Combat / Gunnery"],
+                ["mining", "⛏ Mining Mode"],
+                ["salvage", "♻ Salvage Mode"],
+                ["turret", "🎯 Manned Turret"],
+                ["onfoot", "🚶 On Foot"],
+              ]
+                .map(([ck, clbl]) => `
+                <div class="list-item" style="padding:6px 8px;">
+                  <div class="kv-label" style="margin-bottom:4px;">${clbl}</div>
+                  <select class="select" data-ctx-prof="${ck}" style="font-size:0.76rem; padding:4px 6px;">
+                    <option value="">— No auto-switch —</option>
+                  </select>
+                </div>`)
+                .join("")}
+            </div>
           </div>
 
           <div class="panel">
@@ -701,6 +771,34 @@ export function mountSettings(container, api, bootstrap) {
     api.updateSettings({ niche_native_action_picker: e.target.checked });
   });
 
+  // F7: Configurable Alerts auto-save
+  const saveAlertConfig = () => {
+    const cur = { ...(api.getSettings().alert_config || {}) };
+    cur.chime_on_alert = !!container.querySelector("#set-alert-chime")?.checked;
+    container.querySelectorAll("[data-alert-en]").forEach((cb) => {
+      const k = cb.dataset.alertEn;
+      const thInp = container.querySelector(`[data-alert-th="${k}"]`);
+      cur[k] = { enabled: !!cb.checked, threshold: Number(thInp?.value || 25) };
+    });
+    api.updateSettings({ alert_config: cur });
+  };
+  container.querySelector("#set-alert-chime")?.addEventListener("change", saveAlertConfig);
+  container.querySelector("#set-alert-grid")?.addEventListener("change", saveAlertConfig);
+
+  // F8: Context-Based Automatic Profile Switching auto-save
+  container.querySelector("#set-auto-prof-en")?.addEventListener("change", (e) => {
+    api.updateSettings({ auto_profile_switch: !!e.target.checked });
+    api.toast(e.target.checked ? "Context-based auto profile switching ON" : "Context-based auto profile switching OFF");
+  });
+  container.querySelector("#set-ctx-prof-grid")?.addEventListener("change", () => {
+    const map = {};
+    container.querySelectorAll("[data-ctx-prof]").forEach((sel) => {
+      map[sel.dataset.ctxProf] = sel.value || "";
+    });
+    api.updateSettings({ context_profiles: map });
+    api.toast("Context profile mapping saved");
+  });
+
   container.querySelector("#set-sync-kb")?.addEventListener("click", async () => {
     const res = await fetch("/api/keybinds/sync", { method: "POST" }).then((r) => r.json());
     const st = container.querySelector("#set-kb-status");
@@ -752,8 +850,20 @@ export function mountSettings(container, api, bootstrap) {
       })
       .join("");
   };
-  container._renderProfilesList = renderProfilesList;
-  renderProfilesList(bootstrap.profiles || [], s.active_profile || "default");
+  const syncContextProfileDropdowns = (list) => {
+    const ctxMap = (api.getSettings().context_profiles) || {};
+    container.querySelectorAll("[data-ctx-prof]").forEach((sel) => {
+      const ck = sel.dataset.ctxProf;
+      const curVal = ctxMap[ck] || "";
+      sel.innerHTML = `<option value="">— No auto-switch —</option>` +
+        (list || []).map((p) => `<option value="${p.id}" ${p.id === curVal ? "selected" : ""}>${p.name}</option>`).join("");
+    });
+  };
+  container._renderProfilesList = (list, activeId) => {
+    renderProfilesList(list, activeId);
+    syncContextProfileDropdowns(list);
+  };
+  container._renderProfilesList(bootstrap.profiles || [], s.active_profile || "default");
 
   const syncCustomControls = (st) => {
     const themeSel = container.querySelector("#set-theme");

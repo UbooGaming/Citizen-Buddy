@@ -279,10 +279,79 @@ def build_state_payload() -> Dict[str, Any]:
         "waypoints": load_waypoints(),
         "profiles": load_profiles(),
         "active_profile": settings_state.get("active_profile", "default"),
+        "auto_profile_event": _last_auto_profile_event,
         "settings": settings_state,
         "refinery_orders": load_refinery_orders(),
         "server_time": time.time(),
     }
+
+
+_last_auto_profile_event: Optional[Dict[str, Any]] = None
+_pending_ctx_name: str = ""
+_pending_ctx_since: float = 0.0
+_last_applied_ctx: str = ""
+
+
+def _resolve_activity_context(telem: Dict[str, Any]) -> str:
+    op = int(telem.get("operator_mode") or 0)
+    cm = str(telem.get("context_mode") or "").lower()
+    if op == 7:
+        return "mining"
+    if op == 11:
+        return "salvage"
+    if cm == "turret" or op == 4:
+        return "turret"
+    if cm == "onfoot":
+        return "onfoot"
+    if op == 3:
+        return "combat"
+    return "flight"
+
+
+def _maybe_auto_switch_profile(telem: Dict[str, Any]) -> None:
+    global _last_auto_profile_event, _pending_ctx_name, _pending_ctx_since, _last_applied_ctx
+    if not settings_state.get("auto_profile_switch"):
+        _pending_ctx_name = ""
+        return
+    if telem.get("source") != "LIVE":
+        return
+    ctx = _resolve_activity_context(telem)
+    ctx_map = settings_state.get("context_profiles") or {}
+    target_pid = (ctx_map.get(ctx) or "").strip()
+    if not target_pid and ctx == "combat":
+        target_pid = (ctx_map.get("flight") or "").strip()
+    if not target_pid or ctx == _last_applied_ctx:
+        _pending_ctx_name = ""
+        return
+    cur_pid = settings_state.get("active_profile", "default")
+    if target_pid == cur_pid:
+        _last_applied_ctx = ctx
+        _pending_ctx_name = ""
+        return
+
+    now = time.time()
+    if ctx != _pending_ctx_name:
+        _pending_ctx_name = ctx
+        _pending_ctx_since = now
+        return
+    if now - _pending_ctx_since < 2.2:
+        return
+
+    res = activate_profile(target_pid)
+    if res.get("ok") and res.get("settings"):
+        settings_state.clear()
+        settings_state.update(res["settings"])
+        _last_applied_ctx = ctx
+        _pending_ctx_name = ""
+        prof = res.get("profile") or {}
+        _last_auto_profile_event = {
+            "ts": now,
+            "from_id": cur_pid,
+            "to_id": target_pid,
+            "to_name": prof.get("name") or target_pid,
+            "context": ctx,
+        }
+        logger.info("Auto-switched profile to %s for context=%s", target_pid, ctx)
 
 
 async def broadcast_loop() -> None:
@@ -290,6 +359,7 @@ async def broadcast_loop() -> None:
         state_obj = build_state_payload()
         # Automatically switch Elgato Stream Deck profile when Flight / On-Foot / Ground changes
         telem = state_obj.get("telemetry") or {}
+        _maybe_auto_switch_profile(telem)
         ctx = telem.get("context_mode")
         if ctx:
             await streamdeck_mgr.maybe_auto_switch(ctx)

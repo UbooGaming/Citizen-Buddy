@@ -352,6 +352,28 @@ function handleStateUpdate(state) {
     syncTopProfileSelect(state.profiles, state.active_profile || settings.active_profile);
   }
 
+  // F8: Show undoable toast whenever the server auto-switches profiles by activity context
+  const ape = state.auto_profile_event;
+  if (ape && ape.ts && ape.ts !== window._cbLastAutoProfTs) {
+    if (window._cbLastAutoProfTs !== undefined) {
+      undoToast(
+        `⚡ Auto-switched to "${ape.to_name}" (${String(ape.context || "").toUpperCase()})`,
+        null,
+        async () => {
+          if (!ape.from_id) return;
+          const r = await fetch("/api/profiles/activate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ profile_id: ape.from_id }),
+          }).then((x) => x.json()).catch(() => ({}));
+          if (r.ok && r.settings) api.applyRemoteSettings(r.settings);
+        },
+        7000
+      );
+    }
+    window._cbLastAutoProfTs = ape.ts;
+  }
+
   // Top-bar GitHub Update Available pill + Dismissible Update Notification Banner
   const upd = state.updater;
   const updPill = document.getElementById("btn-update-pill");

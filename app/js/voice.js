@@ -108,6 +108,30 @@ function speakWithCooldown(key, text, cooldownMs, settings) {
   speakCoPilot(text, settings.voice_volume ?? 0.8);
 }
 
+const DEFAULT_ALERT_CONFIG = {
+  chime_on_alert: true,
+  oxygen: { enabled: true, threshold: 30 },
+  hydration: { enabled: true, threshold: 25 },
+  hunger: { enabled: true, threshold: 25 },
+  radiation: { enabled: true, threshold: 1.5 },
+  hydrogen: { enabled: true, threshold: 20 },
+  quantum: { enabled: true, threshold: 15 },
+  shields: { enabled: true, threshold: 25 },
+  hull: { enabled: true, threshold: 35 },
+};
+
+function triggerConfigurableAlert(key, toastText, voiceText, cooldownMs, settings, toastFn, chimeOn) {
+  const now = Date.now();
+  const prev = cooldowns.get(`alert_${key}`) || 0;
+  if (now - prev < cooldownMs) return;
+  cooldowns.set(`alert_${key}`, now);
+  if (toastFn) toastFn(toastText);
+  if (chimeOn) playChime(settings?.voice_volume ?? 0.65);
+  if (settings?.voice_alerts) {
+    speakCoPilot(voiceText, settings.voice_volume ?? 0.8);
+  }
+}
+
 export function checkVoiceAndRefineryAlerts(state, settings, toastFn) {
   const t = state.telemetry || {};
   const s = t.ship || {};
@@ -122,7 +146,6 @@ export function checkVoiceAndRefineryAlerts(state, settings, toastFn) {
     if (endTs > 0 && nowSec >= endTs) {
       readyCount += 1;
       if (!refinerySeeded) {
-        // Seed already-completed orders on initial page load so they don't spam chimes on reload
         notifiedRefinery.add(ord.id);
       } else if (!notifiedRefinery.has(ord.id)) {
         notifiedRefinery.add(ord.id);
@@ -138,16 +161,19 @@ export function checkVoiceAndRefineryAlerts(state, settings, toastFn) {
   if (!refinerySeeded && Array.isArray(state.refinery_orders)) {
     refinerySeeded = true;
   }
-  // Surface a live READY count badge on the Mining tab
   const miningTabBtn = document.querySelector('#tab-bar .tab-btn[data-tab="mining"]');
   if (miningTabBtn) {
     miningTabBtn.textContent = readyCount > 0 ? `⛏ MINING (${readyCount} READY)` : "⛏ MINING";
   }
 
-  // 2. Family-friendly Ship Computer / Co-Pilot Voice alerts (only when enabled & LIVE)
-  if (!settings || !settings.voice_alerts || t.source !== "LIVE") return;
+  // 2. Configurable Low-Vitals, Fuel & Hazard Alerts (LIVE only — visual + optional chime + optional voice!)
+  if (t.source !== "LIVE") return;
+  const ac = { ...DEFAULT_ALERT_CONFIG, ...(settings?.alert_config || {}) };
+  const rule = (k) => ({ ...(DEFAULT_ALERT_CONFIG[k] || {}), ...(ac[k] || {}) });
+  const chimeOn = ac.chime_on_alert !== false;
 
-  if (t.context_mode !== "onfoot") {
+  if (t.context_mode !== "onfoot" && s.in_ship) {
+    // Immediate missile & proximity voice callouts (when voice alerts enabled)
     const ann = s.annunciators || {};
     if (ann.misl && ann.misl !== "off" && ann.misl !== "nominal") {
       speakWithCooldown("misl", "Warning! Incoming missile!", 10000, settings);
@@ -155,21 +181,48 @@ export function checkVoiceAndRefineryAlerts(state, settings, toastFn) {
     if (ann.prox && ann.prox !== "off" && ann.prox !== "nominal") {
       speakWithCooldown("prox", "Caution! Proximity alert!", 12000, settings);
     }
+
+    const rShd = rule("shields");
     const sh = s.shields || {};
     const avgSh = ((sh.front ?? 100) + (sh.back ?? 100) + (sh.left ?? 100) + (sh.right ?? 100)) / 4;
-    if (avgSh > 0 && avgSh < 25) {
-      speakWithCooldown("shields", "Attention pilot. Shields are low.", 45000, settings);
+    if (rShd.enabled && avgSh > 0 && avgSh < Number(rShd.threshold)) {
+      triggerConfigurableAlert("shields", `⚠ Shields low (${Math.round(avgSh)}%)`, "Attention pilot. Shields are low.", 45000, settings, toastFn, chimeOn);
     }
-    if (typeof s.hull_pct === "number" && s.hull_pct > 0 && s.hull_pct < 35) {
-      speakWithCooldown("hull", "Caution. Hull integrity is low.", 45000, settings);
+
+    const rHull = rule("hull");
+    if (rHull.enabled && typeof s.hull_pct === "number" && s.hull_pct > 0 && s.hull_pct < Number(rHull.threshold)) {
+      triggerConfigurableAlert("hull", `⚠ Hull integrity low (${Math.round(s.hull_pct)}%)`, "Caution. Hull integrity is low.", 45000, settings, toastFn, chimeOn);
+    }
+
+    const rH2 = rule("hydrogen");
+    if (rH2.enabled && typeof s.hydrogen_pct === "number" && s.hydrogen_pct > 0 && s.hydrogen_pct < Number(rH2.threshold)) {
+      triggerConfigurableAlert("hydrogen", `⛽ Hydrogen fuel low (${Math.round(s.hydrogen_pct)}%)`, "Heads up. Hydrogen fuel is getting low.", 90000, settings, toastFn, chimeOn);
+    }
+
+    const rQt = rule("quantum");
+    if (rQt.enabled && typeof s.quantum_pct === "number" && s.quantum_pct > 0 && s.quantum_pct < Number(rQt.threshold)) {
+      triggerConfigurableAlert("quantum", `⛽ Quantum fuel low (${Math.round(s.quantum_pct)}%)`, "Heads up. Quantum fuel is getting low.", 90000, settings, toastFn, chimeOn);
     }
   }
 
-  if (typeof c.hydration === "number" && c.hydration > 0 && c.hydration < 25) {
-    speakWithCooldown("hydration", "Friendly reminder. Hydration is getting low.", 120000, settings);
+  const rO2 = rule("oxygen");
+  if (rO2.enabled && typeof c.oxygen === "number" && c.oxygen > 0 && c.oxygen < Number(rO2.threshold)) {
+    triggerConfigurableAlert("oxygen", `⚠ Oxygen low (${Math.round(c.oxygen)}%)`, "Attention. Oxygen supply is low.", 60000, settings, toastFn, chimeOn);
   }
-  if (typeof c.oxygen === "number" && c.oxygen > 0 && c.oxygen < 30) {
-    speakWithCooldown("oxygen", "Attention. Oxygen supply is low.", 60000, settings);
+
+  const rHyd = rule("hydration");
+  if (rHyd.enabled && typeof c.hydration === "number" && c.hydration > 0 && c.hydration < Number(rHyd.threshold)) {
+    triggerConfigurableAlert("hydration", `💧 Hydration low (${Math.round(c.hydration)}%)`, "Friendly reminder. Hydration is getting low.", 120000, settings, toastFn, chimeOn);
+  }
+
+  const rHun = rule("hunger");
+  if (rHun.enabled && typeof c.hunger === "number" && c.hunger > 0 && c.hunger < Number(rHun.threshold)) {
+    triggerConfigurableAlert("hunger", `🍎 Nutrition low (${Math.round(c.hunger)}%)`, "Friendly reminder. Nutrition is getting low.", 120000, settings, toastFn, chimeOn);
+  }
+
+  const rRad = rule("radiation");
+  if (rRad.enabled && typeof c.radiation_rate === "number" && c.radiation_rate >= Number(rRad.threshold)) {
+    triggerConfigurableAlert("radiation", `☢ High radiation detected (${c.radiation_rate.toFixed(1)})`, "Caution. Elevated radiation levels detected.", 45000, settings, toastFn, chimeOn);
   }
 }
 
