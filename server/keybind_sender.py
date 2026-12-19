@@ -158,6 +158,12 @@ SC_XML_ACTION_MAP: Dict[str, str] = {
     "v_exit": "exit_seat",
 }
 
+# Reverse map: Citizen Buddy action_id -> official Star Citizen Alpha 5.0 TriggerGameAction name
+CB_TO_SC_ACTION: Dict[str, str] = {}
+for _sc_act, _cb_act in SC_XML_ACTION_MAP.items():
+    if _cb_act not in CB_TO_SC_ACTION:
+        CB_TO_SC_ACTION[_cb_act] = _sc_act
+
 _SC_TOKEN_ALIASES: Dict[str, str] = {
     "lalt": "lalt", "ralt": "ralt", "lctrl": "lctrl", "rctrl": "rctrl",
     "lshift": "lshift", "rshift": "rshift",

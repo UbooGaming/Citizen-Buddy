@@ -250,14 +250,14 @@ export function mountSettings(container, api, bootstrap) {
               <button class="btn btn-sm btn-ok" id="set-open-wizard">🧭 OPEN SETUP WIZARD</button>
             </div>
             <div class="col" style="gap:6px; font-size:0.8rem;">
+              <div class="list-item contract" style="padding:7px 10px;">
+                <strong>1. Enable Telemetry in Star Citizen (Alpha 5.0+):</strong> In-game, open <strong>Options → Comms, FOIP &amp; Head Tracking</strong>, turn <strong>Telemetry ON</strong>, and copy your <strong>Telemetry Passphrase</strong>.
+              </div>
               <div class="list-item" style="padding:7px 10px;">
-                <strong>1. Enable Telemetry below:</strong> Click <strong>ENABLE TELEMETRY</strong> on your Star Citizen channel (LIVE/PTU). Citizen Buddy automatically backs up your <code>USER.cfg</code> first.
+                <strong>2. Paste Passphrase below &amp; Click SAVE PASSPHRASE:</strong> Citizen Buddy connects live immediately and uses Alpha 5.0's native <code>TriggerGameAction</code> API for ship controls!
               </div>
               <div class="list-item ship" style="padding:7px 10px;">
-                <strong>2. Launch Citizen Buddy BEFORE Star Citizen:</strong> For the cleanest connection, always start Citizen Buddy first, then launch Star Citizen. If Star Citizen was already open, restart the game once.
-              </div>
-              <div class="list-item" style="padding:7px 10px;">
-                <strong>3. Allow Ship Controls (Admin):</strong> If Star Citizen runs as Administrator, click the amber <strong>🛡 Enable Controls</strong> button in the top bar so PC &amp; tablet buttons can control your ship.
+                <strong>3. Sync Keybinds / Fallback Controls:</strong> Click <strong>SYNC MY SC KEYBINDS</strong> below for macros/emotes (if SC runs as Admin, click <strong>🛡 Enable Controls</strong> in the top bar).
               </div>
             </div>
           </div>

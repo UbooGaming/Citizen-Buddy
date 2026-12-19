@@ -216,6 +216,8 @@ class SCGrpcTelemetryClient:
             "grpc_available": GRPC_AVAILABLE,
             "address": self.address,
             "connected": self.connected,
+            "passphrase_set": bool(self.passphrase),
+            "needs_passphrase": bool(self.last_error and "passphrase" in self.last_error.lower()),
             "frames_received": self.frames_received,
             "last_error": self.last_error,
             "last_packet_age_ms": (
@@ -238,7 +240,13 @@ class SCGrpcTelemetryClient:
                 break
             except Exception as exc:
                 self.connected = False
-                self.last_error = str(exc)
+                err_s = str(exc)
+                if "UNAUTHENTICATED" in err_s.upper():
+                    self.last_error = "Passphrase required — paste your Telemetry Passphrase from Star Citizen (Options → Comms, FOIP & Head Tracking)"
+                elif "RESOURCE_EXHAUSTED" in err_s.upper():
+                    self.last_error = "Telemetry rate-limited after wrong passphrase — retrying shortly..."
+                else:
+                    self.last_error = err_s
             await asyncio.sleep(2.0)
 
     async def _connect_and_stream(self) -> None:

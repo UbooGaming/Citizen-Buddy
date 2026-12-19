@@ -41,6 +41,7 @@
       </nav>
 
       <div class="topbar-right">
+        <button class="btn btn-sm hidden" id="btn-pass-pill" style="border-color:var(--warn); color:var(--warn);" title="Star Citizen Alpha 5.0 requires your Telemetry Passphrase from Options → Comms, FOIP &amp; Head Tracking">🔑 Enter Passphrase</button>
         <button class="btn btn-sm hidden" id="btn-admin-pill" style="border-color:var(--warn); color:var(--warn);" title="Star Citizen is running as Administrator — click to restart Citizen Buddy as Admin so ship controls work!">🛡 Enable Controls</button>
         <button class="btn btn-ok btn-sm hidden" id="btn-update-pill" title="New Citizen Buddy version available on GitHub!">↑ UPDATE</button>
         <select class="top-profile-select" id="top-profile-select" title="Switch User Profile"></select>
@@ -258,32 +259,38 @@
         </div>
       </div>
 
-      <!-- Step 2: Star Citizen Telemetry & Keybinds -->
+      <!-- Step 2: Star Citizen Alpha 5.0 Telemetry & Passphrase -->
       <div class="onb-pane hidden" data-onb-pane="2">
         <div class="col" style="gap:10px;">
           <div class="list-item contract" style="padding:10px 12px;">
-            <div class="kv-row" style="gap:8px; flex-wrap:wrap;">
-              <div>
-                <strong>A. Enable Star Citizen Live Telemetry</strong>
-                <div class="muted" id="onb-sc-detect" style="font-size:0.78rem; margin-top:2px;">Checking for Star Citizen folder...</div>
-              </div>
-              <button class="btn btn-ok btn-sm" id="onb-enable-telem">1-CLICK ENABLE TELEMETRY</button>
+            <strong>A. Turn On Telemetry in Star Citizen (Alpha 5.0+)</strong>
+            <div class="muted" style="font-size:0.78rem; margin:3px 0 8px;">
+              In Star Citizen, open <strong>Options → Comms, FOIP &amp; Head Tracking</strong>, turn <strong>Telemetry ON</strong>, and paste your <strong>Telemetry Passphrase</strong> below:
+            </div>
+            <div class="row" style="gap:6px;">
+              <input class="input" id="onb-passphrase" type="password" placeholder="Paste Telemetry Passphrase from SC Comms settings..." style="flex:1;" />
+              <button class="btn btn-ok btn-sm" id="onb-save-pass">SAVE &amp; CONNECT</button>
             </div>
           </div>
 
           <div class="list-item" style="padding:10px 12px;">
             <div class="kv-row" style="gap:8px; flex-wrap:wrap;">
               <div>
-                <strong>B. Sync Your Custom Keybinds (Optional)</strong>
-                <div class="muted" id="onb-kb-status" style="font-size:0.78rem; margin-top:2px;">Reads your custom keyboard binds from <code>actionmaps.xml</code>.</div>
+                <strong>B. Sync Custom Keybinds (actionmaps.xml)</strong>
+                <div class="muted" id="onb-kb-status" style="font-size:0.78rem; margin-top:2px;">Matches Citizen Buddy buttons to your Star Citizen keyboard binds.</div>
               </div>
               <button class="btn btn-sm" id="onb-sync-kb">🔄 SYNC SC KEYBINDS</button>
             </div>
           </div>
 
-          <div class="list-item ship" style="padding:10px 12px; font-size:0.8rem;">
-            <strong>⚠ IMPORTANT — Launch Order:</strong><br/>
-            Always open <strong>Citizen Buddy FIRST</strong>, then launch <strong>Star Citizen</strong>. If Star Citizen was already open before you clicked Enable Telemetry, restart Star Citizen once so telemetry connects cleanly. If SC runs as Administrator, click <strong>🛡 Enable Controls</strong> in the top bar.
+          <div class="list-item ship" style="padding:10px 12px;">
+            <div class="kv-row" style="gap:8px; flex-wrap:wrap;">
+              <div>
+                <strong>Legacy Alpha 4.x / USER.cfg Fallback</strong>
+                <div class="muted" id="onb-sc-detect" style="font-size:0.75rem; margin-top:2px;">Checking for Star Citizen folder...</div>
+              </div>
+              <button class="mini-btn" id="onb-enable-telem">ENABLE VIA USER.CFG</button>
+            </div>
           </div>
         </div>
       </div>

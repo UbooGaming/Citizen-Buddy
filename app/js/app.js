@@ -302,6 +302,12 @@ function handleStateUpdate(state) {
     }
   }
 
+  // Top-bar "Enter Passphrase" pill when Alpha 5.0 returns UNAUTHENTICATED
+  const passPill = document.getElementById("btn-pass-pill");
+  if (passPill) {
+    passPill.classList.toggle("hidden", !(state.grpc && state.grpc.needs_passphrase));
+  }
+
   // Top-bar "Enable Controls (Admin)" pill when Star Citizen is running elevated
   const adminPill = document.getElementById("btn-admin-pill");
   if (adminPill) {
@@ -418,6 +424,8 @@ async function init() {
     if (!onbModal) return;
     const themeSel = document.getElementById("onb-theme");
     if (themeSel) themeSel.value = settings.theme || "ramp";
+    const passInp = document.getElementById("onb-passphrase");
+    if (passInp) passInp.value = settings.telemetry_passphrase || "";
     const lanEl = document.getElementById("onb-lan-url");
     if (lanEl) lanEl.textContent = bootstrapData.lan_url || "";
     const scInfo = document.getElementById("onb-sc-detect");
@@ -454,6 +462,16 @@ async function init() {
   document.getElementById("onb-theme")?.addEventListener("change", (e) => {
     updateSettingsRemote({ theme: e.target.value });
   });
+  document.getElementById("onb-save-pass")?.addEventListener("click", async () => {
+    const val = (document.getElementById("onb-passphrase")?.value || "").trim();
+    await updateSettingsRemote({ telemetry_passphrase: val });
+    toast(val ? "Passphrase saved — connecting to Star Citizen Alpha 5.0!" : "Passphrase cleared");
+  });
+
+  document.getElementById("btn-pass-pill")?.addEventListener("click", () => {
+    openOnboardingModal(2);
+  });
+
   document.getElementById("onb-enable-telem")?.addEventListener("click", async () => {
     const inst = (bootstrapData.installations || [])[0];
     if (!inst) {
