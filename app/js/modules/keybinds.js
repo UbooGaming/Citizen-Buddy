@@ -435,6 +435,12 @@ async function savePendingChanges() {
     ctxRef?.toast("No unsaved keybind changes.");
     return;
   }
+  const hasChannelBackup = backupsList.some((b) => (b.channel || "").toUpperCase() === currentChannel.toUpperCase());
+  const warnMsg = hasChannelBackup
+    ? `Save ${pendingChanges.size} keybind change(s) to Star Citizen (${currentChannel})?\n\nCitizen Buddy will also save an automatic safety backup before writing.`
+    : `⚠ WARNING: You haven't created a manual backup for ${currentChannel} yet!\n\nCitizen Buddy will automatically save a timestamped backup before writing your ${pendingChanges.size} change(s) to actionmaps.xml.\n\nProceed and save to Star Citizen (${currentChannel})?`;
+  if (!confirm(warnMsg)) return;
+
   const changes = Array.from(pendingChanges.values());
   const r = await fetch("/api/keybinds/save", {
     method: "POST",
@@ -798,18 +804,22 @@ function renderJoysticksView() {
 }
 
 function renderTableAndBackupsView() {
+  const leftDev = stickSlots.left.dev || "js1";
+  const rightDev = stickSlots.right.dev || "js2";
   const q = searchText.trim().toLowerCase();
   const filtered = actionsData.filter((a) => {
     if (activeCat !== "all" && a.category !== activeCat) return false;
-    if (customOnly && !a.kb_is_custom && !a.js1 && !a.js2) return false;
+    if (customOnly && !a.kb_is_custom && !a[leftDev] && !a[rightDev]) return false;
     if (q) {
-      const hay = `${a.label} ${a.action} ${a.map} ${getEffectiveValue(a, "kb")} ${getEffectiveValue(a, "js1")} ${getEffectiveValue(a, "js2")}`.toLowerCase();
+      const hay = `${a.label} ${a.action} ${a.map} ${getEffectiveValue(a, "kb")} ${getEffectiveValue(a, leftDev)} ${getEffectiveValue(a, rightDev)}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
-  const channelOpts = channelsList.map((c) => `<option value="${escHtml(c.channel)}">${escHtml(c.channel)}</option>`).join("");
+  const channelOptsSrc = channelsList.map((c, idx) => `<option value="${escHtml(c.channel)}" ${idx === 0 ? "selected" : ""}>${escHtml(c.channel)}</option>`).join("");
+  const channelOptsDst = channelsList.map((c, idx) => `<option value="${escHtml(c.channel)}" ${idx === 1 ? "selected" : ""}>${escHtml(c.channel)}</option>`).join("");
+  const cleanStickVal = (val, dev) => (val || "").replace(new RegExp(`^${dev}_`, "i"), "").trim();
 
   return `
     <div class="kb-split-grid">
@@ -831,17 +841,17 @@ function renderTableAndBackupsView() {
               <tr>
                 <th>ACTION</th>
                 <th>KEYBOARD</th>
-                <th>JS1</th>
-                <th>JS2</th>
+                <th>${leftDev.toUpperCase()}</th>
+                <th>${rightDev.toUpperCase()}</th>
               </tr>
             </thead>
             <tbody>
               ${filtered
                 .slice(0, 200)
                 .map((a) => {
-                  const kb = getEffectiveValue(a, "kb");
-                  const js1 = getEffectiveValue(a, "js1");
-                  const js2 = getEffectiveValue(a, "js2");
+                  const kb = (getEffectiveValue(a, "kb") || "").trim();
+                  const sLeft = cleanStickVal(getEffectiveValue(a, leftDev), leftDev);
+                  const sRight = cleanStickVal(getEffectiveValue(a, rightDev), rightDev);
                   const catCol = CAT_COLOR[a.category] || "#58b4ff";
                   return `
                     <tr>
@@ -860,13 +870,13 @@ function renderTableAndBackupsView() {
                         </button>
                       </td>
                       <td>
-                        <button class="mini-btn mono" data-rebind-map="${escHtml(a.map)}" data-rebind-act="${escHtml(a.action)}" data-rebind-dev="js1" data-rebind-lbl="${escHtml(a.label)}">
-                          ${js1 ? escHtml(js1.replace(/^js1_/, "")) : "<span class='muted'>—</span>"}
+                        <button class="mini-btn mono" data-rebind-map="${escHtml(a.map)}" data-rebind-act="${escHtml(a.action)}" data-rebind-dev="${leftDev}" data-rebind-lbl="${escHtml(a.label)}">
+                          ${sLeft ? escHtml(sLeft) : "<span class='muted'>—</span>"}
                         </button>
                       </td>
                       <td>
-                        <button class="mini-btn mono" data-rebind-map="${escHtml(a.map)}" data-rebind-act="${escHtml(a.action)}" data-rebind-dev="js2" data-rebind-lbl="${escHtml(a.label)}">
-                          ${js2 ? escHtml(js2.replace(/^js2_/, "")) : "<span class='muted'>—</span>"}
+                        <button class="mini-btn mono" data-rebind-map="${escHtml(a.map)}" data-rebind-act="${escHtml(a.action)}" data-rebind-dev="${rightDev}" data-rebind-lbl="${escHtml(a.label)}">
+                          ${sRight ? escHtml(sRight) : "<span class='muted'>—</span>"}
                         </button>
                       </td>
                     </tr>
@@ -929,9 +939,9 @@ function renderTableAndBackupsView() {
               ? `
             <div class="kv-label" style="margin-bottom:5px;">COPY BINDS BETWEEN CHANNELS (LIVE ↔ PTU / EPTU)</div>
             <div class="row" style="gap:6px; align-items:center; flex-wrap:wrap;">
-              <select class="select" id="kb-copy-src" style="width:105px;">${channelOpts}</select>
+              <select class="select" id="kb-copy-src" style="width:105px;">${channelOptsSrc}</select>
               <span class="muted">→</span>
-              <select class="select" id="kb-copy-dst" style="width:105px;">${channelOpts}</select>
+              <select class="select" id="kb-copy-dst" style="width:105px;">${channelOptsDst}</select>
               <button class="btn btn-ok btn-sm" id="kb-copy-go">COPY BINDS</button>
             </div>`
               : `<div class="muted" style="font-size:0.74rem;">Install PTU/EPTU alongside LIVE to copy your keybinds between channels in 1 click.</div>`
@@ -1006,6 +1016,20 @@ function renderAll() {
         </div>
       </div>
 
+      ${
+        !backupsList.some((b) => (b.channel || "").toUpperCase() === currentChannel.toUpperCase())
+          ? `<div class="panel" style="padding:10px 14px; border-color:var(--warn); background:rgba(245, 158, 11, 0.12);">
+              <div class="row" style="justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div style="font-size:0.82rem;">
+                  <strong style="color:var(--warn);">⚠ BACK UP YOUR KEYBINDS FIRST!</strong>
+                  <span style="margin-left:6px;">You don't have a saved backup for <strong>${escHtml(currentChannel)}</strong> yet. Create a clean baseline backup before making any changes to your Star Citizen binds.</span>
+                </div>
+                <button class="btn btn-ok btn-sm" id="kb-banner-backup">🛡 CREATE BACKUP NOW</button>
+              </div>
+            </div>`
+          : ""
+      }
+
       ${noticeText ? `<div class="list-item contract" style="margin-bottom:10px; padding:8px 12px; font-size:0.8rem;">ℹ ${escHtml(noticeText)}</div>` : ""}
 
       ${bodyHtml}
@@ -1024,11 +1048,11 @@ function wireEvents() {
   });
   containerEl.querySelector("#kb-reload-btn")?.addEventListener("click", () => fetchChannelData(currentChannel));
   containerEl.querySelector("#kb-save-btn")?.addEventListener("click", savePendingChanges);
-  containerEl.querySelector("#kb-quick-backup")?.addEventListener("click", async () => {
+  const doQuickBackup = async () => {
     const r = await fetch("/api/keybinds/backup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ channel: currentChannel, label: "manual" }),
+      body: JSON.stringify({ channel: currentChannel, label: "baseline_backup" }),
     });
     const res = await r.json();
     ctxRef?.toast(res.message || res.error || "Backup done");
@@ -1036,7 +1060,9 @@ function wireEvents() {
       backupsList = res.backups;
       renderAll();
     }
-  });
+  };
+  containerEl.querySelector("#kb-quick-backup")?.addEventListener("click", doQuickBackup);
+  containerEl.querySelector("#kb-banner-backup")?.addEventListener("click", doQuickBackup);
 
   containerEl.querySelectorAll("[data-kb-sub]").forEach((btn) => {
     btn.addEventListener("click", () => {
