@@ -16,7 +16,7 @@ import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 # Ensure windowless pythonw.exe launches never crash on None stdout/stderr
 if sys.stdout is None or sys.stderr is None:
@@ -36,6 +36,7 @@ from pydantic import BaseModel
 from .demo_sim import DemoSimulator
 from .displayinfo_reader import DisplayInfoReader
 from .grpc_telemetry import SCGrpcTelemetryClient
+from .keybind_mapper import KeybindMapper
 from .keybind_sender import (
     CB_TO_SC_ACTION,
     CORE_ACTION_KEYBINDS,
@@ -125,6 +126,7 @@ mining_bridge = MiningOverlayBridge()
 streamdeck_mgr = StreamDeckManager()
 macro_runner = MacroRunner()
 app_updater = AppUpdater()
+keybind_mapper = KeybindMapper(DATA_DIR)
 photo_studio = PhotoStudio(
     get_context_tag=lambda: (mining_bridge.detected_location.get("place_name") or log_watcher.last_zone or "SC"),
     folder=settings_state.get("photo_folder", ""),
@@ -1053,6 +1055,177 @@ async def api_photo_browse_folder() -> Dict[str, Any]:
     settings_state.update(save_settings({"photo_folder": chosen}))
     snap = photo_studio.configure(folder=chosen)
     return {"ok": True, "folder": chosen, "photo_studio": snap, "message": f"Screenshots folder set to {chosen}"}
+
+
+# --- Star Citizen Keybind Mapper & Safe Backup Routes ---
+
+def _resolve_install_for_channel(channel: Optional[str] = None) -> Tuple[str, str]:
+    """Return (install_path, channel_name) for the requested or best detected SC install."""
+    global cached_installations
+    if not cached_installations:
+        cached_installations = detect_installations(settings_state.get("custom_install_paths", []))
+    ch_req = (channel or "").strip().upper()
+    if ch_req:
+        for inst in cached_installations:
+            if (inst.get("channel") or "").upper() == ch_req:
+                return str(inst.get("path", "")), str(inst.get("channel", ch_req))
+    # Default: prefer LIVE, then first detected
+    for inst in cached_installations:
+        if (inst.get("channel") or "").upper() == "LIVE":
+            return str(inst.get("path", "")), "LIVE"
+    if cached_installations:
+        inst = cached_installations[0]
+        return str(inst.get("path", "")), str(inst.get("channel", "LIVE"))
+    return "", ch_req or "LIVE"
+
+
+class KeybindSaveReq(BaseModel):
+    channel: str = "LIVE"
+    changes: List[Dict[str, str]] = []
+
+
+class KeybindBackupReq(BaseModel):
+    channel: str = "LIVE"
+    label: str = ""
+
+
+class KeybindRestoreReq(BaseModel):
+    filename: str
+    channel: str = "LIVE"
+
+
+class KeybindDeleteBackupReq(BaseModel):
+    filename: str
+
+
+class KeybindCopyChannelReq(BaseModel):
+    src_channel: str
+    dst_channel: str
+
+
+class KeybindImportReq(BaseModel):
+    channel: str = "LIVE"
+    xml: str
+
+
+@app.get("/api/keybinds/load")
+async def api_keybinds_load(channel: Optional[str] = None) -> Dict[str, Any]:
+    install_path, ch_name = _resolve_install_for_channel(channel)
+    channels = [
+        {"channel": i.get("channel"), "path": i.get("path")}
+        for i in cached_installations
+    ]
+    if not install_path:
+        return {
+            "ok": True,
+            "channel": ch_name,
+            "install_path": "",
+            "exists": False,
+            "channels": channels,
+            "devices": [],
+            "actions": keybind_mapper.read_channel("", ch_name).get("actions", []),
+            "backups": keybind_mapper.list_backups(),
+            "notice": "No Star Citizen install auto-detected yet — showing default binds. Add your install folder in SETUP to edit & backup actionmaps.xml.",
+        }
+    res = await asyncio.to_thread(keybind_mapper.read_channel, install_path, ch_name)
+    res["channels"] = channels
+    return res
+
+
+@app.post("/api/keybinds/save")
+async def api_keybinds_save(req: KeybindSaveReq) -> Dict[str, Any]:
+    install_path, ch_name = _resolve_install_for_channel(req.channel)
+    if not install_path:
+        return {"ok": False, "error": "No Star Citizen installation detected. Add your SC folder in SETUP first."}
+    res = await asyncio.to_thread(keybind_mapper.save_rebinds, install_path, ch_name, req.changes)
+    if res.get("ok"):
+        # Auto-sync Citizen Buddy's MFD keybind table with the newly saved actionmaps.xml
+        try:
+            sync_res = sync_keybinds_from_actionmaps([install_path])
+            if sync_res.get("ok") and sync_res.get("synced"):
+                merged = dict(settings_state.get("custom_keybinds") or {})
+                merged.update(sync_res["synced"])
+                settings_state.update(save_settings({"custom_keybinds": merged}))
+        except Exception:
+            pass
+    return res
+
+
+@app.post("/api/keybinds/backup")
+async def api_keybinds_backup(req: KeybindBackupReq) -> Dict[str, Any]:
+    install_path, ch_name = _resolve_install_for_channel(req.channel)
+    if not install_path:
+        return {"ok": False, "error": "No Star Citizen installation detected."}
+    return await asyncio.to_thread(keybind_mapper.create_backup, install_path, ch_name, req.label)
+
+
+@app.post("/api/keybinds/restore")
+async def api_keybinds_restore(req: KeybindRestoreReq) -> Dict[str, Any]:
+    install_path, ch_name = _resolve_install_for_channel(req.channel)
+    if not install_path:
+        return {"ok": False, "error": "No Star Citizen installation detected."}
+    res = await asyncio.to_thread(keybind_mapper.restore_backup, req.filename, install_path, ch_name)
+    if res.get("ok"):
+        try:
+            sync_res = sync_keybinds_from_actionmaps([install_path])
+            if sync_res.get("ok") and sync_res.get("synced"):
+                merged = dict(settings_state.get("custom_keybinds") or {})
+                merged.update(sync_res["synced"])
+                settings_state.update(save_settings({"custom_keybinds": merged}))
+        except Exception:
+            pass
+    return res
+
+
+@app.post("/api/keybinds/delete-backup")
+async def api_keybinds_delete_backup(req: KeybindDeleteBackupReq) -> Dict[str, Any]:
+    return await asyncio.to_thread(keybind_mapper.delete_backup, req.filename)
+
+
+@app.post("/api/keybinds/copy-channel")
+async def api_keybinds_copy_channel(req: KeybindCopyChannelReq) -> Dict[str, Any]:
+    src_path, src_ch = _resolve_install_for_channel(req.src_channel)
+    dst_path, dst_ch = _resolve_install_for_channel(req.dst_channel)
+    if not src_path or not dst_path or src_ch == dst_ch:
+        return {"ok": False, "error": "Pick two different installed Star Citizen channels to copy between."}
+    return await asyncio.to_thread(keybind_mapper.copy_between_channels, src_path, dst_path, src_ch, dst_ch)
+
+
+@app.get("/api/keybinds/export")
+async def api_keybinds_export(channel: Optional[str] = None) -> Dict[str, Any]:
+    install_path, _ = _resolve_install_for_channel(channel)
+    if not install_path:
+        return {"ok": False, "error": "No Star Citizen installation detected."}
+    return await asyncio.to_thread(keybind_mapper.read_raw_xml, install_path)
+
+
+@app.post("/api/keybinds/import")
+async def api_keybinds_import(req: KeybindImportReq) -> Dict[str, Any]:
+    install_path, ch_name = _resolve_install_for_channel(req.channel)
+    if not install_path:
+        return {"ok": False, "error": "No Star Citizen installation detected."}
+    res = await asyncio.to_thread(keybind_mapper.import_raw_xml, req.xml, install_path, ch_name)
+    if res.get("ok"):
+        try:
+            sync_res = sync_keybinds_from_actionmaps([install_path])
+            if sync_res.get("ok") and sync_res.get("synced"):
+                merged = dict(settings_state.get("custom_keybinds") or {})
+                merged.update(sync_res["synced"])
+                settings_state.update(save_settings({"custom_keybinds": merged}))
+        except Exception:
+            pass
+    return res
+
+
+@app.post("/api/keybinds/open-backups-folder")
+async def api_keybinds_open_backups_folder() -> Dict[str, Any]:
+    try:
+        keybind_mapper.backups_dir.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            os.startfile(str(keybind_mapper.backups_dir))
+        return {"ok": True, "path": str(keybind_mapper.backups_dir)}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 @app.websocket("/ws/streamdeck")

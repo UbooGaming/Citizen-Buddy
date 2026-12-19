@@ -221,6 +221,7 @@ export function mountSettings(container, api, bootstrap) {
                   ["flight", "FLIGHT"],
                   ["onfoot", "ON FOOT"],
                   ["mfd", "CONTROLS"],
+                  ["keybinds", "KEYBINDS"],
                   ["mining", "MINING"],
                   ["nav", "NAV"],
                   ["ops", "OPS & TRADE"],

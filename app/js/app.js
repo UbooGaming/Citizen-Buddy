@@ -5,6 +5,7 @@
  */
 import { mountFlight, updateFlight } from "./modules/flight.js";
 import { mountMfd, updateMfd } from "./modules/mfd.js";
+import { mountKeybinds, updateKeybinds } from "./modules/keybinds.js";
 import { mountOnFoot, updateOnFoot } from "./modules/onfoot.js";
 import { mountMining, updateMining } from "./modules/mining.js";
 import { mountNav, updateNav } from "./modules/nav.js";
@@ -42,6 +43,7 @@ let lockHoldTimer = null;
 const panes = {
   flight: document.getElementById("pane-flight"),
   mfd: document.getElementById("pane-mfd"),
+  keybinds: document.getElementById("pane-keybinds"),
   onfoot: document.getElementById("pane-onfoot"),
   mining: document.getElementById("pane-mining"),
   nav: document.getElementById("pane-nav"),
@@ -323,6 +325,7 @@ function handleStateUpdate(state) {
   // Update all mounted modules
   updateFlight(panes.flight, state);
   updateMfd(panes.mfd, state, bootstrapData);
+  updateKeybinds(state);
   updateOnFoot(panes.onfoot, state);
   updateMining(panes.mining, state);
   updateNav(panes.nav, state);
@@ -382,6 +385,7 @@ async function init() {
   // Mount modules
   mountFlight(panes.flight, api);
   mountMfd(panes.mfd, api);
+  mountKeybinds(panes.keybinds, api);
   mountOnFoot(panes.onfoot, api);
   mountMining(panes.mining, api, bootstrapData);
   mountNav(panes.nav, api);
