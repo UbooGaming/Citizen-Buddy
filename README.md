@@ -12,7 +12,7 @@ No compiled `.exe` binaries, no SmartScreen warnings, and 100% readable scripts.
 2. Double-click **`Start Citizen Buddy.cmd`**.
    - On first run, it automatically sets up a local `.venv` (and offers a 1-click `winget` Python 3.12 install if Python isn't installed yet).
    - Launches cleanly with **no lingering console window** in a dark-themed desktop cockpit window (100% Windows 11 Smart App Control friendly — zero `.exe` and zero `.vbs` files).
-3. Click the **1-CLICK ENABLE TELEMETRY** button in the Quick-Start bar (backs up your `USER.cfg` automatically), then restart Star Citizen.
+3. **Star Citizen Alpha 5.0+**: In Star Citizen, open **`Options → Comms, FOIP & Head Tracking`**, turn **Telemetry ON**, copy your **Telemetry Passphrase**, and paste it into Citizen Buddy's Setup Wizard (or **SETUP → Game Connection**). *(On Alpha 4.x, use the 1-click `USER.cfg` toggle under **SETUP → Game Connection**.)*
 4. *(Optional)* Open **SETUP → Tablet & Phone**, click **1-CLICK ALLOW TABLET ACCESS**, and scan the QR code on your iPad, Android tablet, or phone — then tap **Share → Add to Home Screen** for a full-screen wireless touch MFD!
 
 ---

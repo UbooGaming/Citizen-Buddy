@@ -515,43 +515,12 @@ async function init() {
 
   // Guided 3-Step First-Time Setup Tutorial (shown while waiting for SC unless dismissed)
   const qsStrip = document.getElementById("quickstart-strip");
-  const primaryInstall = (bootstrapData.installations || [])[0];
   const dismissedQs = localStorage.getItem("cb_qs_dismissed") === "1";
   const alreadyLive = bootstrapData.state && bootstrapData.state.telemetry && bootstrapData.state.telemetry.source === "LIVE";
   if (qsStrip && !isPopout && !dismissedQs && !alreadyLive) {
     qsStrip.classList.remove("hidden");
-    const step1El = document.getElementById("qs-step1-text");
-    const enBtn = document.getElementById("qs-enable-telem");
-    if (primaryInstall && primaryInstall.telemetry && primaryInstall.telemetry.enabled) {
-      if (step1El) step1El.innerHTML = `✅ <strong>Telemetry is ENABLED</strong> on ${primaryInstall.channel}!`;
-      if (enBtn) {
-        enBtn.textContent = "✓ TELEMETRY ENABLED";
-        enBtn.disabled = true;
-      }
-    } else if (primaryInstall && step1El) {
-      step1El.innerHTML = `Detected <strong>${primaryInstall.channel}</strong> — click below to enable live telemetry in <code>USER.cfg</code> (auto-backed up).`;
-    } else if (step1El) {
-      step1El.innerHTML = `Open <strong>SETUP → Game Connection</strong> to point Citizen Buddy to your Star Citizen folder.`;
-      if (enBtn) enBtn.textContent = "OPEN GAME SETUP";
-    }
-
-    enBtn?.addEventListener("click", async () => {
-      if (!primaryInstall) {
-        setActiveTab("settings");
-        panes.settings._switchSection?.("game");
-        return;
-      }
-      const res = await fetch("/api/telemetry/toggle", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel_path: primaryInstall.path, enable: true }),
-      }).then((r) => r.json());
-      if (res.ok) {
-        if (step1El) step1El.innerHTML = `✅ <strong>Telemetry ENABLED</strong> on ${primaryInstall.channel}! Now restart Star Citizen.`;
-        enBtn.textContent = "✓ TELEMETRY ENABLED";
-        enBtn.disabled = true;
-        toast(`Telemetry ENABLED for ${primaryInstall.channel}! Launch/restart Star Citizen to go LIVE.`);
-      }
+    document.getElementById("qs-open-pass")?.addEventListener("click", () => {
+      openOnboardingModal(2);
     });
     document.getElementById("qs-sync-kb")?.addEventListener("click", async () => {
       const res = await fetch("/api/keybinds/sync", { method: "POST" }).then((r) => r.json());
