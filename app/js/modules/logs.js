@@ -82,17 +82,28 @@ export function mountLogs(container) {
 
   container._filter = "all";
   container._kfScope = "all";
+  const syncFilterBtns = () => {
+    container.querySelectorAll("[data-filter]").forEach((b) => {
+      b.classList.toggle("btn-ok", b.dataset.filter === container._filter);
+    });
+    container.querySelectorAll("[data-kf-scope]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.kfScope === container._kfScope);
+    });
+  };
+  syncFilterBtns();
   container.addEventListener("click", (e) => {
     const fbtn = e.target.closest("[data-filter]");
     if (fbtn) {
       container._filter = fbtn.dataset.filter;
       container._lastEventSig = "";
+      syncFilterBtns();
       return;
     }
     const kfBtn = e.target.closest("[data-kf-scope]");
     if (kfBtn) {
       container._kfScope = kfBtn.dataset.kfScope;
       container._lastKfSig = "";
+      syncFilterBtns();
     }
   });
 }

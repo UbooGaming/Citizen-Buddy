@@ -6,6 +6,7 @@
 
 const cooldowns = new Map();
 const notifiedRefinery = new Set();
+let refinerySeeded = false;
 
 let preferredOutputId = "";
 let recognition = null;
@@ -115,17 +116,32 @@ export function checkVoiceAndRefineryAlerts(state, settings, toastFn) {
   // 1. Refinery order completion alerts (works even if voice is off -> chime + toast!)
   const orders = state.refinery_orders || [];
   const nowSec = Date.now() / 1000;
+  let readyCount = 0;
   for (const ord of orders) {
-    const endTs = Number(ord.end_time || 0);
-    if (endTs > 0 && nowSec >= endTs && !notifiedRefinery.has(ord.id)) {
-      notifiedRefinery.add(ord.id);
-      playChime(settings?.voice_volume ?? 0.7);
-      const msg = `Refinery order ready at ${ord.station || "station"} (${ord.ore_summary || "ore"})!`;
-      if (toastFn) toastFn(msg);
-      if (settings?.voice_alerts) {
-        speakCoPilot(`Refinery order complete at ${ord.station || "your station"}.`, settings.voice_volume ?? 0.8);
+    const endTs = Number(ord.ready_at || ord.end_time || 0);
+    if (endTs > 0 && nowSec >= endTs) {
+      readyCount += 1;
+      if (!refinerySeeded) {
+        // Seed already-completed orders on initial page load so they don't spam chimes on reload
+        notifiedRefinery.add(ord.id);
+      } else if (!notifiedRefinery.has(ord.id)) {
+        notifiedRefinery.add(ord.id);
+        playChime(settings?.voice_volume ?? 0.7);
+        const msg = `Refinery order ready at ${ord.station || "station"} (${ord.ore_summary || ord.ore || "ore"})!`;
+        if (toastFn) toastFn(msg);
+        if (settings?.voice_alerts) {
+          speakCoPilot(`Refinery order complete at ${ord.station || "your station"}.`, settings.voice_volume ?? 0.8);
+        }
       }
     }
+  }
+  if (!refinerySeeded && Array.isArray(state.refinery_orders)) {
+    refinerySeeded = true;
+  }
+  // Surface a live READY count badge on the Mining tab
+  const miningTabBtn = document.querySelector('#tab-bar .tab-btn[data-tab="mining"]');
+  if (miningTabBtn) {
+    miningTabBtn.textContent = readyCount > 0 ? `⛏ MINING (${readyCount} READY)` : "⛏ MINING";
   }
 
   // 2. Family-friendly Ship Computer / Co-Pilot Voice alerts (only when enabled & LIVE)
@@ -175,11 +191,11 @@ const VOICE_COMMANDS = [
   { match: ["request landing", "call atc", "landing services", "open hangar"], type: "action", id: "request_landing", reply: "Calling landing services" },
   { match: ["vtol", "v tall"], type: "action", id: "toggle_vtol", reply: "VTOL toggled" },
   { match: ["lights", "headlights"], type: "action", id: "toggle_lights", reply: "Lights toggled" },
-  { match: ["open doors", "close doors", "exterior doors", "ramp"], type: "action", id: "toggle_doors", reply: "Doors toggled" },
+  { match: ["open doors", "close doors", "exterior doors", "open ramp", "close ramp"], type: "action", id: "toggle_doors", reply: "Doors toggled" },
   { match: ["lock ports", "unlock ports", "lock ship", "unlock ship"], type: "action", id: "toggle_locks", reply: "Port locks toggled" },
   { match: ["decoupled", "coupled"], type: "action", id: "toggle_coupled", reply: "Coupled mode toggled" },
   { match: ["cruise control", "cruise"], type: "action", id: "toggle_cruise", reply: "Cruise control" },
-  { match: ["quantum"], type: "action", id: "toggle_quantum", reply: "Quantum" },
+  { match: ["engage quantum", "quantum jump", "spool quantum", "quantum drive"], type: "action", id: "toggle_quantum", reply: "Quantum" },
   { match: ["ping", "radar ping"], type: "action", id: "ping_scan", reply: "Pinging" },
   { match: ["scan mode"], type: "action", id: "scan_mode", reply: "Scan mode" },
   { match: ["decoy", "flare", "flares"], type: "action", id: "launch_decoy", reply: "Launching decoy" },
@@ -200,20 +216,33 @@ const VOICE_COMMANDS = [
   { match: ["dance"], type: "emote", cmd: "/dance", reply: "Dancing" },
 ];
 
+function _escRegex(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export function matchVoicePhrase(transcript, wakeWord = "") {
   let clean = (transcript || "").toLowerCase().trim();
   if (!clean) return null;
   const ww = (wakeWord || "").toLowerCase().trim();
   if (ww) {
-    if (!clean.includes(ww)) return null;
-    clean = clean.slice(clean.indexOf(ww) + ww.length).trim();
+    const wwRe = new RegExp(`\\b${_escRegex(ww)}\\b`);
+    const m = wwRe.exec(clean);
+    if (!m) return null;
+    clean = clean.slice(m.index + m[0].length).trim();
   }
+  // Collect all whole-word/phrase matches and pick the longest (most specific) phrase
+  let best = null;
+  let bestLen = -1;
   for (const cmd of VOICE_COMMANDS) {
     for (const phrase of cmd.match) {
-      if (clean.includes(phrase)) return cmd;
+      const re = new RegExp(`\\b${_escRegex(phrase)}\\b`);
+      if (re.test(clean) && phrase.length > bestLen) {
+        best = cmd;
+        bestLen = phrase.length;
+      }
     }
   }
-  return null;
+  return best;
 }
 
 export function isVoiceControlListening() {

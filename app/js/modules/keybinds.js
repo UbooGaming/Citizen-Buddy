@@ -1245,6 +1245,7 @@ function wireEvents() {
   containerEl.querySelectorAll("[data-delete-bk]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const fn = btn.dataset.deleteBk;
+      if (!confirm(`Permanently delete backup "${fn}"?`)) return;
       const r = await fetch("/api/keybinds/delete-backup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

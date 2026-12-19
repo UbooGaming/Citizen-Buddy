@@ -1,7 +1,7 @@
 /**
  * Citizen Buddy — Main Frontend Controller
  * Manages WebSocket live state, Auto-Switch Context Mode, Cockpit Lock
- * (hold 1s to unlock), Pop-out Windows, Themes/Layouts, and Toasts.
+ * (double-tap to unlock), Pop-out Windows, Themes/Layouts, and Toasts.
  */
 import { mountFlight, updateFlight } from "./modules/flight.js";
 import { mountMfd, updateMfd } from "./modules/mfd.js";
@@ -14,6 +14,7 @@ import { mountPhoto, updatePhoto } from "./modules/photo.js";
 import { mountServer, updateServer } from "./modules/server.js";
 import { mountLogs, updateLogs } from "./modules/logs.js";
 import { mountSettings, updateSettings } from "./modules/settings.js";
+import { initCommandPalette } from "./palette.js";
 import {
   checkVoiceAndRefineryAlerts,
   isVoiceControlListening,
@@ -56,18 +57,75 @@ const panes = {
 
 function toast(message) {
   const root = document.getElementById("toast-root");
+  if (!root || !message) return;
+  const last = root.lastElementChild;
+  if (last && last.dataset.rawMsg === message && !last.dataset.hasUndo) {
+    const cnt = Number(last.dataset.count || 1) + 1;
+    last.dataset.count = String(cnt);
+    last.textContent = `${message} ×${cnt}`;
+    clearTimeout(Number(last.dataset.timerId));
+    last.dataset.timerId = String(setTimeout(() => last.remove(), 3200));
+    return;
+  }
+  while (root.children.length >= 3) root.firstElementChild?.remove();
   const el = document.createElement("div");
   el.className = "toast";
+  el.dataset.rawMsg = message;
+  el.dataset.count = "1";
   el.textContent = message;
   root.appendChild(el);
-  setTimeout(() => el.remove(), 3200);
+  el.dataset.timerId = String(setTimeout(() => el.remove(), 3200));
+}
+
+function undoToast(message, onCommit, onUndo, delayMs = 5500) {
+  const root = document.getElementById("toast-root");
+  if (!root) { onCommit?.(); return; }
+  while (root.children.length >= 3) root.firstElementChild?.remove();
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.dataset.hasUndo = "1";
+  el.style.display = "flex";
+  el.style.alignItems = "center";
+  el.style.gap = "10px";
+  const span = document.createElement("span");
+  span.textContent = message;
+  const btn = document.createElement("button");
+  btn.className = "mini-btn";
+  btn.textContent = "UNDO";
+  btn.style.borderColor = "var(--warn)";
+  btn.style.color = "var(--warn)";
+  el.appendChild(span);
+  el.appendChild(btn);
+  root.appendChild(el);
+
+  let settled = false;
+  const timer = setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    el.remove();
+    onCommit?.();
+  }, delayMs);
+
+  btn.addEventListener("click", () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    el.remove();
+    onUndo?.();
+    toast("Undone!");
+  });
 }
 
 function setActiveTab(tab) {
   if (!panes[tab]) return;
   activeTab = tab;
   document.querySelectorAll(".tab-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.tab === tab);
+    const isAct = b.dataset.tab === tab;
+    b.classList.toggle("active", isAct);
+    b.setAttribute("aria-selected", isAct ? "true" : "false");
+    if (isAct && typeof b.scrollIntoView === "function") {
+      b.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+    }
   });
   Object.entries(panes).forEach(([k, el]) => {
     el.classList.toggle("active", k === tab);
@@ -124,7 +182,8 @@ function applySettingsVisuals() {
     lockBtn.textContent = settings.cockpit_lock ? "🔒 Locked (2× Tap)" : "🔓 Unlocked";
   }
 
-  // Visually lock interactive MFD grids when cockpit lock is on
+  // Visually lock all interactive cockpit controls uniformly when cockpit lock is on
+  document.body.classList.toggle("cockpit-locked", !!settings.cockpit_lock);
   document.querySelectorAll(".mfd-grid").forEach((g) => {
     g.classList.toggle("locked-overlay", !!settings.cockpit_lock);
   });
@@ -180,9 +239,12 @@ async function triggerAction(actionId, holdMs = 0) {
 
 const api = {
   toast,
+  undoToast,
+  setActiveTab,
   triggerAction,
   updateSettings: updateSettingsRemote,
   openOnboarding: () => openOnboardingModal(1),
+  getLastState: () => lastLiveState,
   applyRemoteSettings: (newSettings) => {
     if (newSettings && typeof newSettings === "object") {
       settings = { ...settings, ...newSettings };
@@ -193,7 +255,10 @@ const api = {
   getSettings: () => settings,
 };
 
+let lastLiveState = null;
+
 function handleStateUpdate(state) {
+  lastLiveState = state;
   const t = state.telemetry;
   const log = state.log || {};
 
@@ -390,7 +455,21 @@ function connectWebSocket() {
     }
   };
 
+  ws.onopen = () => {
+    document.body.classList.remove("ws-disconnected");
+    document.getElementById("ws-disconnect-banner")?.classList.add("hidden");
+  };
+
   ws.onclose = () => {
+    document.body.classList.add("ws-disconnected");
+    document.getElementById("ws-disconnect-banner")?.classList.remove("hidden");
+    const badge = document.getElementById("mode-badge");
+    if (badge) {
+      badge.textContent = "DISCONNECTED";
+      badge.className = "badge badge-off";
+    }
+    const dot = document.getElementById("conn-dot");
+    if (dot) dot.classList.remove("live");
     setTimeout(connectWebSocket, 1500);
   };
 }
@@ -803,8 +882,9 @@ async function init() {
     toast("Maximized! For true edge-to-edge on iPad/iPhone: tap Share → Add to Home Screen");
   });
 
-  // Clean in-app Quit button
+  // Clean in-app Quit button (with confirmation to prevent accidental shutdown)
   document.getElementById("btn-quit")?.addEventListener("click", async () => {
+    if (!confirm("Quit Citizen Buddy and shut down the local server?")) return;
     toast("Shutting down Citizen Buddy...");
     await fetch("/api/server/shutdown", { method: "POST" }).catch(() => {});
     setTimeout(() => window.close(), 300);
@@ -832,13 +912,23 @@ async function init() {
     el.innerHTML = `<span class="muted">${quickTips[tipIdx]}</span>`;
   }, 16000);
 
-  // Alt+1..9 fast keyboard tab switcher (ignored when typing or capturing keybinds)
-  const tabShortcutOrder = ["flight", "onfoot", "mfd", "keybinds", "mining", "nav", "ops", "photo", "server"];
+  // Alt+1..9, Alt+0 (LOGS), Ctrl+, (SETUP) fast keyboard tab switcher
+  const tabShortcutOrder = ["flight", "onfoot", "mfd", "keybinds", "mining", "nav", "ops", "photo", "server", "logs"];
   window.addEventListener("keydown", (e) => {
-    if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
     const tag = (e.target && e.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select") return;
     if (document.getElementById("kb-capture-modal")) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === ",") {
+      e.preventDefault();
+      setActiveTab("settings");
+      return;
+    }
+    if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
+    if (e.key === "0") {
+      e.preventDefault();
+      setActiveTab("logs");
+      return;
+    }
     const idx = Number(e.key) - 1;
     if (idx >= 0 && idx < tabShortcutOrder.length) {
       e.preventDefault();
@@ -847,6 +937,7 @@ async function init() {
   });
 
   applySettingsVisuals();
+  initCommandPalette(api);
   setActiveTab(initialTab);
   if (bootstrapData.state) {
     handleStateUpdate(bootstrapData.state);

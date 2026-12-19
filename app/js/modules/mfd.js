@@ -41,7 +41,7 @@ const CORE_DECKS = [
 ];
 
 const DEFAULT_MACROS = [
-  { id: "combat", label: "COMBAT MODE", keybind: "C", sub: "G-SAFE • GRAV • PREC • DECPL", tone: "danger" },
+  { id: "combat", label: "COMBAT MODE", keybind: "ALT+G, ALT+V, ALT+P, C", sub: "G-SAFE • GRAV • PREC • DECPL", tone: "danger" },
   { id: "travel", label: "QT TRAVEL MODE", keybind: "B, F6", sub: "NAV + MAX ENG", tone: "active" },
   { id: "landing", label: "LANDING PREP", keybind: "N, K, L, ALT+N", sub: "GEAR + VTOL + ATC", tone: "warn" },
   { id: "stealth", label: "STEALTH / COLD", keybind: "O, P, L", sub: "SHD/WEP/LGT OFF", tone: "" },
@@ -1023,9 +1023,15 @@ export function mountMfd(container, api) {
       const combatMacro = container._macros.find((m) => m.id === "combat") || DEFAULT_MACROS[0];
       const turningOn = !container._combatOn;
       let rawKeys = (!turningOn && combatMacro.off_keybind) ? combatMacro.off_keybind : combatMacro.keybind;
+      // Migrate legacy default "C" to full synced G-SAFE + GRAV + PREC + DECPL combo
+      if ((rawKeys || "").trim().toUpperCase() === "C") {
+        const sk = container._syncedKb || {};
+        rawKeys = [sk.cfg_gsafe || "ALT+G", sk.cfg_grav || "ALT+V", sk.cfg_prec || "ALT+P", sk.toggle_coupled || "C"].join(", ");
+      }
       let keyList = rawKeys.split(",").map((k) => k.trim()).filter(Boolean);
+      const coupledKey = ((container._syncedKb && container._syncedKb.toggle_coupled) || "C").toUpperCase();
       if (!container._combatDecouple) {
-        keyList = keyList.filter((k) => k.toUpperCase() !== "C");
+        keyList = keyList.filter((k) => k.toUpperCase() !== coupledKey);
       }
       if (!keyList.length) {
         api.toast("Asteroid Safe skipped Decouple (C) — add your G-Safe / Grav / Precision keys in ✎ EDIT KEYS");
@@ -1057,28 +1063,21 @@ export function mountMfd(container, api) {
         api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
         return;
       }
+      const btnText = (customBtn.textContent || "").toUpperCase();
+      if (/SELF DESTRUCT|\bEJECT\b/.test(btnText)) {
+        if (!confirm(`Confirm dangerous action: ${customBtn.querySelector("span")?.textContent || "Self Destruct"}?`)) {
+          return;
+        }
+      }
       const res = await fetch("/api/action", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action_id: "custom", keybind: customBtn.dataset.customKeybind }),
       }).then((r) => r.json());
       if (res.ok !== false) {
-        // Visual ON/OFF toggle for every deck & custom button (pulse for one-shot triggers)
-        const txt = (customBtn.textContent || "").toUpperCase();
-        const isOneShot = /ACCEPT|DECLINE|PING|EXIT|RESPAWN|JETTISON|RESET|CYCLE|NEXT|PREV|WIPE|RELOAD|CONSUMABLE|MEDPEN/.test(txt);
-        if (isOneShot) {
-          customBtn.classList.add("tap-flash");
-          setTimeout(() => customBtn.classList.remove("tap-flash"), 240);
-        } else {
-          const nowOn = customBtn.dataset.toggled !== "1";
-          customBtn.dataset.toggled = nowOn ? "1" : "0";
-          customBtn.classList.toggle("active", nowOn);
-          const sub = customBtn.querySelector(".mfd-sub");
-          if (sub) {
-            if (!sub.dataset.origSub) sub.dataset.origSub = sub.textContent;
-            sub.textContent = `${nowOn ? "ON" : "OFF"} • ${sub.dataset.origSub}`;
-          }
-        }
+        // Always use a crisp tap-flash for non-telemetry buttons so states never drift from Star Citizen
+        customBtn.classList.add("tap-flash");
+        setTimeout(() => customBtn.classList.remove("tap-flash"), 260);
       }
       api.toast(res.message || res.error || "Keybind sent");
       return;
@@ -1156,20 +1155,23 @@ export function updateMfd(container, state) {
     }
   }
 
+  const skb = (state.keybinds && state.keybinds.active_keybinds) || {};
+  container._syncedKb = skb;
+  const k = (id, fb) => skb[id] || fb;
   const map = {
-    power_on: [sys.power_on ? "active" : "danger", sys.power_on ? "ON • U" : "OFF • U"],
-    engines_on: [sys.engines_on ? "active" : "", sys.engines_on ? "ON • I" : "OFF • I"],
-    shields_on: [sys.shields_on ? "active" : "warn", sys.shields_on ? "UP • O" : "DOWN • O"],
-    weapons_on: [sys.weapons_on ? "active" : "", sys.weapons_on ? "ARMED • P" : "SAFE • P"],
-    master_mode: [s.master_mode === "NAV" ? "warn" : "active", `${s.master_mode} • B`],
-    landing_gear: [sys.landing_gear ? "warn" : "", sys.landing_gear ? "DOWN • N" : "UP • N"],
-    vtol: [sys.vtol ? "active" : "", sys.vtol ? "ON • K" : "OFF • K"],
-    coupled: [sys.coupled ? "active" : "warn", sys.coupled ? "ON • C" : "DECPL • C"],
-    cruise: [sys.cruise ? "active" : "", sys.cruise ? "ON • ALT+C" : "OFF • ALT+C"],
-    quantum_spooled: [sys.quantum_spooled ? "active" : "", sys.quantum_spooled ? "SPOOLED • B" : "STBY • B"],
-    lights: [sys.lights ? "active" : "", sys.lights ? "ON • L" : "OFF • L"],
-    doors_open: [sys.doors_open ? "warn" : "", sys.doors_open ? "OPEN • RALT+K" : "CLOSED • RALT+K"],
-    ports_locked: [sys.ports_locked ? "active" : "warn", sys.ports_locked ? "LOCKED • RALT+L" : "OPEN • RALT+L"],
+    power_on: [sys.power_on ? "active" : "danger", `${sys.power_on ? "ON" : "OFF"} • ${k("toggle_power", "U")}`],
+    engines_on: [sys.engines_on ? "active" : "", `${sys.engines_on ? "ON" : "OFF"} • ${k("toggle_engines", "I")}`],
+    shields_on: [sys.shields_on ? "active" : "warn", `${sys.shields_on ? "UP" : "DOWN"} • ${k("toggle_shields", "O")}`],
+    weapons_on: [sys.weapons_on ? "active" : "", `${sys.weapons_on ? "ARMED" : "SAFE"} • ${k("toggle_weapons", "P")}`],
+    master_mode: [s.master_mode === "NAV" ? "warn" : "active", `${s.master_mode} • ${k("toggle_master_mode", "B")}`],
+    landing_gear: [sys.landing_gear ? "warn" : "", `${sys.landing_gear ? "DOWN" : "UP"} • ${k("toggle_landing_gear", "N")}`],
+    vtol: [sys.vtol ? "active" : "", `${sys.vtol ? "ON" : "OFF"} • ${k("toggle_vtol", "K")}`],
+    coupled: [sys.coupled ? "active" : "warn", `${sys.coupled ? "ON" : "DECPL"} • ${k("toggle_coupled", "C")}`],
+    cruise: [sys.cruise ? "active" : "", `${sys.cruise ? "ON" : "OFF"} • ${k("toggle_cruise", "ALT+C")}`],
+    quantum_spooled: [sys.quantum_spooled ? "active" : "", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
+    lights: [sys.lights ? "active" : "", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
+    doors_open: [sys.doors_open ? "warn" : "", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
+    ports_locked: [sys.ports_locked ? "active" : "warn", `${sys.ports_locked ? "LOCKED" : "OPEN"} • ${k("toggle_locks", "RALT+L")}`],
   };
 
   for (const [k, [cls, label]] of Object.entries(map)) {

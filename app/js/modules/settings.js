@@ -576,15 +576,17 @@ export function mountSettings(container, api, bootstrap) {
     }
   });
 
-  // Theme & Layout live preview + Save
-  const applyLiveVisuals = () => {
+  // Theme & Layout auto-save immediately on change so previews are never silently lost
+  const saveLiveVisuals = async () => {
     const theme = container.querySelector("#set-theme").value;
     const layout = container.querySelector("#set-layout").value;
     document.documentElement.setAttribute("data-theme", theme);
     document.documentElement.setAttribute("data-layout", layout);
+    await api.updateSettings({ theme, layout });
+    api.toast("Theme & layout saved");
   };
-  container.querySelector("#set-theme").addEventListener("change", applyLiveVisuals);
-  container.querySelector("#set-layout").addEventListener("change", applyLiveVisuals);
+  container.querySelector("#set-theme").addEventListener("change", saveLiveVisuals);
+  container.querySelector("#set-layout").addEventListener("change", saveLiveVisuals);
 
   container.querySelector("#set-save-prefs").addEventListener("click", async () => {
     await api.updateSettings({
@@ -861,6 +863,8 @@ export function mountSettings(container, api, bootstrap) {
     const delBtn = e.target.closest("[data-prof-del]");
     if (delBtn) {
       const pid = delBtn.dataset.profDel;
+      const existing = (container._profiles || []).find((x) => x.id === pid);
+      if (!confirm(`Delete profile "${existing?.name || pid}"?`)) return;
       const res = await fetch(`/api/profiles/${encodeURIComponent(pid)}`, { method: "DELETE" }).then((r) => r.json());
       if (res.ok) {
         renderProfilesList(res.profiles, res.settings?.active_profile || res.profiles[0]?.id);

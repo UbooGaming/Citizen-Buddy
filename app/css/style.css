@@ -1831,3 +1831,87 @@ input:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Uniform Cockpit Lock Dimming across ALL action controls (H8) */
+body.cockpit-locked [data-action],
+body.cockpit-locked [data-custom-keybind],
+body.cockpit-locked [data-mfd-cfg-id],
+body.cockpit-locked [data-photo-keybind],
+body.cockpit-locked [data-loop-macro],
+body.cockpit-locked [data-emote-cmd],
+body.cockpit-locked [data-combat-toggle] {
+  opacity: 0.45;
+  filter: saturate(0.45);
+}
+
+/* WebSocket Disconnected Dimming (H7) */
+body.ws-disconnected #viewport {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+
+/* Reduced Motion Accessibility (P4) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Command Palette (Ctrl+K) */
+.cmd-palette-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 10, 18, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 10vh;
+  z-index: 10000;
+}
+.cmd-palette-box {
+  width: min(560px, 92vw);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+}
+.cmd-palette-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--panel-border);
+  color: var(--text);
+  font-size: 0.95rem;
+  padding: 13px 16px;
+  outline: none;
+}
+.cmd-palette-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.cmd-palette-item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.84rem;
+}
+.cmd-palette-item:hover,
+.cmd-palette-item.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
