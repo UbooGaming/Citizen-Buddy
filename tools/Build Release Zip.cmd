@@ -25,6 +25,7 @@ robocopy "%ROOT%\app" "%STAGE_DIR%\app" /E /NFL /NDL /NJH /NJS /NC /NS /NP >nul
 robocopy "%ROOT%\server" "%STAGE_DIR%\server" /E /XD __pycache__ /XF *.pyc data.js /NFL /NDL /NJH /NJS /NC /NS /NP >nul
 
 copy /y "%ROOT%\Start Citizen Buddy.cmd" "%STAGE_DIR%\" >nul
+copy /y "%ROOT%\READ ME FIRST.txt" "%STAGE_DIR%\" >nul
 copy /y "%ROOT%\requirements.txt" "%STAGE_DIR%\" >nul
 copy /y "%ROOT%\README.md" "%STAGE_DIR%\" >nul
 copy /y "%ROOT%\tools\first_time_setup.cmd" "%STAGE_DIR%\tools\" >nul

@@ -1,0 +1,28 @@
+============================================================
+  CITIZEN BUDDY — READ ME FIRST (WINDOWS 11 QUICK START)
+============================================================
+
+1. WINDOWS 11 SMART APP CONTROL BLOCKED "Start Citizen Buddy.cmd"?
+   Windows tags browser-downloaded .zip files with a "Mark of the Web"
+   so Smart App Control blocks extracted .cmd scripts until unblocked.
+
+   2-SECOND FIX (you do NOT need to turn off Smart App Control):
+   - BEFORE extracting:
+       Right-click Citizen-Buddy-*.zip -> Properties ->
+       Check [x] Unblock at the bottom -> Apply -> OK -> then Extract!
+   - IF ALREADY EXTRACTED:
+       Right-click "Start Citizen Buddy.cmd" -> Properties ->
+       Check [x] Unblock -> OK
+       (Do the same on "tools\first_time_setup.cmd".)
+
+2. LAUNCH CITIZEN BUDDY
+   - Double-click "Start Citizen Buddy.cmd".
+   - First launch automatically sets up a local Python environment
+     (and offers 1-click Python 3.12 install via winget if needed).
+
+3. CONNECT TO STAR CITIZEN (ALPHA 5.0+)
+   - In Star Citizen: Options -> Comms, FOIP & Head Tracking
+   - Turn Telemetry ON and copy your Telemetry Passphrase.
+   - Paste it into Citizen Buddy's Setup Wizard (or SETUP -> Game Connection).
+
+Enjoy flying! — https://github.com/UbooGaming/Citizen-Buddy
