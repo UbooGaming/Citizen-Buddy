@@ -216,29 +216,59 @@ const PRESET_PACKS = {
   ],
 };
 
+const STARDECK_PILOT_TILES = [
+  { id: "flight_ready", icon: "⚡", label: "FLIGHT READY", sys: "flight_ready", bind: "R" },
+  { id: "toggle_power", icon: "🔌", label: "POWER", sys: "power_on", bind: "U" },
+  { id: "toggle_engines", icon: "🔥", label: "ENGINES", sys: "engines_on", bind: "I" },
+  { id: "toggle_shields", icon: "🛡", label: "SHIELDS", sys: "shields_on", bind: "O" },
+  { id: "toggle_weapons", icon: "🔫", label: "WEAPONS", sys: "weapons_on", bind: "P" },
+  { id: "toggle_master_mode", icon: "🌌", label: "MASTER MODE", sys: "master_mode", bind: "B" },
+  { id: "toggle_quantum", icon: "✨", label: "QUANTUM", sys: "quantum_spooled", bind: "B" },
+  { id: "toggle_landing_gear", icon: "🛬", label: "LANDING GEAR", sys: "landing_gear", bind: "N" },
+  { id: "toggle_vtol", icon: "🛫", label: "VTOL", sys: "vtol", bind: "K" },
+  { id: "request_landing", icon: "📡", label: "ATC LAND", sys: null, bind: "ALT+N" },
+  { id: "toggle_lights", icon: "💡", label: "LIGHTS", sys: "lights", bind: "L" },
+  { id: "toggle_doors", icon: "🚪", label: "EXT DOORS", sys: "doors_open", bind: "RALT+K" },
+  { id: "toggle_locks", icon: "🔒", label: "PORT LOCKS", sys: "ports_locked", bind: "RALT+L" },
+  { id: "toggle_coupled", icon: "🎯", label: "COUPLED", sys: "coupled", bind: "C" },
+  { id: "toggle_cruise", icon: "🚀", label: "CRUISE", sys: "cruise", bind: "ALT+C" },
+  { id: "ping_scan", icon: "🔊", label: "PING SCAN", sys: null, bind: "TAB • 1.5s", holdMs: 1500 },
+  { id: "launch_decoy", icon: "🎇", label: "DECOY FLARE", sys: "decoy_cnt", bind: "H" },
+  { id: "launch_noise", icon: "💨", label: "NOISE FIELD", sys: "noise_cnt", bind: "J" },
+];
+
+const _TILE_ICON_MAP = [
+  [/POWER/i, "🔌"], [/GYRO/i, "🧭"], [/LIMITER|SPEED/i, "⚡"], [/LIGHT/i, "💡"],
+  [/CENTER|RECENTER/i, "🎯"], [/EXIT/i, "🚪"], [/TARGET|HOSTILE|ATTACKER/i, "🎯"],
+  [/PIN/i, "📌"], [/PING/i, "🔊"], [/STAGGER|FIRE/i, "🔫"], [/ACCEPT/i, "✅"],
+  [/DECLINE/i, "❌"], [/VISOR/i, "🧼"], [/HELMET/i, "🪖"], [/MOBIGLAS/i, "⌚"],
+  [/CHAT|HUD/i, "💬"], [/MEDPEN/i, "💉"], [/RELOAD/i, "🔄"], [/MULTITOOL/i, "🔧"],
+  [/INVENTORY/i, "🎒"], [/FLASHLIGHT/i, "🔦"], [/HOLSTER/i, "🔫"], [/RESCUE/i, "🆘"],
+  [/STAR MAP/i, "🗺"], [/3RD PERSON/i, "📷"], [/MINING|LASER/i, "⛏"], [/SALVAGE|SCRAPER/i, "♻"],
+  [/FRACTURE|EXTRACT|GIMBAL/i, "⚙"], [/MODULE|CONSUMABLE/i, "🧪"], [/SCAN/i, "📡"],
+  [/BRAKE/i, "🛑"], [/EJECT|JETTISON/i, "📤"], [/DOOR/i, "🚪"], [/LOCK/i, "🔒"],
+  [/SHIELD/i, "🛡"], [/VTOL/i, "🛫"], [/GEAR/i, "🛬"], [/ATC/i, "📡"],
+];
+
+function _pickTileIcon(label) {
+  for (const [re, ic] of _TILE_ICON_MAP) {
+    if (re.test(label || "")) return ic;
+  }
+  return "🎛";
+}
+
 function renderKeybindDeckGroup(decks) {
+  const allBtns = decks.flatMap((d) => d.buttons || []);
   return `
-    <div class="grid-3">
-      ${decks
+    <div class="sd-tile-grid">
+      ${allBtns
         .map(
-          (deck) => `
-          <div class="panel">
-            <div class="panel-head">
-              <span class="panel-title">${deck.title}</span>
-              <span class="panel-sub">TOUCH MFD</span>
-            </div>
-            <div class="mfd-grid">
-              ${deck.buttons
-                .map(
-                  (b) => `
-                <button class="mfd-btn ${b.tone || ""}" data-custom-keybind="${b.keybind}">
-                  <span>${b.label}</span>
-                  <span class="mfd-sub">${b.sub}</span>
-                </button>`
-                )
-                .join("")}
-            </div>
-          </div>`
+          (b) => `
+        <button class="sd-tile" data-custom-keybind="${b.keybind}">
+          <span class="sd-tile-icon">${_pickTileIcon(b.label)}</span>
+          <span class="sd-tile-lbl">${b.label}</span>
+          <span class="sd-tile-sub">${b.sub}</span>
+        </button>`
         )
         .join("")}
     </div>
@@ -247,30 +277,63 @@ function renderKeybindDeckGroup(decks) {
 
 export function mountMfd(container, api) {
   container.innerHTML = `
-    <div class="col" style="gap:10px;">
-      <!-- Context-Aware Deck Selector -->
-      <div class="panel" style="padding:9px 14px;">
-        <div class="row" style="justify-content:space-between; align-items:center; gap:8px;">
-          <div class="row" style="gap:6px;">
-            <button class="tab-btn active" data-deck="pilot">PILOT</button>
-            <button class="tab-btn" data-deck="subtarget">SUB-TARGET</button>
-            <button class="tab-btn" data-deck="turret">TURRET</button>
-            <button class="tab-btn" data-deck="onfoot">ON FOOT</button>
-            <button class="tab-btn" data-deck="mining">MINING</button>
-            <button class="tab-btn" data-deck="salvage">SALVAGE</button>
-            <button class="tab-btn" data-deck="macros">MACROS</button>
-            <button class="tab-btn" data-deck="emotes">EMOTES</button>
-            <button class="tab-btn" data-deck="sounds">SOUNDBOARD</button>
-          </div>
-          <div class="row" style="gap:8px; align-items:center;">
-            <span class="muted" id="mfd-ctx-hint" style="font-size:0.75rem;">Follows Pilot / Turret / On-Foot automatically</span>
-            <button class="btn btn-sm btn-ok" id="mfd-btn-auto">AUTO-DECK: ON</button>
-          </div>
+    <div class="sd-shell">
+      <!-- Live StarDeck+ Instrument Touch Strip -->
+      <div class="sd-strip" id="sd-strip">
+        <div class="sd-strip-metrics" id="sd-strip-metrics">
+          <div class="sd-metric"><span class="sd-metric-lbl">MODE</span><span class="sd-metric-val" id="sd-m-mode">SCM</span></div>
+          <div class="sd-metric"><span class="sd-metric-lbl">SPEED</span><span class="sd-metric-val" id="sd-m-spd">0 m/s</span></div>
+          <div class="sd-metric"><span class="sd-metric-lbl">ALT</span><span class="sd-metric-val" id="sd-m-alt">0 m</span></div>
+          <div class="sd-metric"><span class="sd-metric-lbl">HDG</span><span class="sd-metric-val" id="sd-m-hdg">000°</span></div>
+          <div class="sd-metric"><span class="sd-metric-lbl" id="sd-m-l1">SHIELD</span><span class="sd-metric-val" id="sd-m-v1">100%</span></div>
+          <div class="sd-metric"><span class="sd-metric-lbl" id="sd-m-l2">HULL</span><span class="sd-metric-val" id="sd-m-v2">100%</span></div>
+          <div class="sd-metric"><span class="sd-metric-lbl" id="sd-m-l3">H2 FUEL</span><span class="sd-metric-val" id="sd-m-v3">100%</span></div>
+          <div class="sd-metric"><span class="sd-metric-lbl" id="sd-m-l4">QT FUEL</span><span class="sd-metric-val" id="sd-m-v4">100%</span></div>
+        </div>
+        <div class="sd-strip-qt hidden" id="sd-strip-qt">✨ QT → —</div>
+        <div class="sd-strip-lamps" id="sd-strip-lamps">
+          <span class="sd-mini-lamp" id="sd-l-pwr">PWR</span>
+          <span class="sd-mini-lamp" id="sd-l-wpn">WPN</span>
+          <span class="sd-mini-lamp" id="sd-l-thr">THR</span>
+          <span class="sd-mini-lamp" id="sd-l-shld">SHLD</span>
+          <span class="sd-mini-lamp" id="sd-l-prox">PROX</span>
+          <span class="sd-mini-lamp" id="sd-l-hit">HIT</span>
+          <span class="sd-mini-lamp" id="sd-l-misl">MISL</span>
         </div>
       </div>
 
-      <!-- PILOT DECK -->
+      <!-- Grouped StarDeck Page Selector (Context | Tools) -->
+      <div class="sd-page-bar">
+        <div class="sd-page-group">
+          <button class="tab-btn active" data-deck="pilot">✈ FLIGHT</button>
+          <button class="tab-btn" data-deck="subtarget">🎯 COMBAT</button>
+          <button class="tab-btn" data-deck="turret">🔫 TURRET</button>
+          <button class="tab-btn" data-deck="onfoot">🚶 ON FOOT</button>
+          <button class="tab-btn" data-deck="mining">⛏ MINING</button>
+          <button class="tab-btn" data-deck="salvage">♻ SALVAGE</button>
+          <span class="sd-page-sep"></span>
+          <button class="tab-btn" data-deck="macros">⚡ MACROS</button>
+          <button class="tab-btn" data-deck="emotes">💃 EMOTES</button>
+          <button class="tab-btn" data-deck="sounds">🔊 SOUNDS</button>
+        </div>
+        <div class="row" style="gap:6px; align-items:center;">
+          <button class="btn btn-sm btn-ok" id="mfd-btn-auto" title="Automatically switch page when entering ship, turret, mining, salvage, or on foot">AUTO: ON</button>
+        </div>
+      </div>
+
+      <!-- FLIGHT STARDECK PAGE (18 Edge-to-Edge Live Tactile LCD Tiles + Mode Macros) -->
       <div id="mfd-deck-pilot" class="col" style="gap:10px;">
+        <div class="sd-tile-grid">
+          ${STARDECK_PILOT_TILES.map(
+            (b) => `
+          <button class="sd-tile ${b.sys && !b.sys.endsWith("_cnt") ? "danger" : ""}" data-action="${b.id}" ${b.sys ? `data-mfd-sys="${b.sys}"` : ""} ${b.holdMs ? `data-hold-ms="${b.holdMs}"` : ""}>
+            <span class="sd-tile-icon">${b.icon}</span>
+            <span class="sd-tile-lbl">${b.label}</span>
+            <span class="sd-tile-sub" data-mfd-sub="${b.id}">${b.bind}</span>
+          </button>`
+          ).join("")}
+        </div>
+
         <div class="panel" style="padding:10px 14px;">
           <div class="panel-head">
             <span class="panel-title">1-Tap Multi-Key Mode Macros</span>
@@ -289,29 +352,6 @@ export function mountMfd(container, api) {
               <button class="btn btn-sm btn-ok" id="mfd-save-macros-btn">SAVE MACRO KEYS</button>
             </div>
           </div>
-        </div>
-
-        <div class="grid-3">
-          ${CORE_DECKS.map(
-            (deck) => `
-            <div class="panel">
-              <div class="panel-head">
-                <span class="panel-title">${deck.title}</span>
-                <span class="panel-sub">TOUCH MFD</span>
-              </div>
-              <div class="mfd-grid">
-                ${deck.buttons
-                  .map(
-                    (b) => `
-                  <button class="mfd-btn" data-action="${b.id}" ${b.sys ? `data-mfd-sys="${b.sys}"` : ""}>
-                    <span>${b.label}</span>
-                    <span class="mfd-sub" data-mfd-sub="${b.id}">${b.bind}</span>
-                  </button>`
-                  )
-                  .join("")}
-              </div>
-            </div>`
-          ).join("")}
         </div>
       </div>
 
@@ -1087,7 +1127,7 @@ export function mountMfd(container, api) {
     if (!btn) return;
     btn.classList.add("tap-flash");
     setTimeout(() => btn.classList.remove("tap-flash"), 220);
-    api.triggerAction(btn.dataset.action);
+    api.triggerAction(btn.dataset.action, Number(btn.dataset.holdMs || 0));
   });
 
   container.querySelector("#mfd-add-btn").addEventListener("click", async () => {
@@ -1158,28 +1198,75 @@ export function updateMfd(container, state) {
   const skb = (state.keybinds && state.keybinds.active_keybinds) || {};
   container._syncedKb = skb;
   const k = (id, fb) => skb[id] || fb;
+  const isFlightReady = !!(sys.power_on && sys.engines_on);
+  const cm = s.countermeasures || { decoy: 0, noise: 0 };
+
+  // Update StarDeck+ Live Top Instrument Strip
+  const setSd = (id, val) => { const el = container.querySelector(`#${id}`); if (el) el.textContent = val; };
+  const c = t.character || {};
+  const isOnFoot = t.context_mode === "onfoot";
+  setSd("sd-m-mode", isOnFoot ? "ON FOOT" : (s.master_mode || "SCM"));
+  setSd("sd-m-spd", `${Math.round(s.speed || 0)} m/s`);
+  setSd("sd-m-alt", `${Math.round(s.altitude || 0).toLocaleString()} m`);
+  setSd("sd-m-hdg", `${String(Math.round(((s.heading || 0) % 360 + 360) % 360)).padStart(3, "0")}°`);
+  if (isOnFoot) {
+    setSd("sd-m-l1", "HEALTH"); setSd("sd-m-v1", `${Math.round(c.health ?? 100)}%`);
+    setSd("sd-m-l2", "OXYGEN"); setSd("sd-m-v2", `${Math.round(c.oxygen ?? 100)}%`);
+    setSd("sd-m-l3", "HYDRATION"); setSd("sd-m-v3", `${Math.round(c.hydration ?? 100)}%`);
+    setSd("sd-m-l4", "NUTRITION"); setSd("sd-m-v4", `${Math.round(c.hunger ?? 100)}%`);
+  } else {
+    const sh = s.shields || {};
+    const avgSh = Math.round(((sh.front ?? 100) + (sh.back ?? 100) + (sh.left ?? 100) + (sh.right ?? 100)) / 4);
+    setSd("sd-m-l1", "SHIELDS"); setSd("sd-m-v1", `${avgSh}%`);
+    setSd("sd-m-l2", "HULL"); setSd("sd-m-v2", `${Math.round(s.hull_pct ?? 100)}%`);
+    setSd("sd-m-l3", "H2 FUEL"); setSd("sd-m-v3", `${Math.round(s.hydrogen_pct ?? 100)}%`);
+    setSd("sd-m-l4", "QT FUEL"); setSd("sd-m-v4", `${Math.round(s.quantum_pct ?? 100)}%`);
+  }
+  const qt = s.quantum_travel || {};
+  const qtPill = container.querySelector("#sd-strip-qt");
+  if (qtPill) {
+    const showQt = !isOnFoot && qt.state && !["OFF", "IDLE"].includes(qt.state);
+    qtPill.classList.toggle("hidden", !showQt);
+    if (showQt) {
+      const etaTxt = typeof qt.eta_seconds === "number" && qt.eta_seconds > 0
+        ? ` • ${Math.floor(qt.eta_seconds / 60)}:${String(Math.round(qt.eta_seconds % 60)).padStart(2, "0")}`
+        : "";
+      qtPill.textContent = `✨ ${qt.state}: ${qt.destination || "QUANTUM"}${etaTxt}`;
+    }
+  }
+  const ann = s.annunciators || {};
+  for (const lkey of ["pwr", "wpn", "thr", "shld", "prox", "hit", "misl"]) {
+    const el = container.querySelector(`#sd-l-${lkey}`);
+    if (!el) continue;
+    const st = ann[lkey] || "off";
+    el.className = "sd-mini-lamp " + (st === "nominal" ? "ok" : st.startsWith("minor") ? "warn" : st.startsWith("major") ? "danger" : "");
+  }
+
   const map = {
+    flight_ready: [isFlightReady ? "active" : "danger", `${isFlightReady ? "READY" : "OFF"} • ${k("flight_ready", "R")}`],
     power_on: [sys.power_on ? "active" : "danger", `${sys.power_on ? "ON" : "OFF"} • ${k("toggle_power", "U")}`],
-    engines_on: [sys.engines_on ? "active" : "", `${sys.engines_on ? "ON" : "OFF"} • ${k("toggle_engines", "I")}`],
-    shields_on: [sys.shields_on ? "active" : "warn", `${sys.shields_on ? "UP" : "DOWN"} • ${k("toggle_shields", "O")}`],
-    weapons_on: [sys.weapons_on ? "active" : "", `${sys.weapons_on ? "ARMED" : "SAFE"} • ${k("toggle_weapons", "P")}`],
+    engines_on: [sys.engines_on ? "active" : "danger", `${sys.engines_on ? "ON" : "OFF"} • ${k("toggle_engines", "I")}`],
+    shields_on: [sys.shields_on ? "active" : "danger", `${sys.shields_on ? "UP" : "OFF"} • ${k("toggle_shields", "O")}`],
+    weapons_on: [sys.weapons_on ? "active" : "danger", `${sys.weapons_on ? "ARMED" : "OFF"} • ${k("toggle_weapons", "P")}`],
     master_mode: [s.master_mode === "NAV" ? "warn" : "active", `${s.master_mode} • ${k("toggle_master_mode", "B")}`],
-    landing_gear: [sys.landing_gear ? "warn" : "", `${sys.landing_gear ? "DOWN" : "UP"} • ${k("toggle_landing_gear", "N")}`],
-    vtol: [sys.vtol ? "active" : "", `${sys.vtol ? "ON" : "OFF"} • ${k("toggle_vtol", "K")}`],
-    coupled: [sys.coupled ? "active" : "warn", `${sys.coupled ? "ON" : "DECPL"} • ${k("toggle_coupled", "C")}`],
-    cruise: [sys.cruise ? "active" : "", `${sys.cruise ? "ON" : "OFF"} • ${k("toggle_cruise", "ALT+C")}`],
-    quantum_spooled: [sys.quantum_spooled ? "active" : "", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
-    lights: [sys.lights ? "active" : "", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
-    doors_open: [sys.doors_open ? "warn" : "", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
-    ports_locked: [sys.ports_locked ? "active" : "warn", `${sys.ports_locked ? "LOCKED" : "OPEN"} • ${k("toggle_locks", "RALT+L")}`],
+    landing_gear: [sys.landing_gear ? "active" : "danger", `${sys.landing_gear ? "DOWN" : "UP"} • ${k("toggle_landing_gear", "N")}`],
+    vtol: [sys.vtol ? "active" : "danger", `${sys.vtol ? "ON" : "OFF"} • ${k("toggle_vtol", "K")}`],
+    coupled: [sys.coupled ? "active" : "danger", `${sys.coupled ? "ON" : "DECPL"} • ${k("toggle_coupled", "C")}`],
+    cruise: [sys.cruise ? "active" : "danger", `${sys.cruise ? "ON" : "OFF"} • ${k("toggle_cruise", "ALT+C")}`],
+    quantum_spooled: [sys.quantum_spooled ? "active" : "danger", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
+    lights: [sys.lights ? "active" : "danger", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
+    doors_open: [sys.doors_open ? "active" : "danger", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
+    ports_locked: [sys.ports_locked ? "active" : "danger", `${sys.ports_locked ? "LOCKED" : "OPEN"} • ${k("toggle_locks", "RALT+L")}`],
+    decoy_cnt: [cm.decoy <= 5 ? "danger" : "", `DEC ${cm.decoy} • ${k("launch_decoy", "H")}`],
+    noise_cnt: [cm.noise <= 1 ? "danger" : "", `NOI ${cm.noise} • ${k("launch_noise", "J")}`],
   };
 
-  for (const [k, [cls, label]] of Object.entries(map)) {
-    const btn = container.querySelector(`[data-mfd-sys="${k}"]`);
+  for (const [k2, [cls, label]] of Object.entries(map)) {
+    const btn = container.querySelector(`[data-mfd-sys="${k2}"]`);
     if (!btn) continue;
     btn.classList.remove("active", "warn", "danger");
     if (cls) btn.classList.add(cls);
-    const sub = btn.querySelector(".mfd-sub");
+    const sub = btn.querySelector(".sd-tile-sub, .mfd-sub");
     if (sub) sub.textContent = label;
   }
 
