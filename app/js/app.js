@@ -403,6 +403,22 @@ function handleStateUpdate(state) {
     passPill.classList.toggle("hidden", !(state.grpc && state.grpc.needs_passphrase));
   }
 
+  // Update live connection feedback inside Setup Wizard Step 2 when modal is open
+  const onbPassStatus = document.getElementById("onb-pass-status");
+  const onbSaveBtn = document.getElementById("onb-save-pass");
+  if (onbPassStatus && !document.getElementById("onboarding-modal")?.classList.contains("hidden")) {
+    if (isLive && !isStale) {
+      const who = t.context_mode === "onfoot" ? "On Foot" : (t.ship?.name || "In Ship");
+      onbPassStatus.innerHTML = `<span style="color:var(--ok); font-weight:700;">✅ CONNECTED LIVE to Star Citizen!</span> <span class="muted">(${who})</span>`;
+      if (onbSaveBtn) onbSaveBtn.textContent = "✓ CONNECTED";
+    } else if (state.grpc && state.grpc.needs_passphrase) {
+      onbPassStatus.innerHTML = `<span style="color:var(--danger); font-weight:700;">⚠ Passphrase rejected</span> — check your Telemetry Passphrase in Star Citizen (Options → Comms, FOIP &amp; Head Tracking).`;
+      if (onbSaveBtn) onbSaveBtn.textContent = "SAVE & CONNECT";
+    } else if (settings.telemetry_passphrase && onbPassStatus.dataset.saved === "1") {
+      onbPassStatus.innerHTML = `<span style="color:var(--ok); font-weight:700;">✓ Passphrase saved!</span> <span class="muted">Waiting for Star Citizen to connect...</span>`;
+    }
+  }
+
   // Top-bar "Enable Controls (Admin)" pill when Star Citizen is running elevated
   const adminPill = document.getElementById("btn-admin-pill");
   if (adminPill) {
@@ -592,10 +608,24 @@ async function init() {
   document.getElementById("onb-theme")?.addEventListener("change", (e) => {
     updateSettingsRemote({ theme: e.target.value });
   });
-  document.getElementById("onb-save-pass")?.addEventListener("click", async () => {
+  const doSaveOnbPass = async () => {
+    const btn = document.getElementById("onb-save-pass");
+    const stEl = document.getElementById("onb-pass-status");
     const val = (document.getElementById("onb-passphrase")?.value || "").trim();
+    if (btn) { btn.disabled = true; btn.textContent = "SAVING..."; }
     await updateSettingsRemote({ telemetry_passphrase: val });
+    if (btn) { btn.disabled = false; btn.textContent = val ? "✓ SAVED" : "SAVE & CONNECT"; }
+    if (stEl) {
+      stEl.dataset.saved = val ? "1" : "0";
+      stEl.innerHTML = val
+        ? `<span style="color:var(--accent); font-weight:700;">⏳ Passphrase saved — connecting to Star Citizen...</span>`
+        : `<span class="muted">Passphrase cleared.</span>`;
+    }
     toast(val ? "Passphrase saved — connecting to Star Citizen Alpha 5.0!" : "Passphrase cleared");
+  };
+  document.getElementById("onb-save-pass")?.addEventListener("click", doSaveOnbPass);
+  document.getElementById("onb-passphrase")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); doSaveOnbPass(); }
   });
 
   document.getElementById("btn-pass-pill")?.addEventListener("click", () => {
