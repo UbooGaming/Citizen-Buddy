@@ -25,7 +25,7 @@ $d="$HOME\Documents\Citizen Buddy"; $r=Invoke-RestMethod "https://api.github.com
 3. Double-click **`Start Citizen Buddy.cmd`**.
    - On first run, it automatically sets up a local `.venv` (and offers a 1-click `winget` Python 3.12 install if Python isn't installed yet).
    - Launches cleanly with **no lingering console window** in a dark-themed desktop cockpit window (zero `.exe` and zero `.vbs` files).
-4. **Star Citizen Alpha 5.0+**: In Star Citizen, open **`Options → Comms, FOIP & Head Tracking`**, turn **Telemetry ON**, copy your **Telemetry Passphrase**, and paste it into Citizen Buddy's Setup Wizard (or **SETUP → Game Connection**). *(On Alpha 4.x, use the 1-click `USER.cfg` toggle under **SETUP → Game Connection**.)*
+4. **Star Citizen Alpha 5.0+**: In Star Citizen, open **`Options → Comms, FOIP & Head Tracking`**, turn **Telemetry ON**, copy your **Telemetry Passphrase**, and paste it into Citizen Buddy's Setup Wizard (or **SETUP → Game Connection**).
 5. *(Optional)* Open **SETUP → Tablet & Phone**, click **1-CLICK ALLOW TABLET ACCESS**, and scan the QR code on your iPad, Android tablet, or phone — then tap **Share → Add to Home Screen** for a full-screen wireless touch MFD!
 
 ---
@@ -37,7 +37,7 @@ $d="$HOME\Documents\Citizen Buddy"; $r=Invoke-RestMethod "https://api.github.com
 - **Elgato Stream Deck Auto-Switcher**: Built-in Stream Deck plugin builder (`SETUP → Stream Deck`) that automatically switches your physical Stream Deck between **In Ship**, **On Foot**, and **Ground Vehicle** profiles as you enter or exit seats.
 - **Live `SERVER` Health Tab**: Optional local Windows OCR reader for Star Citizen's top-right `r_DisplayInfo` — graphs live **Server FPS (SFPS)** and **Ping (ms)** sparklines, **Players (Area / Shard)**, **Packet Loss**, **Bandwidth**, **Client FPS**, **RAM**, **Renderer**, and **Universe Time** (never saves or uploads screenshots).
 - **Auto-Location Mining Command Center**:
-  - **4.10.3 Ore & Location Suite** with **Auto-Follow Telemetry Location** (automatically updates as you travel between Stanton, Pyro, and Nyx moons, belts, and Lagrange points).
+  - **Alpha 5.0 Ore & Location Suite** with **Auto-Follow Telemetry Location** (automatically updates as you travel between Stanton, Pyro, and Nyx moons, belts, and Lagrange points).
   - Live **Windows OCR Rock Scanner + Chime**, **Aaron's Halo** Band 5 drop calculator, **Rock Break Physics Solver**, persistent **Refinery Order Timers**, and a 1-click **Transparent In-Game Overlay** (`Alt+M` / `Ctrl+Shift+H`).
   - Automatic signed/encrypted `.cbdata` patch updates.
 - **Flight HUD & Interactive MFD Controls**: Radial speed/SCM gauge, scrolling heading compass, holographic ship + 4 curved shield arcs, Master Caution annunciator lamps, segmented LED fuel/power bars, **Cockpit Lock** (double-tap to unlock), **Pin Always-On-Top**, and **Pop-Out** windows.

@@ -1,5 +1,5 @@
 /**
- * Unified Mining Command Center — Integrates Uboo's SCMiningOverlay (4.10.3)
+ * Unified Mining Command Center — Integrates Uboo's SCMiningOverlay (Alpha 5.0)
  * with Citizen Buddy's Rock Break Physics Solver & Refinery Order Timers.
  */
 
@@ -25,7 +25,7 @@ function fmtKm(n) {
 }
 
 export function mountMining(container, api, bootstrap) {
-  const db = bootstrap.mining_db || { patch: "4.10.3", systems: [], places: [], ores: [], halo: { stations: [], routes: [], stantonMarker: { bands: [] } } };
+  const db = bootstrap.mining_db || { patch: "5.0", systems: [], places: [], ores: [], halo: { stations: [], routes: [], stantonMarker: { bands: [] } } };
   const ov = (bootstrap.mining_overlay && bootstrap.mining_overlay.ocr_settings) || {
     readSignature: false,
     scanChime: true,
@@ -59,7 +59,7 @@ export function mountMining(container, api, bootstrap) {
       <div class="panel" style="padding:10px 14px;">
         <div class="row" style="justify-content:space-between; align-items:center; gap:10px;">
           <div class="row" style="gap:6px;">
-            <button class="tab-btn active" data-mn-sub="scanner">SCANNER &amp; ORES (${db.patch || "4.10.3"})</button>
+            <button class="tab-btn active" data-mn-sub="scanner">SCANNER &amp; ORES (${db.patch || "5.0"})</button>
             <button class="tab-btn" data-mn-sub="halo">AARON'S HALO</button>
             <button class="tab-btn" data-mn-sub="tools">BREAK SOLVER &amp; REFINERY</button>
           </div>
@@ -125,7 +125,7 @@ export function mountMining(container, api, bootstrap) {
           <div class="panel">
             <div class="panel-head">
               <span class="panel-title">Scan Mass Identifier</span>
-              <span class="panel-sub">EXACT 4.10.3 MASSES</span>
+              <span class="panel-sub">EXACT SCAN MASSES</span>
             </div>
 
             <div class="row">

@@ -361,7 +361,7 @@ export function mountSettings(container, api, bootstrap) {
               <button class="btn btn-sm" id="set-rescan">RESCAN DRIVES</button>
             </div>
             <div class="muted" style="font-size:0.8rem;">
-              Turn on Star Citizen's built-in live telemetry with one click. Citizen Buddy always backs up your <code>USER.cfg</code> first. Restart Star Citizen after enabling.
+              Select your active Star Citizen 5.0 channel for Kill Feed (<code>Game.log</code>), Keybind Mapper (<code>actionmaps.xml</code>), and optional telemetry debug CVARs.
             </div>
             <div class="col" id="set-installs" style="gap:8px;"></div>
             <div class="row" style="margin-top:6px;">
@@ -370,8 +370,8 @@ export function mountSettings(container, api, bootstrap) {
             </div>
             <div class="row" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--panel-border); gap:8px; align-items:flex-end;">
               <div style="flex:1;">
-                <div class="kv-label">Telemetry Passphrase (Alpha 5.0+ — Options → Comms, FOIP &amp; Head Tracking)</div>
-                <input class="input" id="set-telem-pass" type="password" value="${s.telemetry_passphrase || ""}" placeholder="Leave blank on Alpha 4.x • Paste passphrase on Alpha 5.0+" style="margin-top:3px;" />
+                <div class="kv-label">Telemetry Passphrase (Star Citizen 5.0 — Options → Comms, FOIP &amp; Head Tracking)</div>
+                <input class="input" id="set-telem-pass" type="password" value="${s.telemetry_passphrase || ""}" placeholder="Paste your Telemetry Passphrase from SC Comms settings..." style="margin-top:3px;" />
               </div>
               <button class="btn btn-sm btn-ok" id="set-save-pass">SAVE PASSPHRASE</button>
             </div>
@@ -482,7 +482,7 @@ export function mountSettings(container, api, bootstrap) {
           <div class="panel">
             <div class="panel-head">
               <span class="panel-title">Mining Data Updates</span>
-              <span class="badge badge-live" id="set-mn-patch">PATCH ${(bootstrap.mining_db && bootstrap.mining_db.patch) || "4.10.3"}</span>
+              <span class="badge badge-live" id="set-mn-patch">PATCH ${(bootstrap.mining_db && bootstrap.mining_db.patch) || "5.0"}</span>
             </div>
             <div class="muted" style="font-size:0.8rem;">
               Keeps your ore scan-masses, spawn locations, and Aaron's Halo routes synced with the latest Star Citizen patch.
