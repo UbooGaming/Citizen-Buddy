@@ -419,6 +419,12 @@ function handleStateUpdate(state) {
     }
   }
 
+  // Show 1-click Reconnect SC pill whenever WAITING or STALE (hides automatically once LIVE!)
+  const recPill = document.getElementById("btn-reconnect-pill");
+  if (recPill) {
+    recPill.classList.toggle("hidden", isLive && !isStale);
+  }
+
   // Top-bar "Enable Controls (Admin)" pill when Star Citizen is running elevated
   const adminPill = document.getElementById("btn-admin-pill");
   if (adminPill) {
@@ -626,6 +632,16 @@ async function init() {
   document.getElementById("onb-save-pass")?.addEventListener("click", doSaveOnbPass);
   document.getElementById("onb-passphrase")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); doSaveOnbPass(); }
+  });
+
+  document.getElementById("btn-reconnect-pill")?.addEventListener("click", async () => {
+    const btn = document.getElementById("btn-reconnect-pill");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Connecting..."; }
+    await fetch("/api/telemetry/reconnect", { method: "POST" }).catch(() => {});
+    toast("Reconnecting to Star Citizen telemetry...");
+    setTimeout(() => {
+      if (btn) { btn.disabled = false; btn.textContent = "🔄 Reconnect SC"; }
+    }, 1800);
   });
 
   document.getElementById("btn-pass-pill")?.addEventListener("click", () => {

@@ -192,18 +192,36 @@ class SCGrpcTelemetryClient:
 
         self._stop = False
         self._channel: Optional[Any] = None
+        self._active_call: Optional[Any] = None
+        self._wake_event: Optional[asyncio.Event] = None
         self._on_update: Optional[Callable[[Dict[str, Any], Dict[str, Any]], None]] = None
+
+    def force_reconnect(self) -> None:
+        """Immediately cancel any stalled gRPC stream/channel and wake the reconnect loop."""
+        self.connected = False
+        self.last_error = "Reconnecting to Star Citizen..."
+        call = self._active_call
+        if call is not None:
+            try:
+                call.cancel()
+            except Exception:
+                pass
+        if self._wake_event is not None:
+            try:
+                self._wake_event.set()
+            except Exception:
+                pass
 
     def set_address(self, address: str) -> None:
         if address and address != self.address:
             self.address = address
-            self.connected = False
+            self.force_reconnect()
 
     def set_passphrase(self, passphrase: str) -> None:
         clean = (passphrase or "").strip()
         if clean != self.passphrase:
             self.passphrase = clean
-            self.connected = False
+            self.force_reconnect()
 
     def _auth_metadata(self) -> Optional[List[Tuple[str, str]]]:
         if self.passphrase:
@@ -238,7 +256,9 @@ class SCGrpcTelemetryClient:
             self.last_error = "grpcio not installed"
             return
 
+        self._wake_event = asyncio.Event()
         while not self._stop:
+            self._wake_event.clear()
             try:
                 await self._connect_and_stream()
             except asyncio.CancelledError:
@@ -252,7 +272,10 @@ class SCGrpcTelemetryClient:
                     self.last_error = "Telemetry rate-limited after wrong passphrase — retrying shortly..."
                 else:
                     self.last_error = err_s
-            await asyncio.sleep(2.0)
+            try:
+                await asyncio.wait_for(self._wake_event.wait(), timeout=2.0)
+            except asyncio.TimeoutError:
+                pass
 
     async def _connect_and_stream(self) -> None:
         channel = grpc.aio.insecure_channel(self.address)
@@ -290,9 +313,16 @@ class SCGrpcTelemetryClient:
         self.last_error = None
         logger.info("Connected LIVE to Star Citizen telemetry on %s", self.address)
 
+        call = stream_rpc(b"", metadata=meta)
+        self._active_call = call
         try:
-            async for raw_frame in stream_rpc(b"", metadata=meta):
-                if self._stop:
+            while not self._stop:
+                try:
+                    raw_frame = await asyncio.wait_for(call.read(), timeout=6.0)
+                except asyncio.TimeoutError:
+                    logger.info("Telemetry stream stalled (>6s without frame) — reconnecting...")
+                    break
+                if raw_frame is grpc.aio.EOF or not raw_frame:
                     break
                 decoded = decode_wire(raw_frame)
                 self.latest_raw = decoded
@@ -312,6 +342,11 @@ class SCGrpcTelemetryClient:
                 if self._on_update:
                     self._on_update(norm, decoded)
         finally:
+            self._active_call = None
+            try:
+                call.cancel()
+            except Exception:
+                pass
             self.connected = False
             await channel.close()
             self._channel = None

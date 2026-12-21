@@ -1178,6 +1178,12 @@ class KeybindImportReq(BaseModel):
     xml: str
 
 
+@app.post("/api/telemetry/reconnect")
+async def api_telemetry_reconnect() -> Dict[str, Any]:
+    grpc_client.force_reconnect()
+    return {"ok": True, "message": "Reconnecting to Star Citizen telemetry..."}
+
+
 @app.get("/api/telemetry/actions")
 async def api_telemetry_actions() -> Dict[str, Any]:
     return {
