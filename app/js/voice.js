@@ -11,6 +11,8 @@ let refinerySeeded = false;
 let preferredOutputId = "";
 let recognition = null;
 let voiceListening = false;
+let nativeVoiceActive = false;
+let lastNativeVoiceTs = 0;
 let activeMicStream = null;
 let onVoiceHeardCb = null;
 let onVoiceStatusCb = null;
@@ -308,10 +310,56 @@ export function setVoiceCallbacks({ onHeard, onStatus } = {}) {
   onVoiceStatusCb = onStatus || null;
 }
 
+export function syncNativeVoiceState(vc, settings, toastFn) {
+  if (!vc || typeof vc !== "object") return;
+  const listening = !!vc.listening;
+  if (nativeVoiceActive || listening) {
+    nativeVoiceActive = listening;
+    voiceListening = listening;
+    if (onVoiceStatusCb) {
+      onVoiceStatusCb(listening, listening ? `Listening (${vc.engine || "Windows Native Speech"})` : (vc.last_error || "Off"));
+    }
+    const pill = document.getElementById("btn-voice-pill");
+    if (pill) {
+      pill.classList.toggle("on", listening);
+      pill.textContent = listening ? "🎙 Listening" : "🎙 Voice";
+    }
+  }
+  if (vc.last_ts && vc.last_ts !== lastNativeVoiceTs) {
+    if (lastNativeVoiceTs !== 0 && vc.last_heard) {
+      const confPct = vc.last_confidence ? ` (${Math.round(vc.last_confidence * 100)}%)` : "";
+      if (onVoiceHeardCb) onVoiceHeardCb(vc.last_heard, { reply: vc.last_reply || "Executed" });
+      if (toastFn) toastFn(`🎙 "${vc.last_heard}" → ${vc.last_reply || "Executed"}${confPct}`);
+      if (settings && settings.voice_alerts && vc.last_reply) {
+        speakCoPilot(vc.last_reply, settings.voice_volume ?? 0.8);
+      }
+    }
+    lastNativeVoiceTs = vc.last_ts;
+  }
+}
+
 export async function startVoiceControl(api, getSettings) {
+  const st = getSettings ? getSettings() : {};
+  // Prefer Windows Native Offline Speech Engine (100% local, zero Edge/Chrome --app quirks!)
+  try {
+    const res = await fetch("/api/voice/toggle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true, wake_word: st.voice_wake_word || "" }),
+    }).then((r) => r.json());
+    if (res && res.ok) {
+      nativeVoiceActive = true;
+      voiceListening = true;
+      if (onVoiceStatusCb) onVoiceStatusCb(true, "Listening (Windows Native Speech)...");
+      return true;
+    }
+  } catch {
+    // Fall back to browser Web Speech API if backend unavailable
+  }
+
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
-    api.toast("Voice Control requires Chrome or Edge");
+    api.toast("Voice Control requires Windows Native Speech or Chrome/Edge");
     return false;
   }
 
@@ -436,6 +484,14 @@ export async function startVoiceControl(api, getSettings) {
 
 export function stopVoiceControl(keepMic = false) {
   voiceListening = false;
+  if (nativeVoiceActive) {
+    nativeVoiceActive = false;
+    fetch("/api/voice/toggle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }).catch(() => {});
+  }
   if (recognition) {
     try { recognition.onend = null; recognition.stop(); } catch {}
     recognition = null;

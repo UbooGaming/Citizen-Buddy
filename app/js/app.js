@@ -21,6 +21,7 @@ import {
   setAudioOutputDevice,
   startVoiceControl,
   stopVoiceControl,
+  syncNativeVoiceState,
 } from "./voice.js";
 
 const params = new URLSearchParams(window.location.search);
@@ -444,8 +445,9 @@ function handleStateUpdate(state) {
   updateLogs(panes.logs, state);
   updateSettings(panes.settings, state);
 
-  // Co-Pilot Voice & Refinery Ready chime alerts
+  // Co-Pilot Voice & Refinery Ready chime alerts + Windows Native Voice status sync
   checkVoiceAndRefineryAlerts(state, settings, toast);
+  syncNativeVoiceState(state.voice_control, settings, toast);
 
   // Optional Alpha 5.0 Discrete EventsFrame instant alerts (Spawn / Downed / Dead / Seat)
   if (settings.niche_event_toasts !== false && Array.isArray(t.events) && t.events.length) {

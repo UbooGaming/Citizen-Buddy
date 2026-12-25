@@ -13,6 +13,7 @@ import logging
 import os
 import socket
 import sys
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -54,6 +55,7 @@ from .photo_studio import PhotoStudio, browse_folder_dialog
 from .sc_detect import detect_installations, toggle_user_cfg_telemetry
 from .streamdeck_bridge import StreamDeckManager
 from .updater import APP_VERSION, AppUpdater
+from .voice_listener import NativeVoiceListener
 from .win_chrome import (
     allow_firewall_rule_elevated,
     check_firewall_rule,
@@ -127,6 +129,30 @@ streamdeck_mgr = StreamDeckManager()
 macro_runner = MacroRunner()
 app_updater = AppUpdater()
 keybind_mapper = KeybindMapper(DATA_DIR)
+_main_loop: Optional[asyncio.AbstractEventLoop] = None
+
+
+def _dispatch_native_voice_cmd(cmd: Dict[str, Any], heard_text: str, conf: float) -> None:
+    if settings_state.get("cockpit_lock"):
+        logger.info("Voice heard '%s' ignored (cockpit locked)", heard_text)
+        return
+    ctype = cmd.get("type")
+    if ctype == "photo":
+        threading.Thread(target=photo_studio.capture_lossless_png, daemon=True).start()
+        return
+    if ctype == "emote" and cmd.get("cmd"):
+        threading.Thread(target=send_chat_command, args=(str(cmd["cmd"]),), daemon=True).start()
+        return
+    if _main_loop and _main_loop.is_running():
+        if ctype == "action" and cmd.get("id"):
+            req = ActionReq(action_id=str(cmd["id"]), hold_ms=int(cmd.get("hold_ms") or 0))
+            asyncio.run_coroutine_threadsafe(api_trigger_action(req), _main_loop)
+        elif ctype == "key" and cmd.get("key"):
+            req = ActionReq(action_id="custom", keybind=str(cmd["key"]))
+            asyncio.run_coroutine_threadsafe(api_trigger_action(req), _main_loop)
+
+
+voice_listener = NativeVoiceListener(on_command=_dispatch_native_voice_cmd)
 photo_studio = PhotoStudio(
     get_context_tag=lambda: (mining_bridge.detected_location.get("place_name") or log_watcher.last_zone or "SC"),
     folder=settings_state.get("photo_folder", ""),
@@ -271,6 +297,7 @@ def build_state_payload() -> Dict[str, Any]:
         "controls_need_admin": (False if grpc_client.triggerable_actions else controls_need_admin()),
         "keybinds": get_keybind_status(),
         "loop_macros": macro_runner.snapshot(),
+        "voice_control": voice_listener.snapshot(),
         "mode_macros": settings_state.get("mode_macros") or [],
         "custom_buttons": load_custom_buttons(),
         "emotes": load_emotes(),
@@ -383,7 +410,9 @@ async def broadcast_loop() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Suppress benign Windows Proactor WinError 10054 noise when a browser/tablet closes a tab
+    global _main_loop
     loop = asyncio.get_running_loop()
+    _main_loop = loop
     orig_handler = loop.get_exception_handler()
 
     def _quiet_win_reset(lp, context):
@@ -412,6 +441,7 @@ async def lifespan(_app: FastAPI):
     t_bcast = asyncio.create_task(broadcast_loop())
     logger.info("Citizen Buddy ready on http://127.0.0.1:%s (LAN: http://%s:%s)", SERVER_PORT, get_lan_ip(), SERVER_PORT)
     yield
+    voice_listener.stop()
     macro_runner.stop_background()
     photo_studio.stop_background()
     displayinfo_reader.stop_background()
@@ -1182,6 +1212,21 @@ class KeybindImportReq(BaseModel):
 async def api_telemetry_reconnect() -> Dict[str, Any]:
     grpc_client.force_reconnect()
     return {"ok": True, "message": "Reconnecting to Star Citizen telemetry..."}
+
+
+class VoiceToggleReq(BaseModel):
+    enabled: bool
+    wake_word: Optional[str] = None
+
+
+@app.post("/api/voice/toggle")
+async def api_voice_toggle(req: VoiceToggleReq) -> Dict[str, Any]:
+    ww = req.wake_word if req.wake_word is not None else str(settings_state.get("voice_wake_word") or "")
+    if req.enabled:
+        res = await asyncio.to_thread(voice_listener.start, ww)
+    else:
+        res = await asyncio.to_thread(voice_listener.stop)
+    return {**res, "voice_control": voice_listener.snapshot()}
 
 
 @app.get("/api/telemetry/actions")
