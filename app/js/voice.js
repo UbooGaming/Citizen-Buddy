@@ -229,34 +229,35 @@ export function checkVoiceAndRefineryAlerts(state, settings, toastFn) {
 // --- Voice Control (Hands-Free Cockpit Commands) ---
 
 const VOICE_COMMANDS = [
-  { match: ["flight ready", "start ship", "power up"], type: "action", id: "flight_ready", reply: "Flight ready" },
-  { match: ["toggle power", "ship power", "power off", "power on"], type: "action", id: "toggle_power", reply: "Power toggled" },
+  { match: ["flight ready", "start ship", "power up", "ready to fly"], type: "action", id: "flight_ready", reply: "Flight ready" },
+  { match: ["toggle power", "ship power", "power off", "power on", "turn power off", "turn power on", "shut down ship", "power"], type: "action", id: "toggle_power", reply: "Power toggled" },
   { match: ["engines off", "engines on", "turn off engines", "turn on engines", "shut down engines", "toggle engines", "engines", "thrusters"], type: "action", id: "toggle_engines", reply: "Engines toggled" },
   { match: ["shields front", "front shield", "shield front"], type: "action", id: "shield_front", reply: "Shields forward" },
   { match: ["shields back", "rear shield", "back shield"], type: "action", id: "shield_back", reply: "Shields aft" },
   { match: ["shields left", "left shield"], type: "action", id: "shield_left", reply: "Shields port" },
   { match: ["shields right", "right shield"], type: "action", id: "shield_right", reply: "Shields starboard" },
   { match: ["balance shields", "reset shields", "equal shields"], type: "action", id: "shield_reset", reply: "Shields balanced" },
-  { match: ["toggle shields", "shields up", "shields down", "shields off", "shields on"], type: "action", id: "toggle_shields", reply: "Shields toggled" },
+  { match: ["toggle shields", "shields up", "shields down", "shields off", "shields on", "shields"], type: "action", id: "toggle_shields", reply: "Shields toggled" },
   { match: ["weapons off", "weapons on", "arm weapons", "disarm weapons", "toggle weapons", "weapons"], type: "action", id: "toggle_weapons", reply: "Weapons toggled" },
   { match: ["master mode", "nav mode", "scm mode", "switch mode"], type: "action", id: "toggle_master_mode", reply: "Switching master mode" },
-  { match: ["landing gear", "gear up", "gear down", "toggle gear", "drop gear", "lower gear", "raise gear", "deploy gear", "retract gear", "landing gear down", "landing gear up"], type: "action", id: "toggle_landing_gear", reply: "Landing gear" },
-  { match: ["request landing", "call atc", "landing services", "open hangar"], type: "action", id: "request_landing", reply: "Calling landing services" },
-  { match: ["vtol", "v tall"], type: "action", id: "toggle_vtol", reply: "VTOL toggled" },
-  { match: ["lights", "headlights"], type: "action", id: "toggle_lights", reply: "Lights toggled" },
-  { match: ["open doors", "close doors", "exterior doors", "open ramp", "close ramp"], type: "action", id: "toggle_doors", reply: "Doors toggled" },
-  { match: ["lock ports", "unlock ports", "lock ship", "unlock ship"], type: "action", id: "toggle_locks", reply: "Port locks toggled" },
-  { match: ["decoupled", "coupled"], type: "action", id: "toggle_coupled", reply: "Coupled mode toggled" },
-  { match: ["cruise control", "cruise"], type: "action", id: "toggle_cruise", reply: "Cruise control" },
-  { match: ["engage quantum", "quantum jump", "spool quantum", "quantum drive"], type: "action", id: "toggle_quantum", reply: "Quantum" },
-  { match: ["ping", "radar ping"], type: "action", id: "ping_scan", reply: "Pinging" },
-  { match: ["scan mode"], type: "action", id: "scan_mode", reply: "Scan mode" },
+  { match: ["landing gear", "gear up", "gear down", "toggle gear", "drop gear", "lower gear", "raise gear", "deploy gear", "retract gear", "landing gear down", "landing gear up", "gear"], type: "action", id: "toggle_landing_gear", reply: "Landing gear" },
+  { match: ["atc land", "request landing", "call atc", "landing services", "open hangar", "request hangar", "atc"], type: "action", id: "request_landing", reply: "Calling landing services" },
+  { match: ["vtol on", "vtol off", "toggle vtol", "vtol", "v tall"], type: "action", id: "toggle_vtol", reply: "VTOL toggled" },
+  { match: ["lights on", "lights off", "turn lights on", "turn lights off", "exterior lights", "headlights", "lights"], type: "action", id: "toggle_lights", reply: "Lights toggled" },
+  { match: ["ext doors", "exterior doors", "open doors", "close doors", "open ramp", "close ramp", "doors"], type: "action", id: "toggle_doors", reply: "Doors toggled" },
+  { match: ["port locks", "lock ports", "unlock ports", "lock ship", "unlock ship", "lock doors", "unlock doors"], type: "action", id: "toggle_locks", reply: "Port locks toggled" },
+  { match: ["coupled on", "coupled off", "toggle coupled", "decoupled", "decouple", "coupled"], type: "action", id: "toggle_coupled", reply: "Coupled mode toggled" },
+  { match: ["cruise control", "cruise on", "cruise off", "toggle cruise", "cruise"], type: "action", id: "toggle_cruise", reply: "Cruise control" },
+  { match: ["engage quantum", "quantum jump", "spool quantum", "quantum drive", "quantum"], type: "action", id: "toggle_quantum", reply: "Quantum" },
+  { match: ["ping scan", "radar ping", "scan ping", "ping"], type: "action", id: "ping_scan", holdMs: 1500, reply: "Pinging" },
+  { match: ["scan mode", "toggle scan", "scanner"], type: "action", id: "scan_mode", reply: "Scan mode" },
   { match: ["decoy", "flare", "flares"], type: "action", id: "launch_decoy", reply: "Launching decoy" },
   { match: ["noise", "chaff"], type: "action", id: "launch_noise", reply: "Noise field deployed" },
   { match: ["next sub target", "sub target", "next component"], type: "action", id: "subtarget_next", reply: "Next component" },
   { match: ["reset hull", "reset sub target"], type: "action", id: "subtarget_reset", reply: "Target reset to hull" },
-  { match: ["cycle hostiles", "next hostile", "target hostile"], type: "action", id: "cycle_hostiles", reply: "Cycling hostiles" },
-  { match: ["lock target", "target reticle"], type: "action", id: "target_reticle", reply: "Target locked" },
+  { match: ["cycle hostiles", "next hostile", "target hostile", "nearest hostile", "hostiles"], type: "action", id: "cycle_hostiles", reply: "Cycling hostiles" },
+  { match: ["lock target", "target reticle", "select target", "target"], type: "action", id: "target_reticle", reply: "Target locked" },
+  { match: ["exit seat", "leave seat", "stand up"], type: "action", id: "exit_seat", reply: "Exiting seat" },
   { match: ["power weapons", "max weapons"], type: "action", id: "power_weapons", reply: "Power to weapons" },
   { match: ["power engines", "max engines"], type: "action", id: "power_engines", reply: "Power to engines" },
   { match: ["power shields", "max shields"], type: "action", id: "power_shields", reply: "Power to shields" },
@@ -372,7 +373,7 @@ export async function startVoiceControl(api, getSettings) {
       return;
     }
     if (matched.type === "action") {
-      api.triggerAction(matched.id);
+      api.triggerAction(matched.id, matched.holdMs || 0);
     } else if (matched.type === "key") {
       await fetch("/api/action", {
         method: "POST",
