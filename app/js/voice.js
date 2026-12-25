@@ -240,7 +240,7 @@ const VOICE_COMMANDS = [
   { match: ["toggle shields", "shields up", "shields down", "shields off", "shields on"], type: "action", id: "toggle_shields", reply: "Shields toggled" },
   { match: ["weapons off", "weapons on", "arm weapons", "disarm weapons", "toggle weapons", "weapons"], type: "action", id: "toggle_weapons", reply: "Weapons toggled" },
   { match: ["master mode", "nav mode", "scm mode", "switch mode"], type: "action", id: "toggle_master_mode", reply: "Switching master mode" },
-  { match: ["landing gear", "gear up", "gear down", "toggle gear"], type: "action", id: "toggle_landing_gear", reply: "Landing gear" },
+  { match: ["landing gear", "gear up", "gear down", "toggle gear", "drop gear", "lower gear", "raise gear", "deploy gear", "retract gear", "landing gear down", "landing gear up"], type: "action", id: "toggle_landing_gear", reply: "Landing gear" },
   { match: ["request landing", "call atc", "landing services", "open hangar"], type: "action", id: "request_landing", reply: "Calling landing services" },
   { match: ["vtol", "v tall"], type: "action", id: "toggle_vtol", reply: "VTOL toggled" },
   { match: ["lights", "headlights"], type: "action", id: "toggle_lights", reply: "Lights toggled" },
@@ -316,54 +316,56 @@ export async function startVoiceControl(api, getSettings) {
 
   stopVoiceControl(true);
 
-  // Acquire chosen microphone device if user picked one (and pass track if browser supports SpeechRecognition.start(track))
-  const st = getSettings ? getSettings() : {};
-  const inputId = st.audio_input_id || "";
-  let selectedTrack = null;
+  // Verify microphone permission briefly, then immediately release the raw MediaStream
+  // so it never locks the audio device away from the browser's SpeechRecognition engine.
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
     try {
-      const constraints = inputId ? { audio: { deviceId: { exact: inputId } } } : { audio: true };
-      activeMicStream = await navigator.mediaDevices.getUserMedia(constraints);
-      selectedTrack = activeMicStream.getAudioTracks()[0] || null;
+      const testStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      testStream.getTracks().forEach((t) => t.stop());
     } catch {
-      api.toast("Could not open selected microphone — falling back to Windows Default mic");
-      activeMicStream = null;
+      api.toast("🎙 Microphone permission denied — check Windows & browser mic permissions");
+      return false;
     }
   }
 
   voiceListening = true;
   recognition = new SpeechRec();
   recognition.continuous = true;
-  recognition.interimResults = false;
+  recognition.interimResults = true;
   recognition.lang = "en-US";
+
+  let lastTriggerKey = "";
+  let lastTriggerTs = 0;
+  let shownNetErr = false;
 
   const startRec = () => {
     if (!recognition) return;
-    if (selectedTrack && selectedTrack.readyState === "live") {
-      try {
-        recognition.start(selectedTrack);
-        return;
-      } catch {
-        // Older Chromium ignores/rejects track arg -> release raw stream so it doesn't block default mic
-        if (activeMicStream) {
-          activeMicStream.getTracks().forEach((t) => t.stop());
-          activeMicStream = null;
-          selectedTrack = null;
-        }
-      }
-    }
     recognition.start();
   };
 
   recognition.onresult = async (event) => {
     const last = event.results[event.results.length - 1];
-    if (!last || !last.isFinal) return;
+    if (!last) return;
     const transcript = (last[0] && last[0].transcript || "").trim();
     if (!transcript) return;
     const curSettings = getSettings ? getSettings() : {};
     const matched = matchVoicePhrase(transcript, curSettings.voice_wake_word || "");
     if (onVoiceHeardCb) onVoiceHeardCb(transcript, matched);
-    if (!matched) return;
+    if (!matched) {
+      if (last.isFinal && transcript.length >= 2) {
+        // Show brief feedback if the user said something that didn't match a command
+        const pill = document.getElementById("btn-voice-pill");
+        if (pill) pill.title = `Last heard: "${transcript}" (no matching command)`;
+      }
+      return;
+    }
+
+    // Debounce interim + final so each spoken command fires once cleanly
+    const trigKey = `${matched.type}:${matched.id || matched.key || matched.cmd}`;
+    const now = Date.now();
+    if (trigKey === lastTriggerKey && now - lastTriggerTs < 1800) return;
+    lastTriggerKey = trigKey;
+    lastTriggerTs = now;
 
     if (curSettings.cockpit_lock) {
       api.toast(`Heard "${transcript}" — Cockpit is LOCKED`);
@@ -399,9 +401,13 @@ export async function startVoiceControl(api, getSettings) {
       api.toast("🎙 Microphone permission blocked in browser/Windows");
     } else if (e.error === "audio-capture") {
       if (onVoiceStatusCb) onVoiceStatusCb(true, "No audio from mic — check Windows Default Input");
-      api.toast("🎙 No audio detected — make sure your mic is set as Windows Default Input");
+      api.toast("🎙 No audio detected — set your mic as Windows Default Recording Device");
     } else if (e.error === "network") {
-      if (onVoiceStatusCb) onVoiceStatusCb(true, "Speech service network error — retrying...");
+      if (onVoiceStatusCb) onVoiceStatusCb(true, "Browser speech service unreachable (network error)");
+      if (!shownNetErr) {
+        shownNetErr = true;
+        api.toast("🎙 Browser speech service returned a network error — make sure Chrome/Edge has internet access");
+      }
     }
   };
 
