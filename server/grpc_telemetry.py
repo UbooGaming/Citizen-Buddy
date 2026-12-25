@@ -558,15 +558,29 @@ class SCGrpcTelemetryClient:
         ports_locked = int(_as_float(door_node.get("2"), 2)) == 2
 
         # Official VehiclePowerState (3.2.9: 1=powerplants, 2=engines, 3=weapons, 4=coolers, 5=life_support, 6=gravity_gen, 7=sensors, 8=shld_gen, 9=shld_emit)
-        pwr_node = v_state.get("9") if isinstance(v_state.get("9"), dict) else {}
-        power_on = bool(_as_float(pwr_node.get("1"), 1 if in_ship else 0)) if in_ship else False
-        engines_on = bool(_as_float(pwr_node.get("2"), 1 if in_ship else 0)) if in_ship else False
-        weapons_on = bool(_as_float(pwr_node.get("3"), 1 if in_ship else 0)) if in_ship else False
-        coolers_on = bool(_as_float(pwr_node.get("4"), 1 if in_ship else 0)) if in_ship else False
-        life_support_on = bool(_as_float(pwr_node.get("5"), 1 if in_ship else 0)) if in_ship else False
-        gravity_gen_on = bool(_as_float(pwr_node.get("6"), 1 if in_ship else 0)) if in_ship else False
-        sensors_on = bool(_as_float(pwr_node.get("7"), 1 if in_ship else 0)) if in_ship else False
-        shields_on = bool(_as_float(pwr_node.get("8"), _as_float(pwr_node.get("9"), 1 if in_ship else 0))) if in_ship else False
+        # IMPORTANT: In Protobuf3, `false` booleans are omitted from the wire! When field 9 is present, missing fields mean OFF (0), NOT ON (1).
+        has_pwr = isinstance(v_state.get("9"), dict)
+        pwr_node = v_state.get("9") if has_pwr else {}
+        if in_ship and has_pwr:
+            power_on = bool(_as_float(pwr_node.get("1"), 0))
+            engines_on = bool(_as_float(pwr_node.get("2"), 0))
+            weapons_on = bool(_as_float(pwr_node.get("3"), 0))
+            coolers_on = bool(_as_float(pwr_node.get("4"), 0))
+            life_support_on = bool(_as_float(pwr_node.get("5"), 0))
+            gravity_gen_on = bool(_as_float(pwr_node.get("6"), 0))
+            sensors_on = bool(_as_float(pwr_node.get("7"), 0))
+            shields_on = bool(_as_float(pwr_node.get("8"), _as_float(pwr_node.get("9"), 0)))
+        elif in_ship:
+            power_on = annunciators.get("pwr") not in ("off", "")
+            engines_on = annunciators.get("thr") not in ("off", "")
+            weapons_on = annunciators.get("wpn") not in ("off", "")
+            shields_on = annunciators.get("shld") not in ("off", "")
+            coolers_on = annunciators.get("cool") not in ("off", "")
+            life_support_on = power_on
+            gravity_gen_on = power_on
+            sensors_on = annunciators.get("radr") not in ("off", "")
+        else:
+            power_on = engines_on = weapons_on = coolers_on = life_support_on = gravity_gen_on = sensors_on = shields_on = False
 
         # Official VehicleShields (3.2.10: 1=level, 2=faces [Front, Back, Left, Right]) & Health (3.2.11)
         sh_node = v_state.get("10") if isinstance(v_state.get("10"), dict) else {}

@@ -231,14 +231,14 @@ export function checkVoiceAndRefineryAlerts(state, settings, toastFn) {
 const VOICE_COMMANDS = [
   { match: ["flight ready", "start ship", "power up"], type: "action", id: "flight_ready", reply: "Flight ready" },
   { match: ["toggle power", "ship power", "power off", "power on"], type: "action", id: "toggle_power", reply: "Power toggled" },
-  { match: ["engines", "thrusters"], type: "action", id: "toggle_engines", reply: "Engines toggled" },
+  { match: ["engines off", "engines on", "turn off engines", "turn on engines", "shut down engines", "toggle engines", "engines", "thrusters"], type: "action", id: "toggle_engines", reply: "Engines toggled" },
   { match: ["shields front", "front shield", "shield front"], type: "action", id: "shield_front", reply: "Shields forward" },
   { match: ["shields back", "rear shield", "back shield"], type: "action", id: "shield_back", reply: "Shields aft" },
   { match: ["shields left", "left shield"], type: "action", id: "shield_left", reply: "Shields port" },
   { match: ["shields right", "right shield"], type: "action", id: "shield_right", reply: "Shields starboard" },
   { match: ["balance shields", "reset shields", "equal shields"], type: "action", id: "shield_reset", reply: "Shields balanced" },
-  { match: ["toggle shields", "shields up", "shields down"], type: "action", id: "toggle_shields", reply: "Shields toggled" },
-  { match: ["weapons", "arm weapons"], type: "action", id: "toggle_weapons", reply: "Weapons toggled" },
+  { match: ["toggle shields", "shields up", "shields down", "shields off", "shields on"], type: "action", id: "toggle_shields", reply: "Shields toggled" },
+  { match: ["weapons off", "weapons on", "arm weapons", "disarm weapons", "toggle weapons", "weapons"], type: "action", id: "toggle_weapons", reply: "Weapons toggled" },
   { match: ["master mode", "nav mode", "scm mode", "switch mode"], type: "action", id: "toggle_master_mode", reply: "Switching master mode" },
   { match: ["landing gear", "gear up", "gear down", "toggle gear"], type: "action", id: "toggle_landing_gear", reply: "Landing gear" },
   { match: ["request landing", "call atc", "landing services", "open hangar"], type: "action", id: "request_landing", reply: "Calling landing services" },
@@ -314,29 +314,46 @@ export async function startVoiceControl(api, getSettings) {
     return false;
   }
 
-  // Acquire chosen microphone device if user picked one
+  stopVoiceControl(true);
+
+  // Acquire chosen microphone device if user picked one (and pass track if browser supports SpeechRecognition.start(track))
   const st = getSettings ? getSettings() : {};
   const inputId = st.audio_input_id || "";
+  let selectedTrack = null;
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
     try {
-      if (activeMicStream) {
-        activeMicStream.getTracks().forEach((t) => t.stop());
-        activeMicStream = null;
-      }
       const constraints = inputId ? { audio: { deviceId: { exact: inputId } } } : { audio: true };
       activeMicStream = await navigator.mediaDevices.getUserMedia(constraints);
+      selectedTrack = activeMicStream.getAudioTracks()[0] || null;
     } catch {
-      api.toast("Could not open selected microphone — check Windows/browser mic permissions");
-      return false;
+      api.toast("Could not open selected microphone — falling back to Windows Default mic");
+      activeMicStream = null;
     }
   }
 
-  stopVoiceControl(true);
   voiceListening = true;
   recognition = new SpeechRec();
   recognition.continuous = true;
   recognition.interimResults = false;
   recognition.lang = "en-US";
+
+  const startRec = () => {
+    if (!recognition) return;
+    if (selectedTrack && selectedTrack.readyState === "live") {
+      try {
+        recognition.start(selectedTrack);
+        return;
+      } catch {
+        // Older Chromium ignores/rejects track arg -> release raw stream so it doesn't block default mic
+        if (activeMicStream) {
+          activeMicStream.getTracks().forEach((t) => t.stop());
+          activeMicStream = null;
+          selectedTrack = null;
+        }
+      }
+    }
+    recognition.start();
+  };
 
   recognition.onresult = async (event) => {
     const last = event.results[event.results.length - 1];
@@ -379,6 +396,12 @@ export async function startVoiceControl(api, getSettings) {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") {
       voiceListening = false;
       if (onVoiceStatusCb) onVoiceStatusCb(false, "Microphone blocked");
+      api.toast("🎙 Microphone permission blocked in browser/Windows");
+    } else if (e.error === "audio-capture") {
+      if (onVoiceStatusCb) onVoiceStatusCb(true, "No audio from mic — check Windows Default Input");
+      api.toast("🎙 No audio detected — make sure your mic is set as Windows Default Input");
+    } else if (e.error === "network") {
+      if (onVoiceStatusCb) onVoiceStatusCb(true, "Speech service network error — retrying...");
     }
   };
 
@@ -386,7 +409,7 @@ export async function startVoiceControl(api, getSettings) {
     if (voiceListening) {
       setTimeout(() => {
         if (voiceListening && recognition) {
-          try { recognition.start(); } catch {}
+          try { startRec(); } catch {}
         }
       }, 300);
     } else if (onVoiceStatusCb) {
@@ -395,7 +418,7 @@ export async function startVoiceControl(api, getSettings) {
   };
 
   try {
-    recognition.start();
+    startRec();
     if (onVoiceStatusCb) onVoiceStatusCb(true, "Listening...");
     return true;
   } catch {
