@@ -294,7 +294,7 @@ def build_state_payload() -> Dict[str, Any]:
         "server_stats": srv_snap,
         "photo_studio": photo_studio.snapshot(),
         "updater": app_updater.snapshot(),
-        "controls_need_admin": (False if grpc_client.triggerable_actions else controls_need_admin()),
+        "controls_need_admin": controls_need_admin(),
         "keybinds": get_keybind_status(),
         "loop_macros": macro_runner.snapshot(),
         "voice_control": voice_listener.snapshot(),
