@@ -963,7 +963,7 @@ export function mountMfd(container, api) {
       api.undoToast(
         "Sound clip removed",
         async () => {
-          const res = await fetch(`/api/sounds/${encodeURIComponent(sid)}`, { method: "DELETE" }).then((r) => r.json());
+          const res = await fetch(`/api/sounds/${encodeURIComponent(sid)}`, { method: "DELETE", keepalive: true }).then((r) => r.json());
           if (res.ok) {
             container._lastSoundsSig = JSON.stringify(res.sounds);
             renderSounds(res.sounds);
@@ -1017,7 +1017,7 @@ export function mountMfd(container, api) {
       api.undoToast(
         "Emote removed",
         async () => {
-          const res = await fetch(`/api/emotes/${encodeURIComponent(eid)}`, { method: "DELETE" }).then((r) => r.json());
+          const res = await fetch(`/api/emotes/${encodeURIComponent(eid)}`, { method: "DELETE", keepalive: true }).then((r) => r.json());
           if (res.ok && res.emotes) {
             container._lastEmotesSig = JSON.stringify(res.emotes);
             renderEmotes(res.emotes);
@@ -1052,7 +1052,7 @@ export function mountMfd(container, api) {
       if (card) card.style.display = "none";
       api.undoToast(
         "Custom button removed",
-        () => fetch(`/api/mfd/custom/${encodeURIComponent(cid)}`, { method: "DELETE" }),
+        () => fetch(`/api/mfd/custom/${encodeURIComponent(cid)}`, { method: "DELETE", keepalive: true }),
         () => { if (card) card.style.display = ""; }
       );
       return;

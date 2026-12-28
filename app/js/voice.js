@@ -453,6 +453,7 @@ export async function startVoiceControl(api, getSettings) {
   recognition.onerror = (e) => {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") {
       voiceListening = false;
+      browserVoiceActive = false;
       if (onVoiceStatusCb) onVoiceStatusCb(false, "Microphone blocked");
       api.toast("🎙 Microphone permission blocked in browser/Windows");
     } else if (e.error === "audio-capture") {
@@ -485,6 +486,7 @@ export async function startVoiceControl(api, getSettings) {
     return true;
   } catch {
     voiceListening = false;
+    browserVoiceActive = false;
     return false;
   }
 }

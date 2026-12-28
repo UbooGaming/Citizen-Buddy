@@ -158,6 +158,10 @@ function setActiveTab(tab) {
   });
   const popSel = document.getElementById("popout-tab-select");
   if (popSel && popSel.value !== tab) popSel.value = tab;
+  const mobileMore = document.getElementById("btn-mobile-more");
+  if (mobileMore) {
+    mobileMore.classList.toggle("active", !["flight", "mfd", "mining", "nav"].includes(tab));
+  }
   Object.entries(panes).forEach(([k, el]) => {
     el.classList.toggle("active", k === tab);
   });
@@ -191,8 +195,14 @@ function applySettingsVisuals() {
   // Show / Hide Top Tabs (never hide Setup/settings)
   const hidden = new Set(Array.isArray(settings.hidden_tabs) ? settings.hidden_tabs : []);
   hidden.delete("settings");
-  document.querySelectorAll("#tab-bar .tab-btn").forEach((b) => {
+  document.querySelectorAll("#tab-bar .tab-btn[data-tab]").forEach((b) => {
     b.classList.toggle("hidden", hidden.has(b.dataset.tab));
+  });
+  document.querySelectorAll("[data-sheet-tab]").forEach((b) => {
+    b.classList.toggle("hidden", hidden.has(b.dataset.sheetTab));
+  });
+  document.querySelectorAll("#popout-tab-select option").forEach((opt) => {
+    opt.hidden = hidden.has(opt.value);
   });
   if (hidden.has(activeTab)) {
     const firstVis = document.querySelector("#tab-bar .tab-btn:not(.hidden)");

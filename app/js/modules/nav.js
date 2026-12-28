@@ -362,7 +362,7 @@ export function mountNav(container, api) {
           if (container._navTarget && container._navTarget.id === wid) {
             container.querySelector("#nav-stop-btn")?.click();
           }
-          await fetch(`/api/waypoints/${encodeURIComponent(wid)}`, { method: "DELETE" });
+          await fetch(`/api/waypoints/${encodeURIComponent(wid)}`, { method: "DELETE", keepalive: true });
         },
         () => { if (card) card.style.display = ""; }
       );

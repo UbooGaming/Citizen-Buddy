@@ -120,7 +120,7 @@ export function mountOps(container, api) {
       if (card) card.style.display = "none";
       api.undoToast(
         "Trade run removed",
-        () => fetch(`/api/cargo/${encodeURIComponent(rid)}`, { method: "DELETE" }),
+        () => fetch(`/api/cargo/${encodeURIComponent(rid)}`, { method: "DELETE", keepalive: true }),
         () => { if (card) card.style.display = ""; }
       );
     }

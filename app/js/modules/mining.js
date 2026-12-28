@@ -641,7 +641,7 @@ export function mountMining(container, api, bootstrap) {
     if (card) card.style.display = "none";
     api.undoToast(
       "Refinery order removed",
-      () => fetch(`/api/refinery/${encodeURIComponent(oid)}`, { method: "DELETE" }),
+      () => fetch(`/api/refinery/${encodeURIComponent(oid)}`, { method: "DELETE", keepalive: true }),
       () => { if (card) card.style.display = ""; }
     );
   });

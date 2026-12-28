@@ -225,11 +225,28 @@ body.popout #btn-popout {
   flex-wrap: wrap;
 }
 
-.topbar-left, .topbar-right {
+.topbar-left {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.topbar-right::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 900px) {
+  .brand-title {
+    display: none;
+  }
 }
 
 .brand {
@@ -2322,12 +2339,15 @@ body.quickbar-collapsed .quickbar {
   transform: scale(0.96);
 }
 
-/* Tablet / Touch Mode (<= 1279px or coarse pointer): Fixed Bottom Thumb Bar + Sheet */
-@media (max-width: 1279px), (pointer: coarse) {
+/* Tablet / Touch Mode (<= 1279px, or coarse touch screens up to 1400px so large touch desktops keep the rail) */
+@media (max-width: 1279px), (pointer: coarse) and (max-width: 1400px) {
   .desktop-only,
   .quickbar,
   .hide-sm {
     display: none !important;
+  }
+  .toast-root {
+    bottom: 72px;
   }
   .app-body,
   body.quickbar-collapsed .app-body {
