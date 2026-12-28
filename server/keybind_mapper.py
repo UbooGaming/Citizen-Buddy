@@ -247,6 +247,10 @@ def get_actionmaps_path(install_path: str) -> Path:
     return Path(install_path) / "user" / "client" / "0" / "Profiles" / "default" / "actionmaps.xml"
 
 
+def get_attributes_path(install_path: str) -> Path:
+    return Path(install_path) / "user" / "client" / "0" / "Profiles" / "default" / "attributes.xml"
+
+
 class KeybindMapper:
     """Manages Star Citizen actionmaps.xml inspection, editing, and safe backups."""
 
@@ -397,11 +401,18 @@ class KeybindMapper:
         dst = self.backups_dir / fname
         try:
             shutil.copy2(xml_path, dst)
+            attr_src = get_attributes_path(install_path)
+            attr_saved = False
+            if attr_src.exists():
+                shutil.copy2(attr_src, self.backups_dir / f"{dst.stem}.attributes.xml")
+                attr_saved = True
+            extra = " + attributes.xml" if attr_saved else ""
             return {
                 "ok": True,
                 "filename": fname,
                 "path": str(dst),
-                "message": f"Backup saved: {fname}",
+                "attributes_backed_up": attr_saved,
+                "message": f"Backup saved: {fname}{extra}",
                 "backups": self.list_backups(),
             }
         except OSError as exc:
@@ -412,6 +423,8 @@ class KeybindMapper:
         if not self.backups_dir.exists():
             return items
         for f in sorted(self.backups_dir.glob("*.xml"), key=lambda p: p.stat().st_mtime, reverse=True):
+            if f.name.endswith(".attributes.xml"):
+                continue
             parts = f.stem.split("__")
             ts_str = parts[0].replace("_", " ") if len(parts) >= 1 else ""
             ch = parts[1] if len(parts) >= 2 else "LIVE"
@@ -430,6 +443,7 @@ class KeybindMapper:
                 "label": lbl,
                 "size_kb": size_kb,
                 "rebind_count": rebinds,
+                "has_attributes": (self.backups_dir / f"{f.stem}.attributes.xml").exists(),
             })
         return items
 
@@ -440,6 +454,9 @@ class KeybindMapper:
             return {"ok": False, "error": "Backup file not found."}
         try:
             target.unlink()
+            sidecar = self.backups_dir / f"{target.stem}.attributes.xml"
+            if sidecar.exists():
+                sidecar.unlink()
             return {"ok": True, "message": f"Deleted backup {safe_name}", "backups": self.list_backups()}
         except OSError as exc:
             return {"ok": False, "error": str(exc)}
@@ -458,9 +475,17 @@ class KeybindMapper:
         try:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+            attr_src = self.backups_dir / f"{src.stem}.attributes.xml"
+            attr_dst = get_attributes_path(install_path)
+            restored_attr = False
+            if attr_src.exists():
+                attr_dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(attr_src, attr_dst)
+                restored_attr = True
+            extra = " + attributes.xml" if restored_attr else ""
             return {
                 "ok": True,
-                "message": f"Restored {safe_name} → {channel} (previous file auto-backed up!)",
+                "message": f"Restored {safe_name}{extra} → {channel} (previous file auto-backed up!)",
                 "backups": self.list_backups(),
             }
         except OSError as exc:

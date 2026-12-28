@@ -20,6 +20,7 @@ EMOTES_FILE = DATA_DIR / "emotes.json"
 PROFILES_FILE = DATA_DIR / "profiles.json"
 CARGO_FILE = DATA_DIR / "cargo_runs.json"
 WAYPOINTS_FILE = DATA_DIR / "waypoints.json"
+SESSION_LEDGER_FILE = DATA_DIR / "session_ledger.json"
 SOUNDS_FILE = DATA_DIR / "sounds.json"
 SOUNDS_DIR = DATA_DIR / "sounds"
 SOUNDS_DIR.mkdir(parents=True, exist_ok=True)
@@ -159,6 +160,13 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "ui_scale": 100,
     "hidden_tabs": [],
     "active_profile": "default",
+    "showlocation_clipboard_watch": False,
+    "dead_reckoning_satnav": True,
+    "stick_deadzone": 0.08,
+    "flight_inhibit_alert": True,
+    "flight_inhibit_chime": True,
+    "jurisdiction_alerts": True,
+    "discord_webhook_url": "",
     "mode_macros": [
         {"id": "combat", "label": "COMBAT MODE", "keybind": "ALT+G, ALT+V, ALT+P, C", "sub": "G-SAFE • GRAV • PREC • DECPL", "tone": "danger"},
         {"id": "travel", "label": "QT TRAVEL MODE", "keybind": "B, F6", "sub": "NAV + MAX ENG", "tone": "active"},

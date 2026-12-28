@@ -3028,3 +3028,50 @@ body.quickbar-collapsed .quickbar {
     grid-template-columns: 1fr;
   }
 }
+
+.sys-map-3d {
+  display: block;
+  width: 100%;
+  height: min(38vh, 332px);
+  min-height: 250px;
+  touch-action: none;
+  cursor: grab;
+  background: #040a12;
+}
+.sys-map-3d.hidden {
+  display: none !important;
+}
+.nav-satnav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kb-axis-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 52px;
+  gap: 8px;
+  align-items: center;
+}
+.kb-axis-track {
+  position: relative;
+  height: 16px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.kb-axis-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--accent);
+}
+.kb-axis-dead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(245, 158, 11, 0.28);
+}
+#jurisdiction-strip,
+#inhibit-strip {
+  pointer-events: none;
+}

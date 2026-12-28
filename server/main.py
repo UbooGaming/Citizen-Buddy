@@ -36,6 +36,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .alert_overlay import AlertBannerOverlay
+from .clipboard_watch import ClipboardShowlocationWatcher
+from .session_ledger import add_entry as ledger_add_entry
+from .session_ledger import note_wallet as ledger_note_wallet
+from .session_ledger import reset_ledger, snapshot as ledger_snapshot
 from .astro import compute_local_solar_time
 from .uex import UexTradeFinder
 from .demo_sim import DemoSimulator
@@ -154,6 +158,29 @@ uex_finder = UexTradeFinder(DATA_DIR)
 alert_overlay = AlertBannerOverlay()
 if isinstance(settings_state.get("alert_banner_cfg"), dict):
     alert_overlay.configure(settings_state["alert_banner_cfg"])
+
+_deck_command: Dict[str, Any] = {"seq": 0, "tab": None, "action_id": None}
+_last_jurisdiction_sig = ""
+
+
+def _current_location_text() -> str:
+    try:
+        snap = grpc_client.latest_normalized or {}
+    except Exception:
+        snap = {}
+    loc = ((snap or {}).get("character") or {}).get("location") or ""
+    if loc:
+        return str(loc)
+    return str(getattr(log_watcher, "last_zone", "") or "")
+
+
+clipboard_watcher: Optional[ClipboardShowlocationWatcher] = None
+
+
+def _clipboard_snapshot() -> Dict[str, Any]:
+    if clipboard_watcher is None:
+        return {"enabled": bool(settings_state.get("showlocation_clipboard_watch")), "fix": None}
+    return clipboard_watcher.snapshot()
 
 
 def _on_mining_verdict_banner(scan: Dict[str, Any]) -> None:
@@ -407,6 +434,9 @@ def build_state_payload() -> Dict[str, Any]:
         "cargo_runs": load_cargo_runs(),
         "waypoints": load_waypoints(),
         "location_bookmarks": load_location_bookmarks(),
+        "clipboard_fix": _clipboard_snapshot(),
+        "session_ledger": ledger_snapshot(),
+        "deck_command": dict(_deck_command),
         "profiles": load_profiles(),
         "active_profile": settings_state.get("active_profile", "default"),
         "auto_profile_event": _last_auto_profile_event,
@@ -592,6 +622,7 @@ async def broadcast_loop() -> None:
             ann = ((telem.get("ship") or {}).get("annunciators") or {})
             if telem.get("source") == "LIVE" and ann.get("misl") not in (None, "", "off", "nominal"):
                 alert_overlay.show_banner("⚠ INCOMING MISSILE / RADAR LOCK", "Deploy decoy flares or break lock!", tone="danger", category="missile_lock")
+            _maybe_jurisdiction_alert(telem)
             global _refinery_banner_seeded
             now_s = time.time()
             for ord_item in state_obj.get("refinery_orders") or []:
@@ -646,6 +677,14 @@ async def lifespan(_app: FastAPI):
     refresh_installations()
     mining_bridge.start_background()
     displayinfo_reader.start_background()
+    global clipboard_watcher
+    clipboard_watcher = ClipboardShowlocationWatcher(
+        read_seq=_get_clipboard_seq,
+        read_text=_read_clipboard_text,
+        get_location=_current_location_text,
+    )
+    clipboard_watcher.set_enabled(bool(settings_state.get("showlocation_clipboard_watch")))
+    clipboard_watcher.start_background()
     photo_studio.start_background()
     macro_runner.start_background()
     # Automatic background pull of signed mining .cbdata on startup
@@ -662,6 +701,8 @@ async def lifespan(_app: FastAPI):
     macro_runner.stop_background()
     photo_studio.stop_background()
     displayinfo_reader.stop_background()
+    if clipboard_watcher is not None:
+        clipboard_watcher.stop_background()
     mining_bridge.stop_background()
     grpc_client.stop()
     log_watcher.stop()
@@ -870,6 +911,8 @@ async def api_save_settings(req: SettingsUpdateReq) -> Dict[str, Any]:
     settings_state.update(updated)
     grpc_client.set_address(settings_state.get("grpc_address", "127.0.0.1:2942"))
     grpc_client.set_passphrase(settings_state.get("telemetry_passphrase", ""))
+    if clipboard_watcher is not None:
+        clipboard_watcher.set_enabled(bool(settings_state.get("showlocation_clipboard_watch")))
     _apply_debug_logging()
     refresh_installations()
     return {"ok": True, "settings": settings_state}
@@ -1775,6 +1818,8 @@ def _run_showlocation_and_poll() -> Dict[str, Any]:
         if m:
             x, y, z = round(float(m.group(1)), 2), round(float(m.group(2)), 2), round(float(m.group(3)), 2)
             _last_known_xyz.update({"x": x, "y": y, "z": z, "ts": time.time()})
+            if clipboard_watcher is not None:
+                clipboard_watcher.ingest_text(clip, source="showlocation")
             return {
                 "ok": True,
                 "found": True,
@@ -1797,6 +1842,168 @@ async def api_nav_showlocation() -> Dict[str, Any]:
     if settings_state.get("cockpit_lock"):
         return {"ok": False, "error": "Cockpit is LOCKED"}
     return await asyncio.to_thread(_run_showlocation_and_poll)
+
+
+def _maybe_jurisdiction_alert(telem: Dict[str, Any]) -> None:
+    global _last_jurisdiction_sig
+    if not settings_state.get("jurisdiction_alerts", True):
+        return
+    ch = telem.get("character") or {}
+    juris = str(ch.get("jurisdiction") or "").strip()
+    armistice = bool(ch.get("armistice_zone"))
+    cs = int(ch.get("crimestat") or 0)
+    if not juris and not armistice and cs <= 0:
+        return
+    lawless = "lawless" in juris.lower() or "pyro" in juris.lower()
+    sig = f"{juris}|{int(armistice)}|{cs}|{int(lawless)}"
+    if not _last_jurisdiction_sig:
+        _last_jurisdiction_sig = sig
+        return
+    if sig == _last_jurisdiction_sig:
+        return
+    _last_jurisdiction_sig = sig
+    bits = []
+    if juris:
+        bits.append(juris)
+    bits.append("ARMISTICE" if armistice else ("LAWLESS" if lawless else "LAWFUL"))
+    if cs:
+        bits.append(f"CS {cs}")
+    title = "JURISDICTION CHANGE"
+    subtitle = " • ".join(bits)
+    tone = "danger" if (lawless or cs or not armistice and "lawless" in subtitle.lower()) else "warn"
+    alert_overlay.show_banner(title, subtitle, tone=tone, category="jurisdiction")
+
+
+def _sanitize_diag(obj: Any) -> Any:
+    secret_keys = ("passphrase", "webhook", "token", "secret", "password")
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            lk = str(k).lower()
+            if any(s in lk for s in secret_keys):
+                out[k] = "[redacted]" if v else ""
+            else:
+                out[k] = _sanitize_diag(v)
+        return out
+    if isinstance(obj, list):
+        return [_sanitize_diag(x) for x in obj[:80]]
+    return obj
+
+
+class LedgerEntryReq(BaseModel):
+    kind: str = "manual"
+    amount: float = 0
+    note: str = ""
+    wallet: Optional[float] = None
+
+
+class LedgerResetReq(BaseModel):
+    start_wallet: Optional[float] = None
+
+
+class DiscordShareReq(BaseModel):
+    kind: str = "poi"
+    title: str = ""
+    detail: str = ""
+
+
+@app.get("/api/ops/ledger")
+async def api_ops_ledger() -> Dict[str, Any]:
+    return {"ok": True, "ledger": ledger_snapshot()}
+
+
+@app.post("/api/ops/ledger")
+async def api_ops_ledger_add(req: LedgerEntryReq) -> Dict[str, Any]:
+    return {"ok": True, "ledger": ledger_add_entry(req.kind, req.amount, req.note, req.wallet)}
+
+
+@app.post("/api/ops/ledger/wallet")
+async def api_ops_ledger_wallet(req: LedgerEntryReq) -> Dict[str, Any]:
+    if req.wallet is None:
+        return {"ok": False, "error": "wallet required"}
+    return {"ok": True, "ledger": ledger_note_wallet(req.wallet)}
+
+
+@app.post("/api/ops/ledger/reset")
+async def api_ops_ledger_reset(req: LedgerResetReq) -> Dict[str, Any]:
+    return {"ok": True, "ledger": reset_ledger(req.start_wallet)}
+
+
+@app.get("/api/diagnostics/snapshot")
+async def api_diagnostics_snapshot() -> Dict[str, Any]:
+    state = build_state_payload()
+    log_tail = []
+    log_path = DATA_DIR / "server.log"
+    if log_path.exists():
+        try:
+            log_tail = log_path.read_text(encoding="utf-8", errors="ignore").splitlines()[-80:]
+        except OSError:
+            log_tail = []
+    payload = {
+        "exported_at": time.time(),
+        "version": APP_VERSION,
+        "state": _sanitize_diag(state),
+        "log_tail": log_tail,
+    }
+    return payload
+
+
+@app.post("/api/deck/page/{tab}")
+async def api_deck_page(tab: str) -> Dict[str, Any]:
+    allowed = {"flight", "mfd", "onfoot", "mining", "nav", "keybinds", "blueprints", "ops", "photo", "server", "logs", "settings"}
+    clean = str(tab or "").strip().lower()
+    if clean not in allowed:
+        return {"ok": False, "error": f"Unknown tab '{tab}'"}
+    _deck_command["seq"] = int(_deck_command.get("seq") or 0) + 1
+    _deck_command["tab"] = clean
+    _deck_command["action_id"] = None
+    return {"ok": True, "tab": clean, "seq": _deck_command["seq"]}
+
+
+@app.post("/api/deck/action/{action_id}")
+async def api_deck_action(action_id: str) -> Dict[str, Any]:
+    clean = str(action_id or "").strip()
+    if not clean:
+        return {"ok": False, "error": "action_id required"}
+    if settings_state.get("cockpit_lock"):
+        return {"ok": False, "error": "Cockpit is LOCKED"}
+    _deck_command["seq"] = int(_deck_command.get("seq") or 0) + 1
+    _deck_command["tab"] = None
+    _deck_command["action_id"] = clean
+    res = await api_trigger_action(ActionReq(action_id=clean))
+    return {"ok": bool(res.get("ok", True)), "action_id": clean, "result": res, "seq": _deck_command["seq"]}
+
+
+@app.post("/api/discord/share")
+async def api_discord_share(req: DiscordShareReq) -> Dict[str, Any]:
+    url = str(settings_state.get("discord_webhook_url") or "").strip()
+    if not url:
+        return {"ok": False, "error": "Add a Discord webhook URL in SETUP first"}
+    if not re.match(r"^https://(discord|discordapp)\.com/api/webhooks/", url):
+        return {"ok": False, "error": "Webhook URL must be a Discord webhook"}
+    kind = str(req.kind or "poi").strip().lower()
+    title = str(req.title or "Citizen Buddy").strip()[:80]
+    detail = str(req.detail or "").strip()[:400]
+    labels = {
+        "poi": "POI Share",
+        "lfg": "LFG Beacon",
+        "medical": "Medical Beacon",
+        "refuel": "Refuel Beacon",
+    }
+    heading = labels.get(kind, "Squad Note")
+    content = f"**{heading}: {title}**\n{detail}".strip()
+
+    def _post() -> Dict[str, Any]:
+        import urllib.request
+        body = json.dumps({"content": content, "allowed_mentions": {"parse": []}}).encode("utf-8")
+        request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=8) as resp:
+                return {"ok": 200 <= resp.status < 300, "status": resp.status}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)[:160]}
+
+    return await asyncio.to_thread(_post)
 
 
 @app.get("/overlay/sticks")

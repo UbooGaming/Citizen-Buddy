@@ -41,8 +41,16 @@ export function mountOps(container, api) {
           </div>
         </div>
         <div class="section-note" style="margin-top:6px;">
-          Automatically tracks your live wallet balance from Star Citizen telemetry while you play.
+          Automatically tracks your live wallet balance from Star Citizen telemetry while you play. Session history is saved locally and survives reloads.
         </div>
+        <div class="row" style="gap:8px; flex-wrap:wrap; margin-top:8px;">
+          <button class="btn btn-sm" id="ops-led-repair">LOG REPAIR</button>
+          <button class="btn btn-sm" id="ops-led-refuel">LOG REFUEL</button>
+          <button class="btn btn-sm" id="ops-beacon-lfg">POST LFG</button>
+          <button class="btn btn-sm" id="ops-beacon-med">MEDICAL BEACON</button>
+          <button class="btn btn-sm" id="ops-beacon-fuel">REFUEL BEACON</button>
+        </div>
+        <div class="scroll-list" id="ops-ledger-list" style="max-height:160px; margin-top:8px;"></div>
       </div>
 
       <!-- UEX Trade-Route Finder (T2-A) -->
@@ -130,11 +138,41 @@ export function mountOps(container, api) {
   container._sessionStartAuec = null;
   container._sessionStartTs = Date.now();
 
-  container.querySelector("#ops-reset-session")?.addEventListener("click", () => {
+  container.querySelector("#ops-reset-session")?.addEventListener("click", async () => {
     container._sessionStartAuec = container._lastWallet ?? null;
     container._sessionStartTs = Date.now();
-    api.toast("Session aUEC tracker reset!");
+    await fetch("/api/ops/ledger/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ start_wallet: container._lastWallet }),
+    }).catch(() => {});
+    api.toast("New session started — ledger reset");
   });
+  const logManual = async (kind) => {
+    const raw = prompt(kind === "repair" ? "Repair cost in aUEC?" : "Refuel cost in aUEC?");
+    const amount = -Math.abs(Number(raw) || 0);
+    if (!amount) return;
+    await fetch("/api/ops/ledger", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, amount, note: kind, wallet: container._lastWallet }),
+    });
+  };
+  container.querySelector("#ops-led-repair")?.addEventListener("click", () => logManual("repair"));
+  container.querySelector("#ops-led-refuel")?.addEventListener("click", () => logManual("refuel"));
+  const postBeacon = async (kind, title) => {
+    const detail = prompt(`${title} details (manual post only — no live telemetry is sent)`);
+    if (detail == null) return;
+    const res = await fetch("/api/discord/share", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, title, detail }),
+    }).then((r) => r.json()).catch(() => ({}));
+    api.toast(res.ok ? `${title} posted` : (res.error || "Could not post beacon"));
+  };
+  container.querySelector("#ops-beacon-lfg")?.addEventListener("click", () => postBeacon("lfg", "LFG"));
+  container.querySelector("#ops-beacon-med")?.addEventListener("click", () => postBeacon("medical", "Medical"));
+  container.querySelector("#ops-beacon-fuel")?.addEventListener("click", () => postBeacon("refuel", "Refuel"));
 
   container.querySelector("#cg-add-btn")?.addEventListener("click", async () => {
     const commodity = container.querySelector("#cg-comm").value.trim() || "Cargo";
@@ -254,6 +292,27 @@ export function updateOps(container, state) {
   container._liveLocation = c.location || (state.log && state.log.last_zone) || "";
   const wallet = Number(c.auec ?? 0);
   container._lastWallet = wallet;
+  const ledger = state.session_ledger || {};
+  if (wallet > 0 && container._lastPostedWallet !== wallet) {
+    container._lastPostedWallet = wallet;
+    fetch("/api/ops/ledger/wallet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ wallet }),
+    }).catch(() => {});
+  }
+  if (ledger.start_wallet != null) {
+    container._sessionStartAuec = Number(ledger.start_wallet);
+    container._sessionStartTs = (Number(ledger.started_at) || Date.now() / 1000) * 1000;
+  }
+  const ledList = container.querySelector("#ops-ledger-list");
+  const ledSig = JSON.stringify(ledger.entries || []);
+  if (ledList && container._lastLedSig !== ledSig) {
+    container._lastLedSig = ledSig;
+    ledList.innerHTML = (ledger.entries || []).length
+      ? ledger.entries.slice(0, 12).map((e) => `<div class="list-item"><strong>${escHtml(e.kind)}</strong> ${fmtAuec(e.amount)}<div class="muted" style="font-size:0.74rem;">${escHtml(e.note || "")}</div></div>`).join("")
+      : `<div class="muted" style="font-size:0.78rem;">No ledger entries yet.</div>`;
+  }
   if (wallet > 0 && container._sessionStartAuec === null) {
     container._sessionStartAuec = wallet;
     container._sessionStartTs = Date.now();

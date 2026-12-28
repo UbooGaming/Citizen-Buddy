@@ -7,6 +7,14 @@
  *  5. Updates & Advanced (Mining Data Updates + Live Telemetry Diagnostics)
  */
 import { renderLanConnectCard } from "../qr.js";
+
+function escHtmlSafe(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 import {
   isVoiceControlListening,
   listAudioDevices,
@@ -551,6 +559,17 @@ export function mountSettings(container, api, bootstrap) {
               Tip: In Elgato Stream Deck, go to <em>Settings → Profiles → ▼ → Export</em> to save each <code>.streamDeckProfile</code> file.
             </div>
           </div>
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Static Stream Deck HTTP Endpoints</span>
+            </div>
+            <div class="section-note">
+              Optional local endpoints for static Stream Deck buttons. These never hijack your Stream Deck profiles.
+              Use a Website / HTTP request action pointed at this PC:
+              <code>POST http://127.0.0.1:8765/api/deck/page/nav</code> to open a tab,
+              or <code>POST http://127.0.0.1:8765/api/deck/action/toggle_landing_gear</code> to trigger a mapped action.
+            </div>
+          </div>
         </section>
 
         <!-- 5. UPDATES & ADVANCED -->
@@ -619,6 +638,35 @@ export function mountSettings(container, api, bootstrap) {
               <div class="muted" style="font-size:0.78rem;">
                 Most players never need to touch this. Star Citizen streams live ship &amp; character telemetry locally on <code>127.0.0.1:2942</code>.
               </div>
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-clip-watch" ${s.showlocation_clipboard_watch ? "checked" : ""} />
+                <span>Silent /showlocation clipboard watcher</span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-satnav" ${s.dead_reckoning_satnav !== false ? "checked" : ""} />
+                <span>Dead-reckoning satnav between coordinate fixes</span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-inhibit" ${s.flight_inhibit_alert !== false ? "checked" : ""} />
+                <span>Flight-inhibit banner when sticks move but the ship cannot</span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-inhibit-chime" ${s.flight_inhibit_chime !== false ? "checked" : ""} />
+                <span>Chime / spoken flight-inhibit alert</span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-juris" ${s.jurisdiction_alerts !== false ? "checked" : ""} />
+                <span>Border-crossing jurisdiction alerts</span>
+              </label>
+              <div>
+                <div class="kv-label">Stick deadzone (${Number(s.stick_deadzone ?? 0.08).toFixed(2)})</div>
+                <input type="range" id="set-deadzone" min="0.02" max="0.25" step="0.01" value="${s.stick_deadzone ?? 0.08}" />
+              </div>
+              <div>
+                <div class="kv-label">Discord webhook URL (manual posts only)</div>
+                <input class="input" id="set-discord-hook" type="password" placeholder="https://discord.com/api/webhooks/..." value="${escHtmlSafe(s.discord_webhook_url || "")}" />
+              </div>
+              <button class="btn btn-sm" id="set-export-snap">EXPORT FRAME SNAPSHOT</button>
               <div class="row" style="gap:8px; align-items:flex-end;">
                 <div style="flex:1;">
                   <div class="kv-label">Local Telemetry Address</div>
@@ -1377,6 +1425,33 @@ export function mountSettings(container, api, bootstrap) {
       view.scrollTop = view.scrollHeight;
     }
   };
+
+  const saveFlag = (id, key) => {
+    container.querySelector(id)?.addEventListener("change", async (e) => {
+      await api.updateSettings({ [key]: !!e.target.checked });
+    });
+  };
+  saveFlag("#set-clip-watch", "showlocation_clipboard_watch");
+  saveFlag("#set-satnav", "dead_reckoning_satnav");
+  saveFlag("#set-inhibit", "flight_inhibit_alert");
+  saveFlag("#set-inhibit-chime", "flight_inhibit_chime");
+  saveFlag("#set-juris", "jurisdiction_alerts");
+  container.querySelector("#set-deadzone")?.addEventListener("change", async (e) => {
+    await api.updateSettings({ stick_deadzone: Number(e.target.value) || 0.08 });
+  });
+  container.querySelector("#set-discord-hook")?.addEventListener("change", async (e) => {
+    await api.updateSettings({ discord_webhook_url: String(e.target.value || "").trim() });
+  });
+  container.querySelector("#set-export-snap")?.addEventListener("click", async () => {
+    const data = await fetch("/api/diagnostics/snapshot").then((r) => r.json()).catch(() => null);
+    if (!data) return api.toast("Could not export snapshot");
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `citizen-buddy-snapshot-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
 
   container.querySelector("#set-debug-mode")?.addEventListener("change", async (e) => {
     const enabled = e.target.checked;

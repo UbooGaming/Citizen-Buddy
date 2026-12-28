@@ -2,6 +2,7 @@
  * Dedicated NAV Tab — Live X/Y/Z GPS Guidance Arrow (powered by r_DisplayInfo 2+ OCR)
  * + Saved Spots & Quantum Route Estimator (Stanton & Pyro).
  */
+import { createStarMap3D, shortestStopOrder } from "./starmap3d.js";
 
 const QT_LOCATIONS = {
   "Stanton: Hurston (Lorville)": { sys: "Stanton", x: 12.8, y: 0.0 },
@@ -203,13 +204,16 @@ export function mountNav(container, api) {
           <div class="panel-head">
             <span class="panel-title">System Map</span>
             <div class="chip-bar">
+              <button class="mini-btn active" data-map-mode="3d">3D</button>
+              <button class="mini-btn" data-map-mode="2d">2D</button>
               <button class="mini-btn active" data-map-sys="Stanton">STANTON</button>
               <button class="mini-btn" data-map-sys="Pyro">PYRO</button>
               <button class="mini-btn" data-map-sys="Nyx">NYX</button>
             </div>
           </div>
           <div class="nav-map-stage">
-            <svg id="nav-sys-map" viewBox="0 0 360 210" class="sys-map-svg" role="img" aria-label="Interactive 2D system map"></svg>
+            <canvas id="nav-sys-map-3d" class="sys-map-3d" aria-label="Interactive 3D star map"></canvas>
+            <svg id="nav-sys-map" viewBox="0 0 360 210" class="sys-map-svg hidden" role="img" aria-label="Interactive 2D system map"></svg>
           </div>
           <div class="nav-map-legend" id="nav-map-legend">
             <span class="nav-legend-item"><span class="nav-legend-dot live"></span>Live body</span>
@@ -349,8 +353,38 @@ export function mountNav(container, api) {
           <div class="section-note" id="nav-astro-note">
             Land on or orbit a Stanton, Pyro, or Nyx planet/moon for live local time &amp; sunrise/sunset countdowns.
           </div>
+
+          <div class="nav-satnav" id="nav-satnav">
+            <div class="panel-head">
+              <span class="panel-title">Dead-Reckoning Satnav</span>
+              <span class="badge badge-demo" id="nav-satnav-fix">NO FIX</span>
+            </div>
+            <div class="nav-metric-row">
+              <div class="nav-metric"><div class="kv-label">DR DIST</div><div class="metric-val" id="nav-dr-dist">—</div></div>
+              <div class="nav-metric"><div class="kv-label">DR BEARING</div><div class="metric-val metric-val-accent" id="nav-dr-brg">—</div></div>
+              <div class="nav-metric"><div class="kv-label">PITCH / ALT</div><div class="metric-val" id="nav-dr-pitch">—</div></div>
+            </div>
+            <div class="section-note" id="nav-dr-turn">Start guidance and capture a /showlocation or OCR fix to arm dead reckoning.</div>
+            <div class="warning-strip hidden" id="nav-pullup" style="position:static; transform:none; pointer-events:none;">⚠ LOW-ALTITUDE PULL UP</div>
+            <button class="btn btn-sm btn-warn hidden" id="nav-resync-btn">RE-SYNC FIX</button>
+          </div>
         </section>
       </div>
+
+      <section class="panel" id="nav-route-panel">
+        <div class="panel-head">
+          <span class="panel-title">Multi-Stop Route Planner</span>
+          <span class="panel-sub" id="nav-route-total">0 stops</span>
+        </div>
+        <div class="row" style="gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-sm" id="nav-route-add-target">ADD ACTIVE TARGET</button>
+          <button class="btn btn-sm" id="nav-route-add-contracts">ADD CONTRACTS</button>
+          <button class="btn btn-ok btn-sm" id="nav-route-plan">PLAN SHORTEST ORDER</button>
+          <button class="btn btn-sm" id="nav-route-next">NEXT LEG</button>
+          <button class="btn btn-sm btn-danger" id="nav-route-clear">CLEAR</button>
+        </div>
+        <div class="scroll-list" id="nav-route-list" style="max-height:180px;"></div>
+      </section>
 
       <div class="nav-work-tabs chip-bar" id="nav-work-tabs">
         <button class="mini-btn active" data-nav-work="spots">SAVED SPOTS</button>
@@ -725,9 +759,129 @@ export function mountNav(container, api) {
       container.querySelector("#nav-map-inspector")?.classList.add("hidden");
       container.querySelectorAll("[data-map-sys]").forEach((b) => b.classList.toggle("active", b === btn));
       renderSysMap(container._lastLiveLoc, container._waypoints, container._lastAstro);
+      container._starMap3d?.setSystem(container._mapSys);
     });
   });
   renderSysMap("", [], null);
+
+  container._mapMode = "3d";
+  container._routeStops = [];
+  container._routePlan = [];
+  container._routeLeg = 0;
+  const canvas3d = container.querySelector("#nav-sys-map-3d");
+  if (canvas3d) {
+    container._starMap3d = createStarMap3D(canvas3d, (hit) => {
+      const insp = container.querySelector("#nav-map-inspector");
+      if (!insp || !hit) return;
+      insp.classList.remove("hidden");
+      if (hit.kind === "body") {
+        container._selectedMapNode = hit.body.name;
+        insp.innerHTML = `<div class="kv-row"><strong style="color:var(--accent);">${escHtml(hit.body.name)}</strong><button class="mini-btn" id="nav-map-insp-close">✕</button></div>
+          <div class="muted" style="font-size:0.74rem;">${escHtml(hit.body.kind.toUpperCase())} • OM markers shown around the focused body</div>`;
+      } else if (hit.kind === "om") {
+        insp.innerHTML = `<div class="kv-row"><strong style="color:var(--accent);">${escHtml(hit.om.label)} • ${escHtml(hit.body.name)}</strong><button class="mini-btn" id="nav-map-insp-close">✕</button></div>
+          <div class="muted" style="font-size:0.74rem;">Orbital marker around the selected body. Use it as a visual alignment cue.</div>`;
+      } else if (hit.kind === "spot" || hit.kind === "death") {
+        const wp = hit.wp;
+        insp.innerHTML = `<div class="kv-row"><strong>${escHtml(wp.title)}</strong><button class="mini-btn" id="nav-map-insp-close">✕</button></div>
+          <div class="muted" style="font-size:0.74rem;">${escHtml(wp.location || wp.zone || "")}</div>
+          ${typeof wp.x === "number" ? `<button class="btn btn-sm btn-ok" data-nav-go="${escHtml(wp.id)}">NAVIGATE</button>` : ""}`;
+      } else if (hit.kind === "poi") {
+        const pl = hit.place;
+        insp.innerHTML = `<div class="kv-row"><strong>${escHtml(pl.name)}</strong><button class="mini-btn" id="nav-map-insp-close">✕</button></div>
+          <div class="muted" style="font-size:0.74rem;">${escHtml(pl.body || "")} • ${escHtml(pl.system || "")}</div>
+          ${typeof pl.x === "number" ? `<button class="btn btn-sm btn-ok" data-place-go="${escHtml(pl.id)}">GUIDE ME</button>` : ""}`;
+      }
+      insp.querySelector("#nav-map-insp-close")?.addEventListener("click", () => insp.classList.add("hidden"));
+    });
+    container._starMap3d.resize();
+  }
+
+  const setMapMode = (mode) => {
+    container._mapMode = mode === "2d" ? "2d" : "3d";
+    container.querySelector("#nav-sys-map")?.classList.toggle("hidden", container._mapMode !== "2d");
+    container.querySelector("#nav-sys-map-3d")?.classList.toggle("hidden", container._mapMode !== "3d");
+    container.querySelectorAll("[data-map-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mapMode === container._mapMode));
+    if (container._mapMode === "3d") container._starMap3d?.resize();
+  };
+  container.querySelectorAll("[data-map-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => setMapMode(btn.dataset.mapMode));
+  });
+  setMapMode("3d");
+
+  const renderRoute = () => {
+    const list = container.querySelector("#nav-route-list");
+    const totalEl = container.querySelector("#nav-route-total");
+    const plan = container._routePlan.length ? container._routePlan : container._routeStops;
+    if (totalEl) totalEl.textContent = `${plan.length} stops`;
+    if (!list) return;
+    if (!plan.length) {
+      list.innerHTML = `<div class="nav-empty">Queue saved spots, POIs, or contracts, then plan the shortest stop order.</div>`;
+      return;
+    }
+    let total = 0;
+    list.innerHTML = plan.map((s, i) => {
+      let leg = "";
+      if (i > 0) {
+        const a = plan[i - 1], b = s;
+        const d = [a.x, a.y, a.z, b.x, b.y, b.z].every((n) => typeof n === "number")
+          ? Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+          : Math.hypot((a.qx || 0) - (b.qx || 0), (a.qy || 0) - (b.qy || 0)) * 1_000_000;
+        total += d;
+        leg = ` • leg ${fmtDist(d)}`;
+      }
+      const active = i === container._routeLeg ? " card-focus" : "";
+      return `<div class="list-item${active}"><strong>${i + 1}. ${escHtml(s.title)}</strong><div class="muted" style="font-size:0.74rem;">${escHtml(s.location || s.kind || "")}${leg}</div></div>`;
+    }).join("") + `<div class="section-note">Total route ${fmtDist(total)}</div>`;
+  };
+  container._renderRoute = renderRoute;
+  renderRoute();
+
+  const addRouteStop = (stop) => {
+    if (!stop || !stop.id) return;
+    if (container._routeStops.some((s) => s.id === stop.id)) return;
+    container._routeStops.push(stop);
+    container._routePlan = [];
+    renderRoute();
+  };
+
+  container.querySelector("#nav-route-add-target")?.addEventListener("click", () => {
+    const t = container._navTarget;
+    if (!t) return api.toast("Lock a guidance target first");
+    addRouteStop({ id: t.id || t.title, title: t.title, kind: "target", location: t.location, x: t.x, y: t.y, z: t.z });
+  });
+  container.querySelector("#nav-route-add-contracts")?.addEventListener("click", () => {
+    const contracts = (api.getLastState?.()?.telemetry?.contracts) || (api.getLastState?.()?.log?.contracts) || [];
+    if (!contracts.length) return api.toast("No active contracts to queue");
+    contracts.forEach((c, i) => addRouteStop({ id: c.id || `contract_${i}`, title: c.title || "Contract", kind: "contract", location: c.issuer || "" }));
+    api.toast(`Queued ${contracts.length} contract stop(s)`);
+  });
+  container.querySelector("#nav-route-plan")?.addEventListener("click", () => {
+    if (container._routeStops.length < 2) return api.toast("Add at least two stops");
+    container._routePlan = shortestStopOrder(container._routeStops);
+    container._routeLeg = 0;
+    renderRoute();
+    api.toast("Shortest-order route planned");
+  });
+  container.querySelector("#nav-route-next")?.addEventListener("click", () => {
+    const plan = container._routePlan.length ? container._routePlan : container._routeStops;
+    if (!plan.length) return;
+    container._routeLeg = Math.min(plan.length - 1, (container._routeLeg || 0) + 1);
+    const stop = plan[container._routeLeg];
+    if (stop && typeof stop.x === "number") {
+      setGuidanceTarget(container, stop, `GUIDING TO: ${String(stop.title || "STOP").toUpperCase()}`);
+    }
+    renderRoute();
+  });
+  container.querySelector("#nav-route-clear")?.addEventListener("click", () => {
+    container._routeStops = [];
+    container._routePlan = [];
+    container._routeLeg = 0;
+    renderRoute();
+  });
+  container.querySelector("#nav-resync-btn")?.addEventListener("click", () => {
+    api.toast("Copy /showlocation in Star Citizen or tap /showlocation to refresh the satnav fix");
+  });
 
   container.querySelector("#nav-enable-ocr")?.addEventListener("click", async () => {
     const res = await fetch("/api/server-stats/toggle", {
@@ -930,6 +1084,28 @@ export function mountNav(container, api) {
       }
       return;
     }
+    const routeBtn = e.target.closest("[data-nav-route]");
+    if (routeBtn) {
+      const wp = (container._waypoints || []).find((w) => w.id === routeBtn.dataset.navRoute);
+      if (wp) {
+        addRouteStop({ id: wp.id, title: wp.title, kind: wp.kind, location: wp.location, x: wp.x, y: wp.y, z: wp.z });
+        api.toast(`Queued "${wp.title}"`);
+      }
+      return;
+    }
+    const discordBtn = e.target.closest("[data-nav-discord]");
+    if (discordBtn) {
+      const wp = (container._waypoints || []).find((w) => w.id === discordBtn.dataset.navDiscord);
+      if (!wp) return;
+      const detail = [wp.location || wp.zone || "", typeof wp.x === "number" ? `XYZ ${Math.round(wp.x)}, ${Math.round(wp.y)}, ${Math.round(wp.z)}` : "", wp.notes || ""].filter(Boolean).join(" • ");
+      const res = await fetch("/api/discord/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "poi", title: wp.title, detail }),
+      }).then((r) => r.json()).catch(() => ({}));
+      api.toast(res.ok ? `Shared "${wp.title}" to Discord` : (res.error || "Discord share failed"));
+      return;
+    }
     const shareBtn = e.target.closest("[data-nav-share]");
     if (shareBtn) {
       const wp = (container._waypoints || []).find((w) => w.id === shareBtn.dataset.navShare);
@@ -975,6 +1151,10 @@ export function mountNav(container, api) {
       );
     }
   });
+}
+
+function apiSafeSettings(state) {
+  return (state && state.settings) || {};
 }
 
 export function updateNav(container, state) {
@@ -1135,6 +1315,59 @@ export function updateNav(container, state) {
   container._waypoints = wps;
   container._lastAstro = astro;
   container._renderSysMap?.(container._lastLiveLoc, wps, astro);
+  container._starMap3d?.setData({ loc: container._lastLiveLoc, waypoints: wps, places: container._placesDb || [] });
+
+  const clip = state.clipboard_fix && state.clipboard_fix.fix;
+  if (clip && typeof clip.x === "number") {
+    const newer = !container._livePos || (clip.ts && clip.ts > (container._fixTs || 0));
+    if (newer && !hasPos) {
+      container._livePos = { x: clip.x, y: clip.y, z: clip.z, zone: clip.location || container._lastLiveLoc };
+      container._fixTs = clip.ts || Date.now() / 1000;
+      container._drAnchor = { ...container._livePos, ts: container._fixTs };
+    }
+  }
+  if (hasPos) {
+    container._fixTs = Date.now() / 1000;
+    container._drAnchor = { ...container._livePos, ts: container._fixTs };
+  }
+
+  const settings = apiSafeSettings(state);
+  const satnavOn = settings.dead_reckoning_satnav !== false;
+  const ship = t.ship || {};
+  if (satnavOn && container._navTarget && container._drAnchor) {
+    const dt = Math.max(0, Date.now() / 1000 - (container._drAnchor.ts || 0));
+    const hdg = ((Number(ship.heading) || 0) * Math.PI) / 180;
+    const spd = Number(ship.speed) || 0;
+    const vsi = Number(ship.vsi) || 0;
+    const est = {
+      x: container._drAnchor.x + Math.sin(hdg) * spd * dt,
+      y: container._drAnchor.y + Math.cos(hdg) * spd * dt,
+      z: container._drAnchor.z + vsi * dt,
+    };
+    const tgt = container._navTarget;
+    const dx = tgt.x - est.x, dy = tgt.y - est.y, dz = tgt.z - est.z;
+    const dist = Math.hypot(dx, dy, dz);
+    const bearing = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+    const rel = (bearing - (Number(ship.heading) || 0) + 360) % 360;
+    const pitchEst = Math.atan2(vsi, Math.max(1, spd)) * 180 / Math.PI;
+    const pitchNeed = Math.atan2(dz, Math.max(1, Math.hypot(dx, dy))) * 180 / Math.PI;
+    const setTxt = (id, val) => { const el = container.querySelector(id); if (el) el.textContent = val; };
+    setTxt("#nav-dr-dist", fmtDist(dist));
+    setTxt("#nav-dr-brg", `${Math.round(bearing)}°`);
+    setTxt("#nav-dr-pitch", `${pitchNeed >= 0 ? "+" : ""}${Math.round(pitchNeed - pitchEst)}° / ${dz >= 0 ? "+" : ""}${fmtDist(dz)}`);
+    setTxt("#nav-dr-turn", steerCallout(rel));
+    const fixEl = container.querySelector("#nav-satnav-fix");
+    if (fixEl) {
+      fixEl.textContent = dt < 8 ? "FIX FRESH" : `DR ${Math.round(dt)}s`;
+      fixEl.className = `badge ${dt < 8 ? "badge-live" : "badge-demo"}`;
+    }
+    const alt = Number(ship.radar_alt ?? ship.altitude) || 0;
+    const pull = container.querySelector("#nav-pullup");
+    const steepDown = vsi < -35 && pitchEst < -12;
+    pull?.classList.toggle("hidden", !(alt > 0 && alt < 900 && steepDown));
+    const resync = container.querySelector("#nav-resync-btn");
+    resync?.classList.toggle("hidden", !(dist < 2500 && dt > 12));
+  }
 
   const deathWp = wps.find((w) => w.id === "wp_last_death") || wps.find((w) => w.kind === "death");
   const deathCard = container.querySelector("#nav-death-card");
@@ -1199,7 +1432,9 @@ export function updateNav(container, state) {
                 <div class="nav-spot-actions">
                   ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-nav-go="${wid}">NAVIGATE</button>` : ""}
                   <button class="mini-btn" data-nav-edit-note="${wid}" title="Edit note">NOTE</button>
-                  <button class="mini-btn" data-nav-share="${wid}" title="Copy shareable spot code">CODE</button>
+                    <button class="mini-btn" data-nav-share="${wid}" title="Copy shareable spot code">CODE</button>
+                    <button class="mini-btn" data-nav-route="${wid}" title="Add this spot to the route planner">ROUTE</button>
+                    <button class="mini-btn" data-nav-discord="${wid}" title="Manually share this POI to Discord">SHARE</button>
                   <button class="mini-btn" data-nav-del="${wid}" title="Delete saved spot">✕</button>
                 </div>
                 ${

@@ -232,7 +232,8 @@ class DisplayInfoReader:
         self.last_update_ts: float = 0.0
         self.metrics: Dict[str, Any] = {}
         self.raw_lines: List[str] = []
-        self.sfps_history: Deque[float] = deque(maxlen=60)
+        self.sfps_history: Deque[float] = deque(maxlen=120)
+        self.cfps_history: Deque[float] = deque(maxlen=120)
         self.ping_history: Deque[float] = deque(maxlen=60)
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -293,6 +294,8 @@ class DisplayInfoReader:
                 self.last_update_ts = time.time()
                 if "server_fps" in parsed:
                     self.sfps_history.append(parsed["server_fps"])
+                if "client_fps" in parsed:
+                    self.cfps_history.append(parsed["client_fps"])
                 if "ping_ms" in parsed:
                     self.ping_history.append(parsed["ping_ms"])
             else:
@@ -318,6 +321,8 @@ class DisplayInfoReader:
                 self._last_native_hist_ts = now
                 if "server_fps" in clean:
                     self.sfps_history.append(clean["server_fps"])
+                if "client_fps" in clean:
+                    self.cfps_history.append(clean["client_fps"])
                 if "ping_ms" in clean:
                     self.ping_history.append(clean["ping_ms"])
             self.last_update_ts = now
@@ -361,6 +366,7 @@ class DisplayInfoReader:
                 ),
                 "metrics": dict(self.metrics),
                 "sfps_history": list(self.sfps_history),
+                "cfps_history": list(self.cfps_history),
                 "ping_history": list(self.ping_history),
                 "raw_lines": list(self.raw_lines),
             }
