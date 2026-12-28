@@ -1259,10 +1259,11 @@ body.tablet-max .topbar {
   position: relative;
 }
 .more-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  position: fixed;
+  top: 54px;
+  right: 14px;
   width: 270px;
+  z-index: 9600;
   background: rgba(9, 17, 28, 0.98);
   border: 1px solid var(--accent);
   border-radius: 10px;
