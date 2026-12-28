@@ -494,7 +494,7 @@ def add_waypoint(
     item: Dict[str, Any] = {
         "id": f"wp_{str(uuid.uuid4())[:8]}",
         "title": (title or "Bookmark").strip()[:48],
-        "kind": kind if kind in ("waypoint", "mining", "squad", "medical") else "waypoint",
+        "kind": kind if kind in ("waypoint", "mining", "squad", "medical", "death") else "waypoint",
         "location": (location or "").strip()[:60],
         "notes": (notes or "").strip()[:180],
         "zone": (zone or "").strip()[:48],
@@ -513,6 +513,35 @@ def delete_waypoint(wp_id: str) -> List[Dict[str, Any]]:
     items = [w for w in load_waypoints() if w.get("id") != wp_id]
     WAYPOINTS_FILE.write_text(json.dumps(items, indent=2), encoding="utf-8")
     return items
+
+
+def upsert_death_marker(
+    location: str,
+    zone: str = "",
+    x: float | None = None,
+    y: float | None = None,
+    z: float | None = None,
+) -> Dict[str, Any]:
+    """Keep only the latest Last Known Death marker pinned at index 0 of waypoints."""
+    items = [w for w in load_waypoints() if w.get("kind") != "death"]
+    has_xyz = x is not None and y is not None and z is not None
+    item: Dict[str, Any] = {
+        "id": "wp_last_death",
+        "title": "Last Known Death",
+        "kind": "death",
+        "location": (location or zone or "Unknown Location").strip()[:60],
+        "zone": (zone or "").strip()[:48],
+        "accuracy": "exact spot" if has_xyz else "named place only",
+        "notes": "Auto-saved on death/incapacitation",
+        "created_at": int(time.time()),
+    }
+    if has_xyz:
+        item["x"] = round(float(x), 2)
+        item["y"] = round(float(y), 2)
+        item["z"] = round(float(z), 2)
+    items.insert(0, item)
+    WAYPOINTS_FILE.write_text(json.dumps(items[:80], indent=2), encoding="utf-8")
+    return item
 
 
 def load_sounds() -> List[Dict[str, Any]]:

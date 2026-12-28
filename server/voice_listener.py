@@ -60,6 +60,8 @@ VOICE_COMMAND_DEFS: List[Dict[str, Any]] = [
     {"phrases": ["salute"], "type": "emote", "cmd": "/salute", "reply": "Saluting"},
     {"phrases": ["wave"], "type": "emote", "cmd": "/wave", "reply": "Waving"},
     {"phrases": ["dance"], "type": "emote", "cmd": "/dance", "reply": "Dancing"},
+    {"phrases": ["guide me to my body", "navigate to my body", "find my body", "last death"], "type": "client_cmd", "id": "nav_death", "reply": "Checking last known death marker"},
+    {"phrases": ["what time is it here", "local time", "when is sunrise", "when is sunset"], "type": "client_cmd", "id": "speak_astro", "reply": ""},
 ]
 
 # Build fast phrase -> command lookup
@@ -112,6 +114,8 @@ class NativeVoiceListener:
         self.last_reply = ""
         self.last_confidence = 0.0
         self.last_ts = 0.0
+        self.last_client_cmd = ""
+        self.last_client_cmd_ts = 0.0
         self.last_error = ""
 
     def start(self, wake_word: str = "") -> Dict[str, Any]:
@@ -216,6 +220,9 @@ class NativeVoiceListener:
                     self.last_reply = cmd.get("reply", "")
                     self.last_confidence = conf
                     self.last_ts = now
+                    if cmd.get("type") == "client_cmd" and cmd.get("id"):
+                        self.last_client_cmd = str(cmd["id"])
+                        self.last_client_cmd_ts = now
                     try:
                         self._on_command(cmd, text.strip(), conf)
                     except Exception as exc:
@@ -246,5 +253,7 @@ class NativeVoiceListener:
             "last_reply": self.last_reply,
             "last_confidence": self.last_confidence,
             "last_ts": self.last_ts,
+            "last_client_cmd": self.last_client_cmd,
+            "last_client_cmd_ts": self.last_client_cmd_ts,
             "last_error": self.last_error,
         }

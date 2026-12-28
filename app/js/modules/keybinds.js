@@ -375,6 +375,7 @@ let selectedStickCtrl = null; // { dev: 'js1', ctrlId: 'button1', label: '...' }
 let liveGamepadRaf = null;
 let livePressedKeys = new Set(); // e.g. 'js1_button1'
 let captureTarget = null; // { map, action, device, label }
+let findMode = false; // T2-E: Read-only PRESS TO FIND listener
 
 function getEffectiveValue(act, device) {
   const key = `${act.map}|${act.action}|${device}`;
@@ -953,6 +954,23 @@ function renderTableAndBackupsView() {
 }
 
 function renderCaptureOverlay() {
+  if (findMode) {
+    return `
+      <div class="kb-capture-modal" id="kb-capture-modal">
+        <div class="kb-capture-card">
+          <span class="badge badge-live">🔍 PRESS TO FIND (READ-ONLY)</span>
+          <h3 style="margin:10px 0 4px;">Press Any Key or Stick Button</h3>
+          <p class="muted" style="font-size:0.82rem; margin-bottom:14px;">
+            Press any keyboard key/combo (e.g. RAlt + K, F3, N) or any button on your connected USB joystick to filter the table to every Star Citizen action bound to it.
+            <br/>Nothing will be modified. Press <strong>ESC</strong> to cancel.
+          </p>
+          <div class="row" style="gap:8px; justify-content:center;">
+            <button class="mini-btn" id="kb-find-cancel">CANCEL</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
   if (!captureTarget) return "";
   const isKb = captureTarget.device === "kb";
   return `
@@ -1003,6 +1021,7 @@ function renderAll() {
             <span class="panel-title">⌨ KEYBIND MAPPER &amp; BACKUPS</span>
             <select class="select" id="kb-channel-sel" style="width:110px; font-size:0.78rem;">${chOpts}</select>
             <button class="mini-btn" id="kb-reload-btn" title="Reload from Star Citizen actionmaps.xml">🔄 RELOAD</button>
+            <button class="btn btn-sm" id="kb-press-find-btn" title="Read-only: press any key or joystick button to see every action bound to it">🔍 PRESS TO FIND</button>
           </div>
           <div class="row" style="gap:6px; align-items:center;">
             <button class="btn btn-sm" id="kb-quick-backup" title="Create instant timestamped backup of actionmaps.xml">🛡 BACKUP NOW</button>
@@ -1049,6 +1068,15 @@ function wireEvents() {
     fetchChannelData(e.target.value);
   });
   containerEl.querySelector("#kb-reload-btn")?.addEventListener("click", () => fetchChannelData(currentChannel));
+  containerEl.querySelector("#kb-press-find-btn")?.addEventListener("click", () => {
+    captureTarget = null;
+    findMode = true;
+    renderAll();
+  });
+  containerEl.querySelector("#kb-find-cancel")?.addEventListener("click", () => {
+    findMode = false;
+    renderAll();
+  });
   containerEl.querySelector("#kb-save-btn")?.addEventListener("click", savePendingChanges);
   const doQuickBackup = async () => {
     const r = await fetch("/api/keybinds/backup", {
@@ -1302,8 +1330,27 @@ function wireEvents() {
   });
 }
 
-// Global keyboard listener for keybind capture modal
+// Global keyboard listener for keybind capture modal & PRESS TO FIND (T2-E)
 function onGlobalKeyDown(e) {
+  if (findMode) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.code === "Escape") {
+      findMode = false;
+      renderAll();
+      return;
+    }
+    const norm = browserEventToNorm(e);
+    if (!norm) return;
+    findMode = false;
+    subView = "table";
+    activeCat = "all";
+    customOnly = false;
+    searchText = norm;
+    renderAll();
+    ctxRef?.toast(`🔍 Showing all binds matching "${norm.toUpperCase()}"`);
+    return;
+  }
   if (!captureTarget || captureTarget.device !== "kb") return;
   e.preventDefault();
   e.stopPropagation();
@@ -1320,9 +1367,9 @@ function onGlobalKeyDown(e) {
   ctxRef?.toast(`Staged ${t.label} → ${norm.toUpperCase()} (click SAVE to apply)`);
 }
 
-// Live USB Joystick / Gamepad polling for visual press-to-highlight & capture
+// Live USB Joystick / Gamepad polling for visual press-to-highlight, capture & PRESS TO FIND
 function pollGamepads() {
-  if (containerEl && containerEl.classList.contains("active") && (subView === "joysticks" || captureTarget)) {
+  if (containerEl && containerEl.classList.contains("active") && (subView === "joysticks" || captureTarget || findMode)) {
     const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
     const nextPressed = new Set();
     pads.forEach((pad, idx) => {
@@ -1331,7 +1378,15 @@ function pollGamepads() {
         if (b && b.pressed) {
           const token = `${dev}_button${bIdx + 1}`;
           nextPressed.add(token);
-          if (captureTarget && captureTarget.device !== "kb") {
+          if (findMode) {
+            findMode = false;
+            subView = "table";
+            activeCat = "all";
+            customOnly = false;
+            searchText = `button${bIdx + 1}`;
+            renderAll();
+            ctxRef?.toast(`🔍 Showing all binds matching "${token}"`);
+          } else if (captureTarget && captureTarget.device !== "kb") {
             const t = captureTarget;
             captureTarget = null;
             stageChange(t.map, t.action, t.device, `${t.device}_button${bIdx + 1}`);

@@ -56,6 +56,55 @@ function steerCallout(relDeg) {
   return `↖ TURN LEFT ${Math.round(360 - d)}°`;
 }
 
+function encodeShareCode(wp) {
+  const payload = {
+    title: String(wp.title || "Saved Spot").slice(0, 80),
+    kind: String(wp.kind || "waypoint"),
+    location: String(wp.location || "").slice(0, 80),
+    zone: String(wp.zone || "").slice(0, 80),
+  };
+  if (typeof wp.x === "number" && typeof wp.y === "number" && typeof wp.z === "number") {
+    payload.x = Math.round(wp.x * 100) / 100;
+    payload.y = Math.round(wp.y * 100) / 100;
+    payload.z = Math.round(wp.z * 100) / 100;
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let bin = "";
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return "CBWP1:" + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeShareCode(raw) {
+  const cleaned = String(raw || "").trim().replace(/^CBWP1:/i, "");
+  if (!cleaned) throw new Error("Empty share code");
+  const b64 = cleaned.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = b64.length % 4 ? "=".repeat(4 - (b64.length % 4)) : "";
+  const bin = atob(b64 + pad);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const obj = JSON.parse(new TextDecoder().decode(bytes));
+  if (!obj || typeof obj !== "object" || !obj.title) {
+    throw new Error("Missing spot title");
+  }
+  const allowedKinds = new Set(["waypoint", "mining", "squad", "medical", "death"]);
+  const out = {
+    title: String(obj.title).trim().slice(0, 80),
+    kind: allowedKinds.has(obj.kind) ? obj.kind : "waypoint",
+    location: String(obj.location || obj.zone || "").trim().slice(0, 80),
+    zone: String(obj.zone || obj.location || "").trim().slice(0, 80),
+    notes: "Imported via Share Code",
+  };
+  if (obj.x !== undefined && obj.y !== undefined && obj.z !== undefined) {
+    const x = Number(obj.x), y = Number(obj.y), z = Number(obj.z);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+      throw new Error("Invalid X/Y/Z coordinates");
+    }
+    out.x = x;
+    out.y = y;
+    out.z = z;
+  }
+  return out;
+}
+
 export function mountNav(container, api) {
   const locOptions = Object.keys(QT_LOCATIONS)
     .map((k) => `<option value="${k}">${k}</option>`)
@@ -180,6 +229,31 @@ export function mountNav(container, api) {
             </div>
           </div>
 
+          <!-- Local Solar Time, Sunrise & Sunset (T1-D) -->
+          <div class="panel" id="nav-astro-panel">
+            <div class="panel-head">
+              <span class="panel-title">☀ Local Solar Time &amp; Daylight</span>
+              <span class="badge badge-demo" id="nav-astro-phase">WAITING FOR BODY</span>
+            </div>
+            <div class="grid-3" style="gap:8px;">
+              <div class="list-item ship" style="padding:8px; text-align:center;">
+                <div class="kv-label" id="nav-astro-body">LOCAL TIME</div>
+                <div class="mono" id="nav-astro-time" style="font-size:1.25rem; font-weight:800; color:var(--accent);">—</div>
+              </div>
+              <div class="list-item contract" style="padding:8px; text-align:center;">
+                <div class="kv-label">SUNRISE IN</div>
+                <div class="mono" id="nav-astro-sunrise" style="font-size:1.05rem; font-weight:800; color:var(--ok);">—</div>
+              </div>
+              <div class="list-item" style="padding:8px; text-align:center;">
+                <div class="kv-label">SUNSET IN</div>
+                <div class="mono" id="nav-astro-sunset" style="font-size:1.05rem; font-weight:800; color:var(--warn);">—</div>
+              </div>
+            </div>
+            <div class="muted" id="nav-astro-note" style="font-size:0.72rem; margin-top:6px;">
+              Land on or orbit a Stanton, Pyro, or Nyx planet/moon for live local time &amp; sunrise/sunset countdowns.
+            </div>
+          </div>
+
           <!-- Quantum Route & Jump Estimator -->
           <div class="panel">
             <div class="panel-head">
@@ -208,9 +282,18 @@ export function mountNav(container, api) {
 
         <!-- RIGHT: Save Current Spot & Waypoints List -->
         <div class="panel">
-          <div class="panel-head">
+          <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
             <span class="panel-title">Saved Spots, Mining Rocks &amp; Squad</span>
-            <button class="btn btn-sm" id="nav-capture-xyz">📍 CAPTURE LIVE X/Y/Z</button>
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm" id="nav-import-toggle" title="Import a shared spot code">📥 IMPORT CODE</button>
+              <button class="btn btn-sm" id="nav-capture-xyz">📍 CAPTURE LIVE X/Y/Z</button>
+            </div>
+          </div>
+
+          <div class="row hidden" id="nav-import-row" style="gap:6px; margin-bottom:8px; padding:8px; border:1px solid var(--accent); border-radius:6px; background:rgba(56,189,248,0.08);">
+            <input class="input mono" id="nav-import-input" placeholder="Paste CBWP1:... share code here" style="flex:1; font-size:0.78rem;" />
+            <button class="btn btn-sm btn-ok" id="nav-import-go">IMPORT</button>
+            <button class="mini-btn" id="nav-import-cancel">✕</button>
           </div>
 
           <div class="row" style="gap:6px;">
@@ -339,7 +422,72 @@ export function mountNav(container, api) {
     }
   });
 
+  container._startDeathNav = () => {
+    const wp = (container._waypoints || []).find((w) => w.kind === "death" || w.id === "wp_last_death");
+    if (!wp) {
+      api.toast("No death marker saved yet.");
+      return { ok: false, spoken: "No death marker saved yet." };
+    }
+    const hasXYZ = typeof wp.x === "number" && typeof wp.y === "number" && typeof wp.z === "number";
+    if (hasXYZ) {
+      container._navTarget = wp;
+      container.querySelector("#nav-stop-btn")?.classList.remove("hidden");
+      container.querySelector("#nav-target-label").textContent = `GUIDING TO: ${wp.title.toUpperCase()}`;
+      api.toast(`☠ Guiding you to Last Known Death (${wp.location || "exact coordinates"})!`);
+      return { ok: true, spoken: `Guiding you to your last known death at ${wp.location || "saved coordinates"}.` };
+    }
+    const loc = wp.location || "an unknown location";
+    api.toast(`☠ Last Known Death was at ${loc} (named place only — no X/Y/Z captured)`);
+    return { ok: false, spoken: `Your last known death was at ${loc}. Exact coordinates were not captured.` };
+  };
+
+  // T2-F: Saved Spot Share Code Import UI
+  const impRow = container.querySelector("#nav-import-row");
+  const impIn = container.querySelector("#nav-import-input");
+  const doImportCode = async () => {
+    const raw = (impIn?.value || "").trim();
+    if (!raw) return api.toast("Paste a share code first");
+    try {
+      const payload = decodeShareCode(raw);
+      const res = await fetch("/api/waypoints", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).then((r) => r.json());
+      if (res.ok) {
+        if (impIn) impIn.value = "";
+        impRow?.classList.add("hidden");
+        api.toast(`📥 Imported spot "${payload.title}"!`);
+      } else {
+        api.toast(res.error || "Could not save imported spot");
+      }
+    } catch (err) {
+      api.toast(`Invalid share code: ${err.message}`);
+    }
+  };
+  container.querySelector("#nav-import-toggle")?.addEventListener("click", () => {
+    impRow?.classList.toggle("hidden");
+    if (impRow && !impRow.classList.contains("hidden")) impIn?.focus();
+  });
+  container.querySelector("#nav-import-cancel")?.addEventListener("click", () => impRow?.classList.add("hidden"));
+  container.querySelector("#nav-import-go")?.addEventListener("click", doImportCode);
+  impIn?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doImportCode(); } });
+
   container.addEventListener("click", async (e) => {
+    const shareBtn = e.target.closest("[data-nav-share]");
+    if (shareBtn) {
+      const wp = (container._waypoints || []).find((w) => w.id === shareBtn.dataset.navShare);
+      if (wp) {
+        const code = encodeShareCode(wp);
+        try {
+          await navigator.clipboard.writeText(code);
+          api.toast(`📋 Copied share code for "${wp.title}"!`);
+        } catch {
+          api.toast(`Share code: ${code}`);
+        }
+      }
+      return;
+    }
     const navBtn = e.target.closest("[data-nav-go]");
     if (navBtn) {
       const wp = (container._waypoints || []).find((w) => w.id === navBtn.dataset.navGo);
@@ -484,6 +632,40 @@ export function updateNav(container, state) {
     }
   }
 
+  // T1-D: Update Local Solar Time, Day/Night, Sunrise & Sunset
+  const astro = state.astro || {};
+  const aPhase = container.querySelector("#nav-astro-phase");
+  const aBody = container.querySelector("#nav-astro-body");
+  const aTime = container.querySelector("#nav-astro-time");
+  const aRise = container.querySelector("#nav-astro-sunrise");
+  const aSet = container.querySelector("#nav-astro-sunset");
+  const aNote = container.querySelector("#nav-astro-note");
+  if (astro.known) {
+    const phaseIcon = astro.phase === "DAY" ? "☀" : astro.phase === "NIGHT" ? "🌙" : astro.phase === "DAWN" ? "🌅" : "🌇";
+    if (aPhase) {
+      aPhase.textContent = `${phaseIcon} ${astro.phase} • ${astro.body.toUpperCase()}`;
+      aPhase.className = `badge ${astro.phase === "DAY" ? "badge-live" : astro.phase === "NIGHT" ? "badge-off" : "badge-demo"}`;
+    }
+    if (aBody) aBody.textContent = `${astro.body.toUpperCase()} (${astro.system})`;
+    if (aTime) aTime.textContent = astro.local_time || "—";
+    if (aRise) aRise.textContent = astro.sunrise_in || "—";
+    if (aSet) aSet.textContent = astro.sunset_in || "—";
+    if (aNote) {
+      const src = astro.has_coords ? "Exact surface longitude (live X/Y)" : "Body meridian estimate (turn on r_DisplayInfo 2 for exact longitude)";
+      aNote.textContent = `${src} • Day length: ${astro.day_length_hrs}h • Solar elevation: ${astro.sun_elevation_deg}°`;
+    }
+  } else {
+    if (aPhase) {
+      aPhase.textContent = "DEEP SPACE / STATION";
+      aPhase.className = "badge badge-off";
+    }
+    if (aBody) aBody.textContent = "LOCAL TIME";
+    if (aTime) aTime.textContent = "—";
+    if (aRise) aRise.textContent = "—";
+    if (aSet) aSet.textContent = "—";
+    if (aNote) aNote.textContent = "Approach or land on a Stanton, Pyro, or Nyx planet/moon for live local solar time & sunrise/sunset countdowns.";
+  }
+
   // Render saved spots list
   const wps = state.waypoints || [];
   container._waypoints = wps;
@@ -491,21 +673,26 @@ export function updateNav(container, state) {
   if (container._lastWpSig !== wpSig) {
     container._lastWpSig = wpSig;
     const list = container.querySelector("#nav-wp-list");
-    const kindTag = { waypoint: "📍 WAYPOINT", mining: "⛏ MINING", squad: "👥 SQUAD", medical: "✚ MEDICAL" };
+    const kindTag = { death: "☠ LAST DEATH", waypoint: "📍 WAYPOINT", mining: "⛏ MINING", squad: "👥 SQUAD", medical: "✚ MEDICAL" };
     if (list) {
       list.innerHTML = wps.length
         ? wps
             .map((w) => {
               const hasXYZ = typeof w.x === "number" && typeof w.y === "number" && typeof w.z === "number";
+              const isDeath = w.kind === "death";
+              const accBadge = isDeath
+                ? `<span class="badge ${hasXYZ ? "badge-live" : "badge-demo"}" style="font-size:0.62rem; margin-left:6px;">${hasXYZ ? "✓ EXACT SPOT" : "⚠ NAMED PLACE ONLY"}</span>`
+                : "";
               return `
-              <div class="list-item ${w.kind === "medical" ? "combat" : w.kind === "mining" ? "ship" : ""}" style="padding:8px 10px;">
+              <div class="list-item ${isDeath || w.kind === "medical" ? "combat" : w.kind === "mining" ? "ship" : ""}" style="padding:8px 10px;${isDeath ? " border-color:var(--danger); background:rgba(255,77,109,0.09);" : ""}">
                 <div class="kv-row">
                   <div>
-                    <span class="badge badge-demo" style="font-size:0.65rem; margin-right:6px;">${kindTag[w.kind] || "SPOT"}</span>
-                    <strong>${w.title}</strong>
+                    <span class="badge ${isDeath ? "badge-off" : "badge-demo"}" style="font-size:0.65rem; margin-right:6px;">${kindTag[w.kind] || "SPOT"}</span>
+                    <strong>${w.title}</strong>${accBadge}
                   </div>
                   <div class="row" style="gap:5px;">
                     ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-nav-go="${w.id}">🧭 NAVIGATE</button>` : ""}
+                    <button class="mini-btn" data-nav-share="${w.id}" title="Copy shareable spot code">📋 CODE</button>
                     <button class="mini-btn" data-nav-del="${w.id}">✕</button>
                   </div>
                 </div>
@@ -515,7 +702,7 @@ export function updateNav(container, state) {
               </div>`;
             })
             .join("")
-        : `<div class="muted" style="font-size:0.82rem;">Click <strong>📍 CAPTURE LIVE X/Y/Z</strong> to save your current spot, then click <strong>🧭 NAVIGATE</strong> to guide yourself back with the live arrow!</div>`;
+        : `<div class="muted" style="font-size:0.82rem;">Click <strong>📍 CAPTURE LIVE X/Y/Z</strong> to save your current spot, or <strong>📥 IMPORT CODE</strong> to paste a squadmate's spot!</div>`;
     }
   }
 }

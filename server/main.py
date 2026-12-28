@@ -34,6 +34,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .astro import compute_local_solar_time
 from .demo_sim import DemoSimulator
 from .displayinfo_reader import DisplayInfoReader
 from .grpc_telemetry import SCGrpcTelemetryClient
@@ -94,6 +95,7 @@ from .storage import (
     save_emotes,
     save_settings,
     save_sound_clip,
+    upsert_death_marker,
 )
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
@@ -283,10 +285,25 @@ def build_state_payload() -> Dict[str, Any]:
     if isinstance(nd, dict) and any(v is not None for v in nd.values()):
         displayinfo_reader.ingest_native_debug(nd)
     srv_snap = displayinfo_reader.snapshot()
+    srv_metrics = srv_snap.get("metrics") or {}
+    # Snapshot last known OCR X/Y/Z and check for DEAD/DOWNED -> auto-save Last Known Death Marker (T1-C)
+    _track_death_and_xyz(telemetry, log_snap, srv_metrics)
+    loc_for_astro = (
+        (telemetry.get("character") or {}).get("location")
+        or srv_metrics.get("planet")
+        or log_snap.get("last_zone")
+        or ""
+    )
+    astro_snap = compute_local_solar_time(
+        loc_for_astro,
+        pos_x=srv_metrics.get("pos_x"),
+        pos_y=srv_metrics.get("pos_y"),
+    )
 
     return {
         "type": "state",
         "telemetry": telemetry,
+        "astro": astro_snap,
         "log": log_snap,
         "grpc": grpc_client.status_dict(),
         "mining_overlay": mining_bridge.snapshot(),
@@ -317,6 +334,45 @@ _last_auto_profile_event: Optional[Dict[str, Any]] = None
 _pending_ctx_name: str = ""
 _pending_ctx_since: float = 0.0
 _last_applied_ctx: str = ""
+_last_known_xyz: Dict[str, Any] = {}
+_last_death_saved_ts: float = 0.0
+_last_log_deaths: int = -1
+
+
+def _track_death_and_xyz(telem: Dict[str, Any], log_snap: Dict[str, Any], srv_metrics: Dict[str, Any]) -> None:
+    global _last_death_saved_ts, _last_log_deaths
+    now = time.time()
+    if srv_metrics.get("pos_x") is not None and srv_metrics.get("pos_y") is not None and srv_metrics.get("pos_z") is not None:
+        _last_known_xyz.update({
+            "x": srv_metrics["pos_x"],
+            "y": srv_metrics["pos_y"],
+            "z": srv_metrics["pos_z"],
+            "zone": srv_metrics.get("location") or srv_metrics.get("planet") or "",
+            "ts": now,
+        })
+
+    deaths_now = int(log_snap.get("deaths") or 0)
+    if _last_log_deaths < 0:
+        _last_log_deaths = deaths_now
+    log_died = deaths_now > _last_log_deaths
+    _last_log_deaths = deaths_now
+
+    evs = telem.get("events") or []
+    telem_died = any(ev in ("DEAD", "DOWNED") for ev in evs)
+
+    if (telem_died or log_died) and (now - _last_death_saved_ts) > 15.0:
+        _last_death_saved_ts = now
+        char = telem.get("character") or {}
+        loc = char.get("location") or log_snap.get("last_zone") or _last_known_xyz.get("zone") or "Unknown Location"
+        fresh_xyz = (now - float(_last_known_xyz.get("ts") or 0)) < 300.0 and "x" in _last_known_xyz
+        upsert_death_marker(
+            location=loc,
+            zone=_last_known_xyz.get("zone") or log_snap.get("last_zone") or "",
+            x=_last_known_xyz["x"] if fresh_xyz else None,
+            y=_last_known_xyz["y"] if fresh_xyz else None,
+            z=_last_known_xyz["z"] if fresh_xyz else None,
+        )
+        logger.info("Saved Last Known Death marker at %s (exact_xyz=%s)", loc, fresh_xyz)
 
 
 def _resolve_activity_context(telem: Dict[str, Any]) -> str:

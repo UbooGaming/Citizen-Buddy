@@ -14,6 +14,7 @@ let browserVoiceActive = false;
 let voiceListening = false;
 let nativeVoiceActive = false;
 let lastNativeVoiceTs = 0;
+let lastNativeClientCmdTs = 0;
 let activeMicStream = null;
 let onVoiceHeardCb = null;
 let onVoiceStatusCb = null;
@@ -273,6 +274,8 @@ const VOICE_COMMANDS = [
   { match: ["salute"], type: "emote", cmd: "/salute", reply: "Saluting" },
   { match: ["wave"], type: "emote", cmd: "/wave", reply: "Waving" },
   { match: ["dance"], type: "emote", cmd: "/dance", reply: "Dancing" },
+  { match: ["guide me to my body", "navigate to my body", "find my body", "last death"], type: "client_cmd", id: "nav_death", reply: "" },
+  { match: ["what time is it here", "local time", "when is sunrise", "when is sunset"], type: "client_cmd", id: "speak_astro", reply: "" },
 ];
 
 function _escRegex(s) {
@@ -313,7 +316,7 @@ export function setVoiceCallbacks({ onHeard, onStatus } = {}) {
   onVoiceStatusCb = onStatus || null;
 }
 
-export function syncNativeVoiceState(vc, settings, toastFn) {
+export function syncNativeVoiceState(vc, settings, toastFn, onClientCmd = null) {
   if (!vc || typeof vc !== "object") return;
   const listening = !!vc.listening;
   // Always sync across all open windows & tablets when native voice turns ON or OFF (N5)
@@ -331,13 +334,21 @@ export function syncNativeVoiceState(vc, settings, toastFn) {
       }
     }
   }
+  if (vc.last_client_cmd_ts && vc.last_client_cmd_ts !== lastNativeClientCmdTs) {
+    if (lastNativeClientCmdTs !== 0 && vc.last_client_cmd && typeof onClientCmd === "function") {
+      onClientCmd(vc.last_client_cmd);
+    }
+    lastNativeClientCmdTs = vc.last_client_cmd_ts;
+  }
   if (vc.last_ts && vc.last_ts !== lastNativeVoiceTs) {
     if (lastNativeVoiceTs !== 0 && vc.last_heard) {
       const confPct = vc.last_confidence ? ` (${Math.round(vc.last_confidence * 100)}%)` : "";
       if (onVoiceHeardCb) onVoiceHeardCb(vc.last_heard, { reply: vc.last_reply || "Executed" });
-      if (toastFn) toastFn(`🎙 "${vc.last_heard}" → ${vc.last_reply || "Executed"}${confPct}`);
-      if (settings && settings.voice_alerts && vc.last_reply) {
-        speakCoPilot(vc.last_reply, settings.voice_volume ?? 0.8);
+      if (vc.last_reply) {
+        if (toastFn) toastFn(`🎙 "${vc.last_heard}" → ${vc.last_reply}${confPct}`);
+        if (settings && settings.voice_alerts) {
+          speakCoPilot(vc.last_reply, settings.voice_volume ?? 0.8);
+        }
       }
     }
     lastNativeVoiceTs = vc.last_ts;
@@ -423,6 +434,10 @@ export async function startVoiceControl(api, getSettings) {
     lastTriggerKey = trigKey;
     lastTriggerTs = now;
 
+    if (matched.type === "client_cmd") {
+      api.runVoiceClientCmd?.(matched.id);
+      return;
+    }
     if (curSettings.cockpit_lock) {
       api.toast(`Heard "${transcript}" — Cockpit is LOCKED`);
       return;

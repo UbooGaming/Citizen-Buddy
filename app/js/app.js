@@ -19,6 +19,7 @@ import {
   checkVoiceAndRefineryAlerts,
   isVoiceControlListening,
   setAudioOutputDevice,
+  speakCoPilot,
   startVoiceControl,
   stopVoiceControl,
   syncNativeVoiceState,
@@ -278,11 +279,35 @@ async function triggerAction(actionId, holdMs = 0) {
   }
 }
 
+function runVoiceClientCmd(cmdId) {
+  if (cmdId === "nav_death") {
+    setActiveTab("nav");
+    const res = panes.nav._startDeathNav?.();
+    if (res && res.spoken && settings.voice_alerts) {
+      speakCoPilot(res.spoken, settings.voice_volume ?? 0.8);
+    }
+  } else if (cmdId === "speak_astro") {
+    const a = lastLiveState && lastLiveState.astro;
+    if (a && a.known) {
+      const nextEvent = a.phase === "NIGHT" ? `Sunrise in ${a.sunrise_in}` : `Sunset in ${a.sunset_in}`;
+      const msg = `☀ ${a.body}: ${a.local_time} (${a.phase}) • ${nextEvent}`;
+      const spoken = `Local time on ${a.body} is ${a.local_time}, ${String(a.phase || "").toLowerCase()}. ${nextEvent}.`;
+      toast(msg);
+      speakCoPilot(spoken, settings.voice_volume ?? 0.8);
+    } else {
+      const msg = "☀ Local solar time is only available near a planet or moon.";
+      toast(msg);
+      speakCoPilot("Local solar time is not available in deep space.", settings.voice_volume ?? 0.8);
+    }
+  }
+}
+
 const api = {
   toast,
   undoToast,
   setActiveTab,
   triggerAction,
+  runVoiceClientCmd,
   updateSettings: updateSettingsRemote,
   openOnboarding: () => openOnboardingModal(1),
   getLastState: () => lastLiveState,
@@ -487,7 +512,7 @@ function handleStateUpdate(state) {
 
   // Co-Pilot Voice & Refinery Ready chime alerts + Windows Native Voice status sync
   checkVoiceAndRefineryAlerts(state, settings, toast);
-  syncNativeVoiceState(state.voice_control, settings, toast);
+  syncNativeVoiceState(state.voice_control, settings, toast, runVoiceClientCmd);
 
   // Optional Alpha 5.0 Discrete EventsFrame instant alerts (Spawn / Downed / Dead / Seat)
   if (settings.niche_event_toasts !== false && Array.isArray(t.events) && t.events.length) {
@@ -518,7 +543,10 @@ function handleStateUpdate(state) {
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
     setTxt("mh-source", t.source || "DEMO");
     setTxt("mh-ship", t.context_mode === "onfoot" ? "ON FOOT" : (s.name || "SHIP"));
-    setTxt("mh-loc", c.location || (log && log.last_zone) || "—");
+    const locStr = c.location || (log && log.last_zone) || "—";
+    const astro = state.astro || {};
+    const astroTag = astro.known ? ` • ${astro.phase === "NIGHT" ? "🌙" : "☀"} ${astro.local_time}` : "";
+    setTxt("mh-loc", `${locStr}${astroTag}`);
     setTxt("mh-speed", `${Math.round(s.speed || 0)} m/s`);
     setTxt("mh-shields", `${avgSh}%`);
     setTxt("mh-hull", `${Math.round(s.hull_pct ?? 100)}%`);
