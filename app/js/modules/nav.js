@@ -122,6 +122,37 @@ function decodeShareCode(raw) {
   return out;
 }
 
+function setGuidanceTarget(container, target, label) {
+  container._navTarget = target;
+  container.querySelector("#nav-stop-btn")?.classList.remove("hidden");
+  const labelEl = container.querySelector("#nav-target-label");
+  if (labelEl) labelEl.textContent = label;
+  const card = container.querySelector("#nav-target-card");
+  const titleEl = container.querySelector("#nav-target-title");
+  const metaEl = container.querySelector("#nav-target-meta");
+  if (card) card.classList.add("is-active");
+  if (titleEl) titleEl.textContent = target?.title || "Active target";
+  if (metaEl) {
+    const hasXYZ = target && typeof target.x === "number";
+    metaEl.textContent = hasXYZ
+      ? `XYZ ${Math.round(target.x).toLocaleString()}, ${Math.round(target.y).toLocaleString()}, ${Math.round(target.z).toLocaleString()} m${target.location ? ` • ${target.location}` : ""}`
+      : (target?.location || "Waiting for coordinates");
+  }
+}
+
+function clearGuidanceTarget(container) {
+  container._navTarget = null;
+  container.querySelector("#nav-stop-btn")?.classList.add("hidden");
+  const labelEl = container.querySelector("#nav-target-label");
+  if (labelEl) labelEl.textContent = "SELECT A SAVED SPOT OR PLACE TO START GUIDANCE";
+  const card = container.querySelector("#nav-target-card");
+  const titleEl = container.querySelector("#nav-target-title");
+  const metaEl = container.querySelector("#nav-target-meta");
+  if (card) card.classList.remove("is-active");
+  if (titleEl) titleEl.textContent = "No active target";
+  if (metaEl) metaEl.textContent = "Choose a saved spot, place, or death marker to lock guidance.";
+}
+
 export function mountNav(container, api) {
   const locOptions = Object.keys(QT_LOCATIONS)
     .map((k) => `<option value="${k}">${k}</option>`)
@@ -129,174 +160,72 @@ export function mountNav(container, api) {
   const driveOptions = QT_DRIVES.map((d) => `<option value="${d.speed}">${d.label}</option>`).join("");
 
   container.innerHTML = `
-    <div class="col" style="gap:10px;">
-      <!-- Top Requirement / Live GPS Status Bar -->
-      <div class="panel" style="padding:10px 14px;">
-        <div class="row" style="justify-content:space-between; align-items:center; gap:8px;">
-          <div class="row" style="gap:10px; align-items:center;">
+    <div class="nav-console">
+      <header class="nav-command">
+        <div class="nav-command-main">
+          <div class="nav-command-kicker">
+            <span class="nav-kicker-label">Navigation Computer</span>
             <span class="badge badge-demo" id="nav-gps-badge">REQUIRES r_DisplayInfo 2+</span>
-            <span class="mono muted" id="nav-live-xyz" style="font-size:0.78rem;">
-              Waiting for live Pos X / Y / Z from Star Citizen...
-            </span>
           </div>
-          <div class="row" style="gap:6px;">
-            <button class="btn btn-sm" id="nav-showloc-btn" title="On-demand /showlocation command (posts once in SC Global Chat and copies coordinates to clipboard)">📍 /showlocation</button>
-            <button class="btn btn-sm btn-ok" id="nav-enable-ocr">ENABLE LIVE OCR</button>
-          </div>
+          <div class="nav-live-xyz" id="nav-live-xyz">Waiting for live Pos X / Y / Z from Star Citizen...</div>
         </div>
-        <div class="muted" id="nav-req-banner" style="font-size:0.76rem; margin-top:6px;">
+        <div class="nav-command-actions">
+          <button class="btn btn-sm" id="nav-showloc-btn" title="On-demand /showlocation command (posts once in SC Global Chat and copies coordinates to clipboard)">/showlocation</button>
+          <button class="btn btn-sm btn-ok" id="nav-enable-ocr">ENABLE LIVE OCR</button>
+        </div>
+        <div class="nav-req-banner" id="nav-req-banner">
           <strong>Requires Display Info ON:</strong> In Star Citizen press <code>~</code> and type <code>r_DisplayInfo 2</code> (or <code>3</code>) so Citizen Buddy can read your live <strong>X / Y / Z</strong> position and guide you with the arrow.
+        </div>
+      </header>
+
+      <div class="nav-alert-row">
+        <div class="nav-target-card" id="nav-target-card">
+          <div class="nav-card-kicker">
+            <span class="nav-kicker-label">Active Target</span>
+            <span class="badge badge-demo" id="nav-target-badge">STANDBY</span>
+          </div>
+          <div class="nav-card-title" id="nav-target-title">No active target</div>
+          <div class="nav-card-meta" id="nav-target-meta">Choose a saved spot, place, or death marker to lock guidance.</div>
+        </div>
+        <div class="nav-death-card is-empty" id="nav-death-card">
+          <div class="nav-card-kicker">
+            <span class="nav-kicker-label">Last Known Death</span>
+            <span class="badge badge-off" id="nav-death-badge">NONE</span>
+          </div>
+          <div class="nav-card-title" id="nav-death-title">No death marker yet</div>
+          <div class="nav-card-meta" id="nav-death-meta">Citizen Buddy stores the last death location automatically when coordinates are available.</div>
+          <button class="btn btn-sm btn-danger hidden" id="nav-death-guide-btn">GUIDE TO DEATH MARKER</button>
         </div>
       </div>
 
-      <div class="grid-2" style="gap:12px; align-items:start;">
-        <!-- LEFT: Big Live Guidance Arrow & Distance HUD -->
-        <div class="col" style="gap:10px;">
-          <div class="panel">
-            <div class="panel-head">
-              <span class="panel-title">Live Guidance Compass</span>
-              <button class="btn btn-sm btn-danger hidden" id="nav-stop-btn">STOP NAV</button>
-            </div>
-
-            <div style="display:flex; flex-direction:column; align-items:center; gap:10px; padding:6px 0;">
-              <div class="kv-label" id="nav-target-label">SELECT A SAVED SPOT ON THE RIGHT TO START GUIDANCE</div>
-
-              <div class="nav3d-stage">
-                <div class="nav3d-ring">
-                  <svg viewBox="0 0 220 220" width="220" height="220" class="nav3d-grid-svg">
-                    <defs>
-                      <radialGradient id="navHoloBg" cx="50%" cy="45%" r="55%">
-                        <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.22" />
-                        <stop offset="65%" stop-color="#071322" stop-opacity="0.72" />
-                        <stop offset="100%" stop-color="#040a12" stop-opacity="0.96" />
-                      </radialGradient>
-                    </defs>
-                    <circle cx="110" cy="110" r="102" fill="url(#navHoloBg)" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="2" />
-                    <circle cx="110" cy="110" r="84" fill="none" stroke="var(--accent)" stroke-opacity="0.32" stroke-width="1.4" stroke-dasharray="5 5" />
-                    <ellipse cx="110" cy="110" rx="84" ry="30" fill="none" stroke="var(--accent)" stroke-opacity="0.22" stroke-width="1" />
-                    <ellipse cx="110" cy="110" rx="30" ry="84" fill="none" stroke="var(--accent)" stroke-opacity="0.18" stroke-width="1" />
-                    <circle cx="110" cy="110" r="42" fill="none" stroke="var(--panel-border)" stroke-width="1" />
-                    <text x="110" y="21" text-anchor="middle" fill="var(--accent)" font-size="11" font-weight="800" font-family="monospace">FWD</text>
-                    <text x="202" y="114" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">R</text>
-                    <text x="110" y="207" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">BACK</text>
-                    <text x="18" y="114" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">L</text>
-                  </svg>
-
-                  <!-- 3D Projected Shadow on the Radar Floor -->
-                  <div class="nav3d-shadow" id="nav-arrow-shadow"></div>
-
-                  <!-- True 3D Pitch + Yaw Faceted Holographic Arrow -->
-                  <div class="nav3d-arrow-wrap" id="nav-arrow-3d">
-                    <svg viewBox="0 0 140 160" width="136" height="156" class="nav3d-arrow-svg">
-                      <defs>
-                        <linearGradient id="facetLeft" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
-                          <stop offset="32%" stop-color="var(--accent)" stop-opacity="1" />
-                          <stop offset="100%" stop-color="#0f2942" stop-opacity="0.95" />
-                        </linearGradient>
-                        <linearGradient id="facetRight" x1="100%" y1="0%" x2="0%" y2="100%">
-                          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.92" />
-                          <stop offset="55%" stop-color="#0b1d30" stop-opacity="0.96" />
-                          <stop offset="100%" stop-color="#050d17" stop-opacity="1" />
-                        </linearGradient>
-                        <linearGradient id="facetBase" x1="0%" y1="0%" x2="0%" y2="100%">
-                          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.85" />
-                          <stop offset="100%" stop-color="#040910" stop-opacity="0.95" />
-                        </linearGradient>
-                      </defs>
-                      <!-- 3D Extruded Depth Sidewall -->
-                      <polygon points="70,18 118,136 70,114 22,136" transform="translate(0,10)" fill="rgba(4,10,18,0.88)" stroke="var(--accent)" stroke-opacity="0.45" stroke-width="1.2" />
-                      <!-- Left Illuminated Facet -->
-                      <polygon points="70,12 70,108 22,132" fill="url(#facetLeft)" stroke="rgba(255,255,255,0.85)" stroke-width="1.4" stroke-linejoin="round" />
-                      <!-- Right Shaded Facet -->
-                      <polygon points="70,12 118,132 70,108" fill="url(#facetRight)" stroke="var(--accent)" stroke-width="1.4" stroke-linejoin="round" />
-                      <!-- Tail Bevel -->
-                      <polygon points="70,108 118,132 70,122 22,132" fill="url(#facetBase)" stroke="rgba(255,255,255,0.4)" stroke-width="1" />
-                      <!-- Glowing Center Specular Spine -->
-                      <line x1="70" y1="14" x2="70" y2="108" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.9" />
-                      <!-- Core Pivot Jewel -->
-                      <circle cx="70" cy="84" r="7" fill="#07101c" stroke="#ffffff" stroke-width="2" />
-                      <circle cx="70" cy="84" r="3" fill="var(--accent)" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-
-              <div class="verdict-pill verdict-ok" id="nav-steer-pill" style="min-width:220px; font-size:1rem;">
-                READY FOR TARGET
-              </div>
-
-              <div class="grid-3" style="width:100%; gap:8px; margin-top:2px;">
-                <div class="list-item contract metric-tile">
-                  <div class="kv-label">DISTANCE</div>
-                  <div class="metric-val metric-val-ok" id="nav-dist-big">—</div>
-                </div>
-                <div class="list-item ship metric-tile">
-                  <div class="kv-label">VERTICAL</div>
-                  <div class="metric-val" id="nav-vert-big">—</div>
-                </div>
-                <div class="list-item metric-tile">
-                  <div class="kv-label">BEARING</div>
-                  <div class="metric-val metric-val-accent" id="nav-hdg-big">—</div>
-                </div>
-              </div>
-
-              <div class="mono muted" id="nav-om-callout" style="font-size:0.78rem; text-align:center; color:var(--accent); font-weight:700;"></div>
-              <div class="mono muted" id="nav-sub-hint" style="font-size:0.74rem; text-align:center;">
-                Fly forward at least 15 m after starting navigation so the arrow locks onto your ship's live direction.
-              </div>
+      <div class="nav-hero">
+        <section class="panel nav-map-panel">
+          <div class="panel-head">
+            <span class="panel-title">System Map</span>
+            <div class="chip-bar">
+              <button class="mini-btn active" data-map-sys="Stanton">STANTON</button>
+              <button class="mini-btn" data-map-sys="Pyro">PYRO</button>
+              <button class="mini-btn" data-map-sys="Nyx">NYX</button>
             </div>
           </div>
-
-          <!-- Local Solar Time, Sunrise & Sunset (T1-D) -->
-          <div class="panel" id="nav-astro-panel">
-            <div class="panel-head">
-              <span class="panel-title">☀ Local Solar Time &amp; Daylight</span>
-              <span class="badge badge-demo" id="nav-astro-phase">WAITING FOR BODY</span>
-            </div>
-            <div class="grid-3" style="gap:8px;">
-              <div class="list-item ship metric-tile">
-                <div class="kv-label" id="nav-astro-body">LOCAL TIME</div>
-                <div class="metric-val metric-val-accent" id="nav-astro-time">—</div>
-              </div>
-              <div class="list-item contract metric-tile">
-                <div class="kv-label">SUNRISE IN</div>
-                <div class="metric-val metric-val-ok" id="nav-astro-sunrise">—</div>
-              </div>
-              <div class="list-item metric-tile">
-                <div class="kv-label">SUNSET IN</div>
-                <div class="metric-val metric-val-warn" id="nav-astro-sunset">—</div>
-              </div>
-            </div>
-            <div class="section-note" id="nav-astro-note" style="margin-top:6px;">
-              Land on or orbit a Stanton, Pyro, or Nyx planet/moon for live local time &amp; sunrise/sunset countdowns.
-            </div>
+          <div class="nav-map-stage">
+            <svg id="nav-sys-map" viewBox="0 0 360 210" class="sys-map-svg" role="img" aria-label="Interactive 2D system map"></svg>
           </div>
-
-          <!-- T3-A: 2D Interactive System Map (Stanton / Pyro / Nyx) -->
-          <div class="panel">
-            <div class="panel-head">
-              <span class="panel-title">🗺 2D System Map</span>
-              <div class="chip-bar">
-                <button class="mini-btn active" data-map-sys="Stanton">STANTON</button>
-                <button class="mini-btn" data-map-sys="Pyro">PYRO</button>
-                <button class="mini-btn" data-map-sys="Nyx">NYX</button>
-              </div>
-            </div>
-            <svg id="nav-sys-map" viewBox="0 0 360 210" class="sys-map-svg"></svg>
-            <div class="section-note" id="nav-map-legend" style="margin-top:4px;">
-              Tap any planet, moon, or station to inspect spots, services &amp; QT estimate • 🟢 Live • ☀/🌙 Daylight • ☠ Death • 📍 Spots
-            </div>
-            <div id="nav-map-inspector" class="list-item ship hidden" style="margin-top:6px; font-size:0.78rem;"></div>
+          <div class="nav-map-legend" id="nav-map-legend">
+            <span class="nav-legend-item"><span class="nav-legend-dot live"></span>Live body</span>
+            <span class="nav-legend-item"><span class="nav-legend-dot"></span>Daylight</span>
+            <span class="nav-legend-item"><span class="nav-legend-dot death"></span>Death</span>
+            <span class="nav-legend-item"><span class="nav-legend-dot spot"></span>Saved spots</span>
+            <span class="section-note">Tap a planet, moon, or station to inspect spots, services, and QT estimate.</span>
           </div>
+          <div id="nav-map-inspector" class="list-item ship hidden nav-map-inspector"></div>
 
-          <!-- Quantum Route & Jump Estimator -->
-          <div class="panel">
+          <div class="nav-qt-block">
             <div class="panel-head">
-              <span class="panel-title">Quantum Route &amp; Jump Estimator</span>
+              <span class="panel-title">Quantum Route</span>
               <span class="panel-sub">STANTON &amp; PYRO</span>
             </div>
-            <div class="grid-2" style="gap:8px;">
+            <div class="nav-qt-grid">
               <div>
                 <div class="kv-label">From</div>
                 <select class="select" id="nav-qt-from">${locOptions}</select>
@@ -306,90 +235,199 @@ export function mountNav(container, api) {
                 <select class="select" id="nav-qt-to">${locOptions}</select>
               </div>
             </div>
-            <div class="row" style="gap:8px; margin-top:6px; align-items:flex-end;">
-              <div style="flex:1;">
+            <div class="row" style="gap:8px; align-items:flex-end; flex-wrap:wrap;">
+              <div style="flex:1; min-width:180px;">
                 <div class="kv-label">Quantum Drive Class</div>
                 <select class="select" id="nav-qt-drive">${driveOptions}</select>
               </div>
               <div class="verdict-pill verdict-ok" id="nav-qt-result" style="min-width:170px;">0.0 Mkm • 0s</div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <!-- RIGHT: Save Current Spot & Waypoints List -->
-        <div class="panel">
-          <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
-            <span class="panel-title">Saved Spots, Mining Rocks &amp; Squad</span>
-            <div class="row" style="gap:6px;">
-              <button class="btn btn-sm" id="nav-import-toggle" title="Import a shared spot code">📥 IMPORT CODE</button>
-              <button class="btn btn-sm" id="nav-capture-xyz">📍 CAPTURE LIVE X/Y/Z</button>
+        <section class="panel nav-hud-panel">
+          <div class="panel-head">
+            <span class="panel-title">Guidance HUD</span>
+            <button class="btn btn-sm btn-danger hidden" id="nav-stop-btn">STOP NAV</button>
+          </div>
+
+          <div class="nav-hud-target" id="nav-target-label">SELECT A SAVED SPOT OR PLACE TO START GUIDANCE</div>
+
+          <div class="nav3d-stage" style="margin:0 auto;">
+            <div class="nav3d-ring">
+              <svg viewBox="0 0 220 220" width="220" height="220" class="nav3d-grid-svg">
+                <defs>
+                  <radialGradient id="navHoloBg" cx="50%" cy="45%" r="55%">
+                    <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.22" />
+                    <stop offset="65%" stop-color="#071322" stop-opacity="0.72" />
+                    <stop offset="100%" stop-color="#040a12" stop-opacity="0.96" />
+                  </radialGradient>
+                </defs>
+                <circle cx="110" cy="110" r="102" fill="url(#navHoloBg)" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="2" />
+                <circle cx="110" cy="110" r="84" fill="none" stroke="var(--accent)" stroke-opacity="0.32" stroke-width="1.4" stroke-dasharray="5 5" />
+                <ellipse cx="110" cy="110" rx="84" ry="30" fill="none" stroke="var(--accent)" stroke-opacity="0.22" stroke-width="1" />
+                <ellipse cx="110" cy="110" rx="30" ry="84" fill="none" stroke="var(--accent)" stroke-opacity="0.18" stroke-width="1" />
+                <circle cx="110" cy="110" r="42" fill="none" stroke="var(--panel-border)" stroke-width="1" />
+                <text x="110" y="21" text-anchor="middle" fill="var(--accent)" font-size="11" font-weight="800" font-family="monospace">FWD</text>
+                <text x="202" y="114" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">R</text>
+                <text x="110" y="207" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">BACK</text>
+                <text x="18" y="114" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">L</text>
+              </svg>
+              <div class="nav3d-shadow" id="nav-arrow-shadow"></div>
+              <div class="nav3d-arrow-wrap" id="nav-arrow-3d">
+                <svg viewBox="0 0 140 160" width="136" height="156" class="nav3d-arrow-svg">
+                  <defs>
+                    <linearGradient id="facetLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+                      <stop offset="32%" stop-color="var(--accent)" stop-opacity="1" />
+                      <stop offset="100%" stop-color="#0f2942" stop-opacity="0.95" />
+                    </linearGradient>
+                    <linearGradient id="facetRight" x1="100%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.92" />
+                      <stop offset="55%" stop-color="#0b1d30" stop-opacity="0.96" />
+                      <stop offset="100%" stop-color="#050d17" stop-opacity="1" />
+                    </linearGradient>
+                    <linearGradient id="facetBase" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.85" />
+                      <stop offset="100%" stop-color="#040910" stop-opacity="0.95" />
+                    </linearGradient>
+                  </defs>
+                  <polygon points="70,18 118,136 70,114 22,136" transform="translate(0,10)" fill="rgba(4,10,18,0.88)" stroke="var(--accent)" stroke-opacity="0.45" stroke-width="1.2" />
+                  <polygon points="70,12 70,108 22,132" fill="url(#facetLeft)" stroke="rgba(255,255,255,0.85)" stroke-width="1.4" stroke-linejoin="round" />
+                  <polygon points="70,12 118,132 70,108" fill="url(#facetRight)" stroke="var(--accent)" stroke-width="1.4" stroke-linejoin="round" />
+                  <polygon points="70,108 118,132 70,122 22,132" fill="url(#facetBase)" stroke="rgba(255,255,255,0.4)" stroke-width="1" />
+                  <line x1="70" y1="14" x2="70" y2="108" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.9" />
+                  <circle cx="70" cy="84" r="7" fill="#07101c" stroke="#ffffff" stroke-width="2" />
+                  <circle cx="70" cy="84" r="3" fill="var(--accent)" />
+                </svg>
+              </div>
             </div>
           </div>
 
-          <div class="row hidden" id="nav-import-row" style="gap:6px; margin-bottom:8px; padding:8px; border:1px solid var(--accent); border-radius:6px; background:rgba(56,189,248,0.08);">
-            <input class="input mono" id="nav-import-input" placeholder="Paste CBWP1:... share code here" style="flex:1; font-size:0.78rem;" />
-            <button class="btn btn-sm btn-ok" id="nav-import-go">IMPORT</button>
-            <button class="mini-btn" id="nav-import-cancel">✕</button>
+          <div class="verdict-pill verdict-ok" id="nav-steer-pill" style="min-width:220px; font-size:1rem; align-self:center;">
+            READY FOR TARGET
           </div>
 
-          <div class="row" style="gap:6px;">
-            <select class="select" id="nav-wp-kind" style="width:130px;">
+          <div class="nav-metric-row">
+            <div class="nav-metric">
+              <div class="kv-label">DISTANCE</div>
+              <div class="metric-val metric-val-ok" id="nav-dist-big">—</div>
+            </div>
+            <div class="nav-metric">
+              <div class="kv-label">VERTICAL</div>
+              <div class="metric-val" id="nav-vert-big">—</div>
+            </div>
+            <div class="nav-metric">
+              <div class="kv-label">BEARING</div>
+              <div class="metric-val metric-val-accent" id="nav-hdg-big">—</div>
+            </div>
+          </div>
+
+          <div class="mono muted" id="nav-om-callout" style="font-size:0.78rem; text-align:center; color:var(--accent); font-weight:700;"></div>
+          <div class="mono muted" id="nav-sub-hint" style="font-size:0.74rem; text-align:center;">
+            Fly forward at least 15 m after starting navigation so the arrow locks onto your ship's live direction.
+          </div>
+
+          <div class="panel-head" id="nav-astro-panel">
+            <span class="panel-title">Local Solar Time</span>
+            <span class="badge badge-demo" id="nav-astro-phase">WAITING FOR BODY</span>
+          </div>
+          <div class="nav-astro-strip">
+            <div class="nav-metric">
+              <div class="kv-label" id="nav-astro-body">LOCAL TIME</div>
+              <div class="metric-val metric-val-accent" id="nav-astro-time">—</div>
+            </div>
+            <div class="nav-metric">
+              <div class="kv-label">SUNRISE IN</div>
+              <div class="metric-val metric-val-ok" id="nav-astro-sunrise">—</div>
+            </div>
+            <div class="nav-metric">
+              <div class="kv-label">SUNSET IN</div>
+              <div class="metric-val metric-val-warn" id="nav-astro-sunset">—</div>
+            </div>
+          </div>
+          <div class="section-note" id="nav-astro-note">
+            Land on or orbit a Stanton, Pyro, or Nyx planet/moon for live local time &amp; sunrise/sunset countdowns.
+          </div>
+        </section>
+      </div>
+
+      <div class="nav-work-tabs chip-bar" id="nav-work-tabs">
+        <button class="mini-btn active" data-nav-work="spots">SAVED SPOTS</button>
+        <button class="mini-btn" data-nav-work="places">PLACES &amp; POIs</button>
+      </div>
+
+      <div class="nav-workspace">
+        <section class="panel nav-work-pane is-active" id="nav-spots-pane" data-nav-pane="spots">
+          <div class="panel-head">
+            <span class="panel-title">Saved Spots</span>
+            <div class="row" style="gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-sm" id="nav-import-toggle" title="Import a shared spot code">IMPORT CODE</button>
+              <button class="btn btn-sm" id="nav-capture-xyz">CAPTURE LIVE X/Y/Z</button>
+            </div>
+          </div>
+
+          <div class="nav-import-row hidden" id="nav-import-row">
+            <input class="input mono" id="nav-import-input" placeholder="Paste CBWP1:... share code here" style="flex:1;" />
+            <button class="btn btn-sm btn-ok" id="nav-import-go">IMPORT</button>
+            <button class="mini-btn" id="nav-import-cancel" title="Cancel import">✕</button>
+          </div>
+
+          <div class="nav-save-grid">
+            <select class="select" id="nav-wp-kind">
               <option value="mining">Mining Spot</option>
               <option value="waypoint">Waypoint</option>
               <option value="squad">Squadmate</option>
               <option value="medical">Medical / Rescue</option>
             </select>
-            <input class="input" id="nav-wp-title" placeholder="Spot Name (e.g. Quant Rock, Wreck, Cave)" style="flex:1;" />
+            <input class="input" id="nav-wp-title" placeholder="Spot Name (e.g. Quant Rock, Wreck, Cave)" />
           </div>
-          <div class="row" style="gap:6px; margin-top:6px;">
-            <input class="input" id="nav-wp-x" type="number" step="any" placeholder="X (m)" style="flex:1;" />
-            <input class="input" id="nav-wp-y" type="number" step="any" placeholder="Y (m)" style="flex:1;" />
-            <input class="input" id="nav-wp-z" type="number" step="any" placeholder="Z (m)" style="flex:1;" />
+          <div class="nav-xyz-grid">
+            <input class="input" id="nav-wp-x" type="number" step="any" placeholder="X (m)" />
+            <input class="input" id="nav-wp-y" type="number" step="any" placeholder="Y (m)" />
+            <input class="input" id="nav-wp-z" type="number" step="any" placeholder="Z (m)" />
           </div>
-          <div class="row" style="gap:6px; margin-top:6px;">
-            <input class="input" id="nav-wp-loc" placeholder="Zone / Moon" style="flex:1;" />
-            <input class="input" id="nav-wp-notes" placeholder="Notes (ore %, ship, callsign...)" style="flex:1.2;" />
+          <div class="nav-note-grid">
+            <input class="input" id="nav-wp-loc" placeholder="Zone / Moon" />
+            <input class="input" id="nav-wp-notes" placeholder="Notes (ore %, ship, callsign...)" />
             <button class="btn btn-ok" id="nav-wp-save">+ SAVE</button>
           </div>
 
-          <div class="chip-bar" id="nav-wp-filters" style="margin-top:8px;">
+          <div class="chip-bar" id="nav-wp-filters">
             ${[
               ["all", "ALL"],
-              ["death", "☠ DEATH"],
-              ["mining", "⛏ MINING"],
-              ["waypoint", "📍 WAYPOINT"],
-              ["squad", "👥 SQUAD"],
-              ["medical", "✚ MEDICAL"],
+              ["death", "DEATH"],
+              ["mining", "MINING"],
+              ["waypoint", "WAYPOINT"],
+              ["squad", "SQUAD"],
+              ["medical", "MEDICAL"],
             ].map(([k, lbl], i) => `<button class="mini-btn ${i === 0 ? "active" : ""}" data-wp-filter="${k}">${lbl}</button>`).join("")}
           </div>
 
-          <div class="scroll-list" id="nav-wp-list" style="max-height:390px; margin-top:8px;"></div>
-        </div>
-      </div>
+          <div class="scroll-list" id="nav-wp-list"></div>
+        </section>
 
-      <!-- P1-1: Searchable Places & POIs Database (VerseGuide-style, 100% local, zero injection) -->
-      <div class="panel" id="nav-places-panel">
-        <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
-          <span class="panel-title">🌍 Places, Outposts, Caves &amp; POIs</span>
-          <span class="panel-sub" id="nav-places-count">Loading...</span>
-        </div>
-        <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
-          <input class="input" id="nav-place-search" placeholder="Search place, moon, cave, wreck, or service (e.g. Daymar, Refinery, Cave, Grim HEX)..." style="flex:1; min-width:220px;" />
-        </div>
-        <div class="chip-bar" style="margin-top:6px;" id="nav-place-chips">
-          ${[
-            ["all", "ALL"],
-            ["saved", "★ BOOKMARKS"],
-            ["city", "CITIES"],
-            ["station", "STATIONS"],
-            ["lagrange", "LAGRANGE"],
-            ["outpost", "OUTPOSTS"],
-            ["cave", "CAVES"],
-            ["wreck", "WRECKS"],
-            ["poi", "POIs"],
-          ].map(([k, lbl], i) => `<button class="mini-btn ${i === 0 ? "active" : ""}" data-place-type="${k}">${lbl}</button>`).join("")}
-        </div>
-        <div class="grid-2" id="nav-places-list" style="gap:8px; margin-top:8px; max-height:320px; overflow-y:auto;"></div>
+        <section class="panel nav-work-pane" id="nav-places-panel" data-nav-pane="places">
+          <div class="panel-head">
+            <span class="panel-title">Places, Outposts, Caves &amp; POIs</span>
+            <span class="panel-sub" id="nav-places-count">Loading...</span>
+          </div>
+          <input class="input" id="nav-place-search" placeholder="Search place, moon, cave, wreck, or service (e.g. Daymar, Refinery, Cave, Grim HEX)..." />
+          <div class="chip-bar" id="nav-place-chips">
+            ${[
+              ["all", "ALL"],
+              ["saved", "BOOKMARKS"],
+              ["city", "CITIES"],
+              ["station", "STATIONS"],
+              ["lagrange", "LAGRANGE"],
+              ["outpost", "OUTPOSTS"],
+              ["cave", "CAVES"],
+              ["wreck", "WRECKS"],
+              ["poi", "POIs"],
+            ].map(([k, lbl], i) => `<button class="mini-btn ${i === 0 ? "active" : ""}" data-place-type="${k}">${lbl}</button>`).join("")}
+          </div>
+          <div class="nav-places-list" id="nav-places-list"></div>
+        </section>
       </div>
     </div>
   `;
@@ -399,8 +437,8 @@ export function mountNav(container, api) {
   container._navTarget = null;
   container._waypoints = [];
   container._lastLiveLoc = "";
+  container._navWorkTab = "spots";
 
-  // QT Calculator
   const qtFrom = container.querySelector("#nav-qt-from");
   const qtTo = container.querySelector("#nav-qt-to");
   const qtDrive = container.querySelector("#nav-qt-drive");
@@ -424,7 +462,6 @@ export function mountNav(container, api) {
   [qtFrom, qtTo, qtDrive].forEach((el) => el?.addEventListener("change", calcQt));
   calcQt();
 
-  // T3-B / P0-3: On-demand /showlocation fallback (never auto-repeating; reads XYZ back from clipboard)
   container.querySelector("#nav-showloc-btn")?.addEventListener("click", async () => {
     if (api.getSettings?.().cockpit_lock) {
       api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
@@ -434,7 +471,7 @@ export function mountNav(container, api) {
       return;
     }
     const btn = container.querySelector("#nav-showloc-btn");
-    if (btn) { btn.disabled = true; btn.textContent = "⏳ Reading..."; }
+    if (btn) { btn.disabled = true; btn.textContent = "Reading..."; }
     try {
       const res = await fetch("/api/nav/showlocation", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
       if (res.found && typeof res.x === "number") {
@@ -456,11 +493,10 @@ export function mountNav(container, api) {
         api.toast(res.message || res.error || "No coordinates received");
       }
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = "📍 /showlocation"; }
+      if (btn) { btn.disabled = false; btn.textContent = "/showlocation"; }
     }
   });
 
-  // T3-A / P1-8: Interactive 2D System Map with moons, Lagrange nodes, daylight indicator & node inspector
   container._mapSys = "Stanton";
   container._selectedMapNode = null;
   container._placesDb = [];
@@ -489,26 +525,28 @@ export function mountNav(container, api) {
             const isBm = container._bookmarks.has(p.id);
             const links = (p.links || []).filter((u) => /^https?:\/\//i.test(u));
             return `
-              <div class="list-item ${p.type === "cave" || p.type === "wreck" ? "combat" : p.type === "lagrange" || p.type === "station" ? "ship" : "contract"}">
-                <div class="kv-row" style="gap:6px; align-items:flex-start;">
+              <div class="list-item nav-place-card ${p.type === "cave" || p.type === "wreck" ? "combat" : p.type === "lagrange" || p.type === "station" ? "ship" : "contract"}">
+                <div class="nav-place-top">
                   <div>
-                    <span class="badge badge-demo" style="margin-right:5px;">${escHtml((p.type || "poi").toUpperCase())}</span>
-                    <strong>${escHtml(p.name)}</strong>
-                    <div class="muted" style="font-size:0.74rem; margin-top:2px;">${escHtml(p.body ? `${p.body} • ${p.system}` : p.system)}</div>
+                    <div class="row" style="gap:8px; align-items:center; flex-wrap:wrap;">
+                      <span class="nav-type-pill">${escHtml((p.type || "poi").toUpperCase())}</span>
+                      <span class="nav-place-name">${escHtml(p.name)}</span>
+                    </div>
+                    <div class="nav-place-sub">${escHtml(p.body ? `${p.body} • ${p.system}` : p.system)}</div>
                   </div>
-                  <div class="row" style="gap:6px;">
+                  <div class="nav-place-actions">
                     <button class="mini-btn ${isBm ? "active" : ""}" data-place-bm="${escHtml(p.id)}" title="Bookmark place">${isBm ? "★" : "☆"}</button>
-                    ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-place-go="${escHtml(p.id)}">🧭 GUIDE ME</button>` : ""}
+                    ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-place-go="${escHtml(p.id)}">GUIDE ME</button>` : ""}
                   </div>
                 </div>
-                ${(p.services || []).length ? `<div class="chip-bar" style="margin-top:6px;">${p.services.map((sv) => `<span class="badge badge-info">${escHtml(sv)}</span>`).join("")}</div>` : ""}
+                ${(p.services || []).length ? `<div class="nav-service-row">${p.services.map((sv) => `<span class="nav-service-chip">${escHtml(sv)}</span>`).join("")}</div>` : ""}
                 ${p.notes ? `<div class="section-note" style="margin-top:6px;">${escHtml(p.notes)}</div>` : ""}
-                ${links.length ? `<div style="margin-top:5px;"><a href="${escHtml(links[0])}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; color:var(--accent);">↗ Reference Guide</a></div>` : ""}
+                ${links.length ? `<div style="margin-top:6px;"><a href="${escHtml(links[0])}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; color:var(--accent);">Reference Guide</a></div>` : ""}
               </div>
             `;
           })
           .join("")
-      : `<div class="muted" style="font-size:0.8rem;">No places matched your filter. Expand with <code>tools/build_locations.py</code>!</div>`;
+      : `<div class="nav-empty">No places matched your filter. Expand with <code>tools/build_locations.py</code>.</div>`;
   };
   container._renderPlacesList = renderPlacesList;
 
@@ -530,6 +568,16 @@ export function mountNav(container, api) {
     });
   });
 
+  container.querySelectorAll("[data-nav-work]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      container._navWorkTab = btn.dataset.navWork || "spots";
+      container.querySelectorAll("[data-nav-work]").forEach((b) => b.classList.toggle("active", b === btn));
+      container.querySelectorAll("[data-nav-pane]").forEach((pane) => {
+        pane.classList.toggle("is-active", pane.dataset.navPane === container._navWorkTab);
+      });
+    });
+  });
+
   const renderSysMap = (locStr = "", wps = [], astro = null) => {
     const svg = container.querySelector("#nav-sys-map");
     if (!svg) return;
@@ -537,13 +585,13 @@ export function mountNav(container, api) {
     const MAPS = {
       Stanton: [
         { name: "Stanton Star", keys: [], x: 180, y: 105, r: 9, col: "#ffb020", star: true },
-        { name: "Hurston", qt: "Stanton: Hurston (Lorville)", keys: ["hurston", "lorville", "arial", "aberdeen", "magda", "ita"], x: 228, y: 105, r: 6, col: "#d97706" },
-        { name: "HUR-L1", qt: "Stanton: HUR-L1 Green Glade", keys: ["hur-l1", "hur_l1"], x: 208, y: 92, r: 3.2, col: "#94a3b8", small: true },
-        { name: "Aberdeen", qt: "Stanton: Hurston (Lorville)", keys: ["aberdeen", "klescher"], x: 244, y: 95, r: 3.2, col: "#f59e0b", small: true },
-        { name: "Crusader", qt: "Stanton: Crusader (Orison)", keys: ["crusader", "orison", "seraphim"], x: 112, y: 95, r: 7, col: "#60a5fa" },
-        { name: "Daymar", qt: "Stanton: Crusader (Orison)", keys: ["daymar", "brio"], x: 96, y: 80, r: 3.4, col: "#fbbf24", small: true },
-        { name: "Yela", qt: "Stanton: Crusader (Orison)", keys: ["yela", "grim hex", "grimhex"], x: 94, y: 110, r: 3.4, col: "#93c5fd", small: true },
-        { name: "CRU-L1", qt: "Stanton: CRU-L1 Ambitious Dream", keys: ["cru-l1", "cru_l1"], x: 136, y: 88, r: 3.2, col: "#94a3b8", small: true },
+        { name: "Hurston", qt: "Stanton: Hurston (Lorville)", keys: ["hurston", "lorville", "arial", "aberdeen", "magda", "ita"], x: 232, y: 108, r: 6, col: "#d97706" },
+        { name: "HUR-L1", qt: "Stanton: HUR-L1 Green Glade", keys: ["hur-l1", "hur_l1"], x: 198, y: 78, r: 3.2, col: "#94a3b8", small: true },
+        { name: "Aberdeen", qt: "Stanton: Hurston (Lorville)", keys: ["aberdeen", "klescher"], x: 262, y: 86, r: 3.2, col: "#f59e0b", small: true },
+        { name: "Crusader", qt: "Stanton: Crusader (Orison)", keys: ["crusader", "orison", "seraphim"], x: 112, y: 100, r: 7, col: "#60a5fa" },
+        { name: "Daymar", qt: "Stanton: Crusader (Orison)", keys: ["daymar", "brio"], x: 74, y: 68, r: 3.4, col: "#fbbf24", small: true },
+        { name: "Yela", qt: "Stanton: Crusader (Orison)", keys: ["yela", "grim hex", "grimhex"], x: 74, y: 128, r: 3.4, col: "#93c5fd", small: true },
+        { name: "CRU-L1", qt: "Stanton: CRU-L1 Ambitious Dream", keys: ["cru-l1", "cru_l1"], x: 148, y: 72, r: 3.2, col: "#94a3b8", small: true },
         { name: "ArcCorp", qt: "Stanton: ArcCorp (Area18)", keys: ["arccorp", "area18", "area 18", "lyria", "wala", "baijini"], x: 245, y: 160, r: 6, col: "#f43f5e" },
         { name: "ARC-L1", qt: "Stanton: ARC-L1 Wide Forest", keys: ["arc-l1", "arc_l1"], x: 222, y: 146, r: 3.2, col: "#94a3b8", small: true },
         { name: "microTech", qt: "Stanton: microTech (New Babbage)", keys: ["microtech", "new babbage", "calliope", "clio", "euterpe", "tressler"], x: 264, y: 42, r: 6, col: "#38bdf8" },
@@ -576,31 +624,47 @@ export function mountNav(container, api) {
     const deathWp = (wps || []).find((w) => w.id === "wp_last_death") || (wps || []).find((w) => w.kind === "death");
     const deathTxt = (deathWp && (deathWp.location || deathWp.zone)) || "";
     const normalWps = (wps || []).filter((w) => w.kind !== "death");
+    const mapSig = `${sys}|${container._selectedMapNode || ""}|${locStr}|${deathTxt}|${astro && astro.known ? `${astro.phase}:${astro.body}` : ""}|${normalWps.map((w) => `${w.id}:${w.location || ""}:${w.zone || ""}`).join(",")}`;
+    if (container._lastMapSig === mapSig && svg.childNodes.length) return;
+    container._lastMapSig = mapSig;
 
+    const grid = [];
+    for (let x = 20; x < 360; x += 20) {
+      grid.push(`<line x1="${x}" y1="0" x2="${x}" y2="210" stroke="rgba(56,189,248,0.07)" />`);
+    }
+    for (let y = 15; y < 210; y += 20) {
+      grid.push(`<line x1="0" y1="${y}" x2="360" y2="${y}" stroke="rgba(56,189,248,0.07)" />`);
+    }
     const rings = [42, 82, 126]
-      .map((r) => `<circle cx="180" cy="105" r="${r}" fill="none" stroke="rgba(56,189,248,0.14)" stroke-dasharray="3 4" />`)
+      .map((r) => `<circle cx="180" cy="105" r="${r}" fill="none" stroke="rgba(56,189,248,0.18)" stroke-dasharray="3 4" />`)
       .join("");
+    const star = nodes.find((n) => n.star);
+    const starGlow = star
+      ? `<circle cx="${star.x}" cy="${star.y}" r="${star.r + 16}" fill="${star.col}" opacity="0.16" />
+         <circle cx="${star.x}" cy="${star.y}" r="${star.r + 8}" fill="${star.col}" opacity="0.22" />`
+      : "";
     const dots = nodes
       .map((n, idx) => {
         const isHere = !n.star && matchNode(locStr, n.keys);
         const isDeath = !n.star && matchNode(deathTxt, n.keys);
         const isSel = container._selectedMapNode === n.name;
         const spotCount = !n.star ? normalWps.filter((w) => matchNode(`${w.location || ""} ${w.zone || ""}`, n.keys)).length : 0;
-        const dayBadge = isHere && astro && astro.known ? (astro.phase === "NIGHT" ? "🌙" : "☀") : "";
+        const dayBadge = isHere && astro && astro.known ? (astro.phase === "NIGHT" ? "N" : "D") : "";
         return `
           <g data-map-node-idx="${idx}" style="cursor:${n.star ? "default" : "pointer"};">
+            ${n.star ? "" : `<circle cx="${n.x}" cy="${n.y}" r="${n.small ? 7 : 9}" fill="transparent" />`}
             ${isSel ? `<circle cx="${n.x}" cy="${n.y}" r="${n.r + 9}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="3 2" />` : ""}
             ${isHere ? `<circle cx="${n.x}" cy="${n.y}" r="${n.r + 6}" fill="none" stroke="#39d98a" stroke-width="2" />` : ""}
-            ${dayBadge ? `<text x="${n.x + n.r + 5}" y="${n.y + 4}" font-size="10">${dayBadge}</text>` : ""}
-            ${isDeath ? `<text x="${n.x + 10}" y="${n.y - 6}" fill="#ff4d6d" font-size="11" font-weight="800">☠</text>` : ""}
-            ${spotCount > 0 ? `<text x="${n.x - 14}" y="${n.y - 6}" fill="#38bdf8" font-size="10" font-weight="700">📍${spotCount > 1 ? spotCount : ""}</text>` : ""}
+            ${dayBadge ? `<text x="${n.x + n.r + 5}" y="${n.y + 4}" fill="#fde68a" font-size="8" font-family="monospace" font-weight="800">${dayBadge}</text>` : ""}
+            ${isDeath ? `<circle cx="${n.x + 10}" cy="${n.y - 8}" r="3.2" fill="#ff4d6d" />` : ""}
+            ${spotCount > 0 ? `<text x="${n.x - 14}" y="${n.y - 6}" fill="#38bdf8" font-size="9" font-weight="700">${spotCount}</text>` : ""}
             <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${n.col}" />
             <text x="${n.x}" y="${n.y + n.r + (n.small ? 9 : 11)}" text-anchor="middle" fill="${isHere ? "#39d98a" : (n.small ? "#94a3b8" : "#cbd5e1")}" font-size="${n.small ? 7.5 : 9}" font-family="monospace">${n.name}</text>
           </g>
         `;
       })
       .join("");
-    svg.innerHTML = rings + dots;
+    svg.innerHTML = `<rect width="360" height="210" fill="transparent" />${grid.join("")}${starGlow}${rings}${dots}`;
   };
   container._renderSysMap = renderSysMap;
 
@@ -632,10 +696,10 @@ export function mountNav(container, api) {
     insp.classList.remove("hidden");
     insp.innerHTML = `
       <div class="kv-row" style="margin-bottom:4px;">
-        <strong style="color:var(--accent);">🪐 ${escHtml(node.name)}</strong>
-        <button class="mini-btn" id="nav-map-insp-close">✕</button>
+        <strong style="color:var(--accent);">${escHtml(node.name)}</strong>
+        <button class="mini-btn" id="nav-map-insp-close" title="Close inspector">✕</button>
       </div>
-      ${qtText ? `<div class="mono" style="font-size:0.74rem; color:var(--ok); margin-bottom:4px;">⚡ ${escHtml(qtText)}</div>` : ""}
+      ${qtText ? `<div class="mono" style="font-size:0.74rem; color:var(--ok); margin-bottom:4px;">${escHtml(qtText)}</div>` : ""}
       <div class="muted" style="font-size:0.74rem;">
         <strong>Saved Spots (${spots.length}):</strong> ${spots.length ? spots.map((s) => escHtml(s.title)).join(", ") : "None"}
       </div>
@@ -645,9 +709,11 @@ export function mountNav(container, api) {
     `;
     insp.querySelector("#nav-map-insp-close")?.addEventListener("click", () => {
       container._selectedMapNode = null;
+      container._lastMapSig = "";
       insp.classList.add("hidden");
       renderSysMap(container._lastLiveLoc, container._waypoints, container._lastAstro);
     });
+    container._lastMapSig = "";
     renderSysMap(container._lastLiveLoc, container._waypoints, container._lastAstro);
   });
 
@@ -655,6 +721,7 @@ export function mountNav(container, api) {
     btn.addEventListener("click", () => {
       container._mapSys = btn.dataset.mapSys;
       container._selectedMapNode = null;
+      container._lastMapSig = "";
       container.querySelector("#nav-map-inspector")?.classList.add("hidden");
       container.querySelectorAll("[data-map-sys]").forEach((b) => b.classList.toggle("active", b === btn));
       renderSysMap(container._lastLiveLoc, container._waypoints, container._lastAstro);
@@ -674,9 +741,7 @@ export function mountNav(container, api) {
   });
 
   container.querySelector("#nav-stop-btn")?.addEventListener("click", () => {
-    container._navTarget = null;
-    container.querySelector("#nav-stop-btn")?.classList.add("hidden");
-    container.querySelector("#nav-target-label").textContent = "SELECT A SAVED SPOT ON THE RIGHT TO START GUIDANCE";
+    clearGuidanceTarget(container);
     container.querySelector("#nav-steer-pill").textContent = "READY FOR TARGET";
     container.querySelector("#nav-dist-big").textContent = "—";
     container.querySelector("#nav-vert-big").textContent = "—";
@@ -685,7 +750,16 @@ export function mountNav(container, api) {
     if (a3d) a3d.style.transform = "rotateX(28deg) rotateZ(0deg) translateZ(14px)";
     const sh = container.querySelector("#nav-arrow-shadow");
     if (sh) sh.style.transform = "rotateZ(0deg)";
+    const badge = container.querySelector("#nav-target-badge");
+    if (badge) {
+      badge.textContent = "STANDBY";
+      badge.className = "badge badge-demo";
+    }
     api.toast("Navigation stopped");
+  });
+
+  container.querySelector("#nav-death-guide-btn")?.addEventListener("click", () => {
+    container._startDeathNav?.();
   });
 
   container.querySelector("#nav-capture-xyz")?.addEventListener("click", () => {
@@ -741,9 +815,12 @@ export function mountNav(container, api) {
     }
     const hasXYZ = typeof wp.x === "number" && typeof wp.y === "number" && typeof wp.z === "number";
     if (hasXYZ) {
-      container._navTarget = wp;
-      container.querySelector("#nav-stop-btn")?.classList.remove("hidden");
-      container.querySelector("#nav-target-label").textContent = `GUIDING TO: ${wp.title.toUpperCase()}`;
+      setGuidanceTarget(container, wp, `GUIDING TO: ${wp.title.toUpperCase()}`);
+      const badge = container.querySelector("#nav-target-badge");
+      if (badge) {
+        badge.textContent = "LOCKED";
+        badge.className = "badge badge-live";
+      }
       api.toast(`☠ Guiding you to Last Known Death (${wp.location || "exact coordinates"})!`);
       return { ok: true, spoken: `Guiding you to your last known death at ${wp.location || "saved coordinates"}.` };
     }
@@ -752,7 +829,6 @@ export function mountNav(container, api) {
     return { ok: false, spoken: `Your last known death was at ${loc}. Exact coordinates were not captured.` };
   };
 
-  // T2-F: Saved Spot Share Code Import UI
   const impRow = container.querySelector("#nav-import-row");
   const impIn = container.querySelector("#nav-import-input");
   const doImportCode = async () => {
@@ -768,7 +844,7 @@ export function mountNav(container, api) {
       if (res.ok) {
         if (impIn) impIn.value = "";
         impRow?.classList.add("hidden");
-        api.toast(`📥 Imported spot "${payload.title}"!`);
+        api.toast(`Imported spot "${payload.title}"!`);
       } else {
         api.toast(res.error || "Could not save imported spot");
       }
@@ -844,10 +920,13 @@ export function mountNav(container, api) {
     if (placeGo) {
       const pl = (container._placesDb || []).find((p) => p.id === placeGo.dataset.placeGo);
       if (pl && typeof pl.x === "number") {
-        container._navTarget = { id: pl.id, title: pl.name, x: pl.x, y: pl.y, z: pl.z, location: pl.body };
-        container.querySelector("#nav-stop-btn")?.classList.remove("hidden");
-        container.querySelector("#nav-target-label").textContent = `GUIDING TO: ${pl.name.toUpperCase()}`;
-        api.toast(`🧭 Guiding to "${pl.name}"!`);
+        setGuidanceTarget(container, { id: pl.id, title: pl.name, x: pl.x, y: pl.y, z: pl.z, location: pl.body }, `GUIDING TO: ${pl.name.toUpperCase()}`);
+        const badge = container.querySelector("#nav-target-badge");
+        if (badge) {
+          badge.textContent = "LOCKED";
+          badge.className = "badge badge-live";
+        }
+        api.toast(`Guiding to "${pl.name}"!`);
       }
       return;
     }
@@ -858,7 +937,7 @@ export function mountNav(container, api) {
         const code = encodeShareCode(wp);
         try {
           await navigator.clipboard.writeText(code);
-          api.toast(`📋 Copied share code for "${wp.title}"!`);
+          api.toast(`Copied share code for "${wp.title}"!`);
         } catch {
           api.toast(`Share code: ${code}`);
         }
@@ -869,9 +948,12 @@ export function mountNav(container, api) {
     if (navBtn) {
       const wp = (container._waypoints || []).find((w) => w.id === navBtn.dataset.navGo);
       if (wp && typeof wp.x === "number") {
-        container._navTarget = wp;
-        container.querySelector("#nav-stop-btn")?.classList.remove("hidden");
-        container.querySelector("#nav-target-label").textContent = `GUIDING TO: ${wp.title.toUpperCase()}`;
+        setGuidanceTarget(container, wp, `GUIDING TO: ${wp.title.toUpperCase()}`);
+        const badge = container.querySelector("#nav-target-badge");
+        if (badge) {
+          badge.textContent = "LOCKED";
+          badge.className = "badge badge-live";
+        }
         api.toast(`Navigating to "${wp.title}"!`);
       }
       return;
@@ -942,7 +1024,6 @@ export function updateNav(container, state) {
     }
   }
 
-  // Update Big Live 3D Guidance Arrow (Yaw + Pitch) + Distance + Vertical + Bearing
   if (container._navTarget) {
     const tgt = container._navTarget;
     const arrow3d = container.querySelector("#nav-arrow-3d");
@@ -962,7 +1043,6 @@ export function updateNav(container, state) {
       const targetBearing = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
       const hasVec = container._moveHeadingDeg !== null;
       const arrowDeg = hasVec ? (targetBearing - container._moveHeadingDeg + 360) % 360 : targetBearing;
-      // 3D Pitch angle: climbs smoothly toward viewer when target is above, dips down when below
       const pitchAngle = Math.max(-42, Math.min(42, Math.atan2(dz, Math.max(1, horiz)) * 180 / Math.PI));
       const tiltX = Math.round(28 - pitchAngle * 0.85);
 
@@ -1017,7 +1097,6 @@ export function updateNav(container, state) {
     }
   }
 
-  // T1-D: Update Local Solar Time, Day/Night, Sunrise & Sunset
   const astro = state.astro || {};
   const aPhase = container.querySelector("#nav-astro-phase");
   const aBody = container.querySelector("#nav-astro-body");
@@ -1026,9 +1105,9 @@ export function updateNav(container, state) {
   const aSet = container.querySelector("#nav-astro-sunset");
   const aNote = container.querySelector("#nav-astro-note");
   if (astro.known) {
-    const phaseIcon = astro.phase === "DAY" ? "☀" : astro.phase === "NIGHT" ? "🌙" : astro.phase === "DAWN" ? "🌅" : "🌇";
+    const phaseIcon = astro.phase === "DAY" ? "DAY" : astro.phase === "NIGHT" ? "NIGHT" : astro.phase === "DAWN" ? "DAWN" : "DUSK";
     if (aPhase) {
-      aPhase.textContent = `${phaseIcon} ${astro.phase} • ${astro.body.toUpperCase()}`;
+      aPhase.textContent = `${phaseIcon} • ${astro.body.toUpperCase()}`;
       aPhase.className = `badge ${astro.phase === "DAY" ? "badge-live" : astro.phase === "NIGHT" ? "badge-off" : "badge-demo"}`;
     }
     if (aBody) aBody.textContent = `${astro.body.toUpperCase()} (${astro.system})`;
@@ -1052,11 +1131,39 @@ export function updateNav(container, state) {
     if (aNote) aNote.textContent = "Approach or land on a Stanton, Pyro, or Nyx planet/moon for live local solar time & sunrise/sunset countdowns.";
   }
 
-  // Render saved spots list
   const wps = state.waypoints || [];
   container._waypoints = wps;
   container._lastAstro = astro;
   container._renderSysMap?.(container._lastLiveLoc, wps, astro);
+
+  const deathWp = wps.find((w) => w.id === "wp_last_death") || wps.find((w) => w.kind === "death");
+  const deathCard = container.querySelector("#nav-death-card");
+  const deathTitle = container.querySelector("#nav-death-title");
+  const deathMeta = container.querySelector("#nav-death-meta");
+  const deathBadge = container.querySelector("#nav-death-badge");
+  const deathBtn = container.querySelector("#nav-death-guide-btn");
+  if (deathCard && deathTitle && deathMeta && deathBadge) {
+    if (!deathWp) {
+      deathCard.classList.add("is-empty");
+      deathTitle.textContent = "No death marker yet";
+      deathMeta.textContent = "Citizen Buddy stores the last death location automatically when coordinates are available.";
+      deathBadge.textContent = "NONE";
+      deathBadge.className = "badge badge-off";
+      deathBtn?.classList.add("hidden");
+    } else {
+      const hasXYZ = typeof deathWp.x === "number" && typeof deathWp.y === "number" && typeof deathWp.z === "number";
+      deathCard.classList.remove("is-empty");
+      deathTitle.textContent = deathWp.title || "Last Known Death";
+      deathMeta.textContent = [
+        deathWp.location || deathWp.zone || "Unknown location",
+        hasXYZ ? `XYZ ${Math.round(deathWp.x).toLocaleString()}, ${Math.round(deathWp.y).toLocaleString()}, ${Math.round(deathWp.z).toLocaleString()} m` : "Named place only",
+      ].join(" • ");
+      deathBadge.textContent = hasXYZ ? "EXACT SPOT" : "NAMED PLACE";
+      deathBadge.className = `badge ${hasXYZ ? "badge-live" : "badge-demo"}`;
+      deathBtn?.classList.toggle("hidden", !hasXYZ);
+    }
+  }
+
   const wpFilter = container._wpKindFilter || "all";
   const editingNoteId = container._editingNoteWpId || null;
   const visibleWps = wpFilter === "all" ? wps : wps.filter((w) => w.kind === wpFilter);
@@ -1064,7 +1171,7 @@ export function updateNav(container, state) {
   if (container._lastWpSig !== wpSig) {
     container._lastWpSig = wpSig;
     const list = container.querySelector("#nav-wp-list");
-    const kindTag = { death: "☠ LAST DEATH", waypoint: "📍 WAYPOINT", mining: "⛏ MINING", squad: "👥 SQUAD", medical: "✚ MEDICAL" };
+    const kindTag = { death: "LAST DEATH", waypoint: "WAYPOINT", mining: "MINING", squad: "SQUAD", medical: "MEDICAL" };
     if (list) {
       list.innerHTML = visibleWps.length
         ? visibleWps
@@ -1072,39 +1179,42 @@ export function updateNav(container, state) {
               const hasXYZ = typeof w.x === "number" && typeof w.y === "number" && typeof w.z === "number";
               const isDeath = w.kind === "death";
               const accBadge = isDeath
-                ? `<span class="badge ${hasXYZ ? "badge-live" : "badge-demo"}" style="margin-left:6px;">${hasXYZ ? "✓ EXACT SPOT" : "⚠ NAMED PLACE ONLY"}</span>`
+                ? `<span class="badge ${hasXYZ ? "badge-live" : "badge-demo"}">${hasXYZ ? "EXACT SPOT" : "NAMED PLACE ONLY"}</span>`
                 : "";
               const wid = escHtml(w.id);
               const isEditing = editingNoteId === w.id;
               return `
-              <div class="list-item ${isDeath ? "card-death" : (w.kind === "medical" ? "combat" : w.kind === "mining" ? "ship" : "")}">
-                <div class="kv-row" style="gap:6px; flex-wrap:wrap;">
+              <div class="list-item nav-spot-card ${isDeath ? "card-death" : (w.kind === "medical" ? "combat" : w.kind === "mining" ? "ship" : "")}">
+                <div class="nav-spot-top">
                   <div>
-                    <span class="badge ${isDeath ? "badge-off" : "badge-demo"}" style="margin-right:6px;">${kindTag[w.kind] || "SPOT"}</span>
-                    <strong>${escHtml(w.title)}</strong>${accBadge}
-                  </div>
-                  <div class="row" style="gap:6px;">
-                    ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-nav-go="${wid}">🧭 NAVIGATE</button>` : ""}
-                    <button class="mini-btn" data-nav-edit-note="${wid}" title="Edit note">✎</button>
-                    <button class="mini-btn" data-nav-share="${wid}" title="Copy shareable spot code">📋 CODE</button>
-                    <button class="mini-btn" data-nav-del="${wid}">✕</button>
+                    <div class="row" style="gap:8px; align-items:center; flex-wrap:wrap;">
+                      <span class="nav-type-pill">${kindTag[w.kind] || "SPOT"}</span>
+                      <span class="nav-spot-name">${escHtml(w.title)}</span>
+                      ${accBadge}
+                    </div>
+                    ${w.location ? `<div class="nav-spot-sub">${escHtml(w.location)}</div>` : ""}
+                    ${hasXYZ ? `<div class="nav-card-meta">XYZ ${Math.round(w.x).toLocaleString()}, ${Math.round(w.y).toLocaleString()}, ${Math.round(w.z).toLocaleString()} m</div>` : ""}
                   </div>
                 </div>
-                ${w.location ? `<div class="mono" style="font-size:0.74rem; color:var(--accent); margin-top:3px;">${escHtml(w.location)}</div>` : ""}
-                ${hasXYZ ? `<div class="mono muted" style="font-size:0.72rem;">XYZ: ${Math.round(w.x).toLocaleString()}, ${Math.round(w.y).toLocaleString()}, ${Math.round(w.z).toLocaleString()} m</div>` : ""}
+                <div class="nav-spot-actions">
+                  ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-nav-go="${wid}">NAVIGATE</button>` : ""}
+                  <button class="mini-btn" data-nav-edit-note="${wid}" title="Edit note">NOTE</button>
+                  <button class="mini-btn" data-nav-share="${wid}" title="Copy shareable spot code">CODE</button>
+                  <button class="mini-btn" data-nav-del="${wid}" title="Delete saved spot">✕</button>
+                </div>
                 ${
                   isEditing
-                    ? `<div class="row" style="gap:6px; margin-top:6px;">
-                         <input class="input" id="nav-inline-note-input" value="${escHtml(w.notes || "")}" placeholder="Add note (ore %, ship, callsign...)" style="flex:1;" />
+                    ? `<div class="row" style="gap:6px; margin-top:8px; flex-wrap:wrap;">
+                         <input class="input" id="nav-inline-note-input" value="${escHtml(w.notes || "")}" placeholder="Add note (ore %, ship, callsign...)" style="flex:1; min-width:160px;" />
                          <button class="btn btn-sm btn-ok" data-nav-save-note="${wid}">SAVE</button>
-                         <button class="mini-btn" data-nav-cancel-note="1">✕</button>
+                         <button class="mini-btn" data-nav-cancel-note="1" title="Cancel note edit">✕</button>
                        </div>`
-                    : (w.notes ? `<div class="muted" style="font-size:0.75rem; margin-top:2px;">${escHtml(w.notes)}</div>` : "")
+                    : (w.notes ? `<div class="muted" style="font-size:0.75rem; margin-top:6px;">${escHtml(w.notes)}</div>` : "")
                 }
               </div>`;
             })
             .join("")
-        : `<div class="muted" style="font-size:0.82rem;">${wpFilter === "all" ? 'Click <strong>📍 CAPTURE LIVE X/Y/Z</strong> to save your current spot, or <strong>📥 IMPORT CODE</strong> to paste a squadmate\'s spot!' : `No ${escHtml(wpFilter)} spots saved yet.`}</div>`;
+        : `<div class="nav-empty">${wpFilter === "all" ? "Capture live X/Y/Z to save your current spot, or import a squadmate share code." : `No ${escHtml(wpFilter)} spots saved yet.`}</div>`;
     }
   }
 }
