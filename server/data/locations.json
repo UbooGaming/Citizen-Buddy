@@ -1,0 +1,293 @@
+{
+  "schema_version": 1,
+  "patch": "5.0",
+  "source": "Citizen Buddy Original Starter Dataset (expand with tools/build_locations.py)",
+  "places": [
+    {
+      "id": "st_lorville",
+      "name": "Lorville",
+      "system": "Stanton",
+      "body": "Hurston",
+      "type": "city",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "TDD Trade", "Ship Dealer (New Deal)", "Hospital"],
+      "notes": "Hurston Dynamics capital city. Teasa Spaceport for ship retrieval.",
+      "links": ["https://verseguide.com"]
+    },
+    {
+      "id": "st_everus",
+      "name": "Everus Harbor",
+      "system": "Stanton",
+      "body": "Hurston",
+      "type": "station",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "Cargo Center", "Clinic", "Armor/Weapons"],
+      "notes": "Low-orbit station directly above Lorville.",
+      "links": []
+    },
+    {
+      "id": "st_hur_l1",
+      "name": "HUR-L1 Green Glade Station",
+      "system": "Stanton",
+      "body": "Hurston",
+      "type": "lagrange",
+      "x": null, "y": null, "z": null,
+      "services": ["Refinery", "ASOP", "Refuel/Repair", "Mining Shop", "Clinic"],
+      "notes": "Popular Stanton refinery hub with strong Quantanium/Bexalite yields.",
+      "links": []
+    },
+    {
+      "id": "st_klescher",
+      "name": "Klescher Rehabilitation Facility",
+      "system": "Stanton",
+      "body": "Aberdeen",
+      "type": "poi",
+      "x": null, "y": null, "z": null,
+      "services": ["Hand Mining", "Commissary"],
+      "notes": "Automated prison on Aberdeen. Escape route exits to surface.",
+      "links": []
+    },
+    {
+      "id": "st_aberdeen_cave",
+      "name": "HDMO-Dobbs / Aberdeen Deep Cave",
+      "system": "Stanton",
+      "body": "Aberdeen",
+      "type": "cave",
+      "x": null, "y": null, "z": null,
+      "services": ["FPS Mining (Hadanite / Janalite)"],
+      "notes": "High-temperature moon — bring Pembroke undersuit for surface/cave mining.",
+      "links": []
+    },
+    {
+      "id": "st_orison",
+      "name": "Orison",
+      "system": "Stanton",
+      "body": "Crusader",
+      "type": "city",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "TDD Trade", "Ship Dealer (Crusader Showroom)", "Hospital"],
+      "notes": "Floating cloud city on Crusader. Cousin Crow's for ship components.",
+      "links": ["https://verseguide.com"]
+    },
+    {
+      "id": "st_seraphim",
+      "name": "Seraphim Station",
+      "system": "Stanton",
+      "body": "Crusader",
+      "type": "station",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "Cargo Center", "Clinic", "Armor/Weapons"],
+      "notes": "Orbital station directly above Orison.",
+      "links": []
+    },
+    {
+      "id": "st_cru_l1",
+      "name": "CRU-L1 Ambitious Dream Station",
+      "system": "Stanton",
+      "body": "Crusader",
+      "type": "lagrange",
+      "x": null, "y": null, "z": null,
+      "services": ["Refinery", "ASOP", "Refuel/Repair", "Mining Shop", "Clinic"],
+      "notes": "Primary Aaron's Halo jump-off and refinery station.",
+      "links": []
+    },
+    {
+      "id": "st_grimhex",
+      "name": "Grim HEX",
+      "system": "Stanton",
+      "body": "Yela",
+      "type": "station",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "No-Questions Trade", "Clinic", "Ship Weapons"],
+      "notes": "Asteroid belt outpost around Yela. CrimeStat-friendly.",
+      "links": []
+    },
+    {
+      "id": "st_daymar_kudre_cave",
+      "name": "Kudre Ore Mine (Closed) — Daymar Cave",
+      "system": "Stanton",
+      "body": "Daymar",
+      "type": "cave",
+      "x": null, "y": null, "z": null,
+      "services": ["ROC / FPS Mining", "Bounty / Missing Person Missions"],
+      "notes": "Large ship-accessible cave entrance near Kudre Ore on Daymar.",
+      "links": []
+    },
+    {
+      "id": "st_daymar_javelin",
+      "name": "UEES Flyssa — Javelin Wreck",
+      "system": "Stanton",
+      "body": "Daymar",
+      "type": "wreck",
+      "x": null, "y": null, "z": null,
+      "services": ["Exploration", "Loot Boxes"],
+      "notes": "Iconic crashed Javelin destroyer in the Daymar desert.",
+      "links": []
+    },
+    {
+      "id": "st_daymar_brio",
+      "name": "Brio's Breaker Yard",
+      "system": "Stanton",
+      "body": "Daymar",
+      "type": "outpost",
+      "x": null, "y": null, "z": null,
+      "services": ["No-Questions Salvage/Cargo Trade"],
+      "notes": "High-risk salvage & illicit commodity sell point — scout before landing.",
+      "links": []
+    },
+    {
+      "id": "st_area18",
+      "name": "Area18",
+      "system": "Stanton",
+      "body": "ArcCorp",
+      "type": "city",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "TDD Trade", "Ship Dealer (Astro Armada)", "Hospital"],
+      "notes": "ArcCorp metropolis. CenterMass & Dumpers Depot in Plaza.",
+      "links": ["https://verseguide.com"]
+    },
+    {
+      "id": "st_baijini",
+      "name": "Baijini Point",
+      "system": "Stanton",
+      "body": "ArcCorp",
+      "type": "station",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "Cargo Center", "Clinic"],
+      "notes": "Orbital station directly above Area18.",
+      "links": []
+    },
+    {
+      "id": "st_arc_l1",
+      "name": "ARC-L1 Wide Forest Station",
+      "system": "Stanton",
+      "body": "ArcCorp",
+      "type": "lagrange",
+      "x": null, "y": null, "z": null,
+      "services": ["Refinery", "ASOP", "Refuel/Repair", "Mining Shop", "Clinic"],
+      "notes": "Fast refinery access for Lyria & Aaron's Halo miners.",
+      "links": []
+    },
+    {
+      "id": "st_new_babbage",
+      "name": "New Babbage",
+      "system": "Stanton",
+      "body": "microTech",
+      "type": "city",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "TDD Trade", "Commons Surface Garage", "Hospital"],
+      "notes": "microTech capital. Surface garage entrance right outside the Commons dome.",
+      "links": ["https://verseguide.com"]
+    },
+    {
+      "id": "st_port_tressler",
+      "name": "Port Tressler",
+      "system": "Stanton",
+      "body": "microTech",
+      "type": "station",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "Cargo Center", "Clinic"],
+      "notes": "Orbital station above New Babbage.",
+      "links": []
+    },
+    {
+      "id": "st_mic_l1",
+      "name": "MIC-L1 Shallow Frontier Station",
+      "system": "Stanton",
+      "body": "microTech",
+      "type": "lagrange",
+      "x": null, "y": null, "z": null,
+      "services": ["Refinery", "ASOP", "Refuel/Repair", "Mining Shop"],
+      "notes": "Northern Stanton refinery station.",
+      "links": []
+    },
+    {
+      "id": "st_smo18",
+      "name": "Shubin Mining Facility SMO-18",
+      "system": "Stanton",
+      "body": "microTech",
+      "type": "outpost",
+      "x": null, "y": null, "z": null,
+      "services": ["Vehicle Pad (Platinum Bay)", "Gold / Beryl Trade"],
+      "notes": "Popular Gold & Beryl pickup outpost on microTech.",
+      "links": []
+    },
+    {
+      "id": "st_ghost_hollow",
+      "name": "Ghost Hollow",
+      "system": "Stanton",
+      "body": "microTech",
+      "type": "wreck",
+      "x": null, "y": null, "z": null,
+      "services": ["PvP / Combat POI", "Reclaimer Wreck"],
+      "notes": "Crashed Aegis Reclaimer POI on microTech.",
+      "links": []
+    },
+    {
+      "id": "py_checkmate",
+      "name": "Checkmate Station",
+      "system": "Pyro",
+      "body": "Monox",
+      "type": "station",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refinery", "Refuel/Repair", "Clinic", "Contested Zone"],
+      "notes": "Major Pyro hub near Monox (PYR2-L4 / PYR1).",
+      "links": []
+    },
+    {
+      "id": "py_orbituary",
+      "name": "Orbituary",
+      "system": "Pyro",
+      "body": "Bloom",
+      "type": "station",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refinery", "Refuel/Repair", "Clinic", "Contested Zone"],
+      "notes": "Primary station orbiting Bloom (Pyro III).",
+      "links": []
+    },
+    {
+      "id": "py_starlight",
+      "name": "Starlight Service Station (PYR3-L1)",
+      "system": "Pyro",
+      "body": "Bloom",
+      "type": "lagrange",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "Refinery", "Trade"],
+      "notes": "Lagrange service station in Pyro III orbit.",
+      "links": []
+    },
+    {
+      "id": "py_ruin",
+      "name": "Ruin Station",
+      "system": "Pyro",
+      "body": "Terminus",
+      "type": "station",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "Clinic", "Contested Zone", "Trade"],
+      "notes": "Rough-and-tumble station orbiting Terminus (Pyro VI).",
+      "links": []
+    },
+    {
+      "id": "nyx_levski",
+      "name": "Levski",
+      "system": "Nyx",
+      "body": "Delamar",
+      "type": "city",
+      "x": null, "y": null, "z": null,
+      "services": ["ASOP", "Refuel/Repair", "Grand Barter Market", "Clinic"],
+      "notes": "Independent mining colony carved into the asteroid Delamar.",
+      "links": []
+    },
+    {
+      "id": "nyx_glaciem",
+      "name": "Glaciem Ring",
+      "system": "Nyx",
+      "body": "Nyx I",
+      "type": "poi",
+      "x": null, "y": null, "z": null,
+      "services": ["Asteroid Mining"],
+      "notes": "Dense icy asteroid belt in the Nyx system.",
+      "links": []
+    }
+  ]
+}

@@ -646,9 +646,11 @@ def delete_sound_clip(sound_id: str) -> List[Dict[str, Any]]:
 # --- Blueprints & Contract Rewards (T1-A / T1-B) ---
 
 BLUEPRINTS_USER_FILE = DATA_DIR / "blueprints_user.json"
+LOC_BOOKMARKS_FILE = DATA_DIR / "location_bookmarks.json"
 SERVER_DATA_DIR = Path(__file__).resolve().parent / "data"
 BLUEPRINTS_DB_FILE = SERVER_DATA_DIR / "blueprints.json"
 CONTRACT_REWARDS_DB_FILE = SERVER_DATA_DIR / "contract_rewards.json"
+LOCATIONS_DB_FILE = SERVER_DATA_DIR / "locations.json"
 
 DEFAULT_BLUEPRINTS_USER: Dict[str, Any] = {
     "owned": [],
@@ -721,4 +723,36 @@ def set_blueprint_owned(bp_id: str, owned: bool = True) -> Dict[str, Any]:
         owned_list.append(bp_id)
     cur["owned"] = owned_list
     BLUEPRINTS_USER_FILE.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+    return cur
+
+
+# --- Location / POI Database & User Bookmarks (P1-1) ---
+
+def load_locations_db() -> Dict[str, Any]:
+    if not LOCATIONS_DB_FILE.exists():
+        return {"schema_version": 1, "patch": "5.0", "places": []}
+    try:
+        data = json.loads(LOCATIONS_DB_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {"places": []}
+    except (OSError, json.JSONDecodeError):
+        return {"places": []}
+
+
+def load_location_bookmarks() -> List[str]:
+    if not LOC_BOOKMARKS_FILE.exists():
+        return []
+    try:
+        data = json.loads(LOC_BOOKMARKS_FILE.read_text(encoding="utf-8"))
+        return [str(x) for x in data if x] if isinstance(data, list) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def toggle_location_bookmark(loc_id: str) -> List[str]:
+    cur = load_location_bookmarks()
+    if loc_id in cur:
+        cur = [x for x in cur if x != loc_id]
+    else:
+        cur.append(loc_id)
+    LOC_BOOKMARKS_FILE.write_text(json.dumps(cur, indent=2), encoding="utf-8")
     return cur

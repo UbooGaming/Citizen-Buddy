@@ -91,6 +91,8 @@ from .storage import (
     load_contract_rewards_db,
     load_custom_buttons,
     load_emotes,
+    load_location_bookmarks,
+    load_locations_db,
     load_profiles,
     load_refinery_orders,
     load_settings,
@@ -103,6 +105,7 @@ from .storage import (
     save_settings,
     save_sound_clip,
     set_blueprint_owned,
+    toggle_location_bookmark,
     upsert_death_marker,
 )
 
@@ -382,6 +385,7 @@ def build_state_payload() -> Dict[str, Any]:
         "sounds": load_sounds(),
         "cargo_runs": load_cargo_runs(),
         "waypoints": load_waypoints(),
+        "location_bookmarks": load_location_bookmarks(),
         "profiles": load_profiles(),
         "active_profile": settings_state.get("active_profile", "default"),
         "auto_profile_event": _last_auto_profile_event,
@@ -1530,6 +1534,20 @@ async def api_keybinds_open_backups_folder() -> Dict[str, Any]:
         return {"ok": True, "path": str(keybind_mapper.backups_dir)}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+@app.get("/api/locations/db")
+async def api_locations_db() -> Dict[str, Any]:
+    return {"ok": True, "db": load_locations_db(), "bookmarks": load_location_bookmarks()}
+
+
+@app.post("/api/locations/bookmark")
+async def api_locations_bookmark(req: Dict[str, Any]) -> Dict[str, Any]:
+    loc_id = str((req or {}).get("id") or "").strip()
+    if not loc_id:
+        return {"ok": False, "error": "Missing location id"}
+    bms = toggle_location_bookmark(loc_id)
+    return {"ok": True, "bookmarks": bms}
 
 
 @app.get("/api/blueprints/db")
