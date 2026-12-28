@@ -24,6 +24,7 @@ let chipMyBps = false;
 let chipNoMissionToo = true;
 let factionFilter = "";
 let focusBpId = "";
+let catalogLimit = 80;
 
 async function persistUser(patch, api) {
   const res = await fetch("/api/blueprints/user", {
@@ -143,7 +144,7 @@ function render(container, api) {
       <div class="grid-2" style="gap:10px;">
         ${
           filtered.length
-            ? filtered.map((bp) => {
+            ? filtered.slice(0, catalogLimit).map((bp) => {
                 const owned = ownedSet.has(bp.id);
                 const hunting = huntingSet.has(bp.id);
                 const gath = new Set((user.gathered && user.gathered[bp.id]) || []);
@@ -222,6 +223,13 @@ function render(container, api) {
             : `<div class="panel"><div class="muted">No blueprints match your current filter.</div></div>`
         }
       </div>
+      ${
+        filtered.length > catalogLimit
+          ? `<div class="row" style="justify-content:center; margin-top:10px;">
+               <button class="btn btn-ok" id="bp-show-more" style="min-height:48px;">SHOW MORE (${filtered.length - catalogLimit} remaining of ${filtered.length})</button>
+             </div>`
+          : ""
+      }
     `;
   } else if (viewMode === "hunting") {
     const bpById = Object.fromEntries((db.blueprints || []).map((b) => [b.id, b]));
@@ -282,6 +290,13 @@ function render(container, api) {
             : `<div class="muted" style="font-size:0.84rem;">All hunted blueprint materials are gathered!</div>`
         }
       </div>
+      ${
+        filtered.length > catalogLimit
+          ? `<div class="row" style="justify-content:center; margin-top:10px;">
+               <button class="btn btn-ok" id="bp-show-more" style="min-height:48px;">SHOW MORE (${filtered.length - catalogLimit} remaining of ${filtered.length})</button>
+             </div>`
+          : ""
+      }
     `;
   } else if (viewMode === "rep") {
     bodyHtml = `
@@ -364,11 +379,11 @@ function render(container, api) {
             <button class="btn btn-sm ${viewMode === "rep" ? "btn-ok" : ""}" data-bp-view="rep" style="min-height:48px;">🎖 FACTION REP</button>
             <button class="btn btn-sm ${viewMode === "wikelo" ? "btn-ok" : ""}" data-bp-view="wikelo" style="min-height:48px;">👽 WIKELO</button>
           </div>
-          <div class="row" style="gap:6px; align-items:center;">
+          <div class="row" style="gap:6px; align-items:center; flex-wrap:wrap;">
             <span class="muted" style="font-size:0.72rem;">Patch ${esc(db.patch || "5.0")}</span>
-            <button class="btn btn-sm" id="bp-import-btn" title="Import an open-licensed or user-extracted JSON bundle (blueprints, factions, Wikelo trades, contract rewards)">📥 IMPORT JSON</button>
+            <button class="btn btn-sm btn-ok" id="bp-update-feed" title="Pull latest signed Blueprints, Wikelo &amp; Contract Rewards from SC Data Index (uboogaming.com)">🔄 UPDATE DATA</button>
+            <button class="btn btn-sm" id="bp-import-btn" title="Import an open-licensed or custom JSON bundle (blueprints, factions, Wikelo trades, contract rewards)">📥 IMPORT JSON</button>
             <input type="file" id="bp-import-file" accept=".json,application/json" class="hidden" />
-            <button class="btn btn-sm" id="bp-scan-p4k" title="Read-only scan of your own local LIVE\\Data.p4k to discover additional blueprint records">📦 SCAN LOCAL Data.p4k</button>
           </div>
         </div>
       </div>
@@ -508,15 +523,21 @@ function render(container, api) {
     }
   });
 
-  container.querySelector("#bp-scan-p4k")?.addEventListener("click", async () => {
-    const btn = container.querySelector("#bp-scan-p4k");
-    if (btn) { btn.disabled = true; btn.textContent = "⏳ Scanning Data.p4k..."; }
-    const res = await fetch("/api/blueprints/build-p4k", { method: "POST" }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
+  container.querySelector("#bp-show-more")?.addEventListener("click", () => {
+    catalogLimit += 80;
+    render(container, api);
+  });
+
+  container.querySelector("#bp-update-feed")?.addEventListener("click", async () => {
+    const btn = container.querySelector("#bp-update-feed");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Updating..."; }
+    const res = await fetch("/api/blueprints/update", { method: "POST" }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
     if (res.ok && res.db) {
       db = res.db;
       window._cbBlueprintsDb = db;
+      catalogLimit = 80;
     }
-    api.toast(res.message || res.error || "Scan complete");
+    api.toast(res.message || res.error || "Update check complete");
     render(container, api);
   });
 }

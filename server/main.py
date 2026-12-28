@@ -36,6 +36,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .alert_overlay import AlertBannerOverlay
+from .blueprints_feed import BlueprintsFeedManager
 from .clipboard_watch import ClipboardShowlocationWatcher
 from .session_ledger import add_entry as ledger_add_entry
 from .session_ledger import note_wallet as ledger_note_wallet
@@ -156,6 +157,7 @@ app_updater = AppUpdater()
 keybind_mapper = KeybindMapper(DATA_DIR)
 uex_finder = UexTradeFinder(DATA_DIR)
 alert_overlay = AlertBannerOverlay()
+blueprints_feed = BlueprintsFeedManager()
 if isinstance(settings_state.get("alert_banner_cfg"), dict):
     alert_overlay.configure(settings_state["alert_banner_cfg"])
 
@@ -443,7 +445,8 @@ def build_state_payload() -> Dict[str, Any]:
         "settings": settings_state,
         "refinery_orders": load_refinery_orders(),
         "blueprints_user": load_blueprints_user(),
-        "contract_rewards": load_contract_rewards_db().get("contracts", []),
+        "blueprints_feed": blueprints_feed.snapshot(),
+        "contract_rewards": blueprints_feed.get_contract_rewards_db().get("contracts", []),
         "contract_history": load_contract_history()[:40],
         "alert_banner": alert_overlay.snapshot(),
         "server_time": time.time(),
@@ -510,7 +513,7 @@ def _track_death_and_xyz(telem: Dict[str, Any], log_snap: Dict[str, Any], srv_me
     if len(awarded) > _last_awarded_bp_count:
         new_items = awarded[_last_awarded_bp_count:]
         _last_awarded_bp_count = len(awarded)
-        bp_db = load_blueprints_db().get("blueprints", [])
+        bp_db = blueprints_feed.get_blueprints_db().get("blueprints", [])
         bp_user = load_blueprints_user()
         owned_set = set(bp_user.get("owned") or [])
         norm_fn = lambda s: "".join(ch for ch in str(s).lower() if ch.isalnum())
@@ -691,9 +694,11 @@ async def lifespan(_app: FastAPI):
     clipboard_watcher.start_background()
     photo_studio.start_background()
     macro_runner.start_background()
-    # Automatic background pull of signed mining .cbdata on startup
+    # Automatic background pull of signed mining & blueprints .cbdata on startup
     if settings_state.get("mining_auto_update", True):
         asyncio.create_task(asyncio.to_thread(mining_bridge.pull_remote_data))
+    if settings_state.get("blueprints_auto_update", True):
+        asyncio.create_task(asyncio.to_thread(blueprints_feed.pull_remote_data))
     # Automatic background check for newer GitHub release
     asyncio.create_task(asyncio.to_thread(app_updater.check_for_updates))
     t_grpc = asyncio.create_task(grpc_client.run_forever())
@@ -871,6 +876,7 @@ async def api_bootstrap() -> Dict[str, Any]:
         },
         "mining_db": mining_bridge.db,
         "mining_overlay": mining_bridge.snapshot(),
+        "blueprints_feed": blueprints_feed.snapshot(),
         "streamdeck": streamdeck_mgr.snapshot(),
         "keybinds": get_keybind_status(),
         "profiles": load_profiles(),
@@ -1679,7 +1685,22 @@ async def api_locations_bookmark(req: Dict[str, Any]) -> Dict[str, Any]:
 
 @app.get("/api/blueprints/db")
 async def api_blueprints_db() -> Dict[str, Any]:
-    return {"ok": True, "db": load_blueprints_db(), "contract_rewards": load_contract_rewards_db()}
+    return {
+        "ok": True,
+        "db": blueprints_feed.get_blueprints_db(),
+        "contract_rewards": blueprints_feed.get_contract_rewards_db(),
+        "status": blueprints_feed.snapshot(),
+    }
+
+
+@app.post("/api/blueprints/update")
+async def api_blueprints_update() -> Dict[str, Any]:
+    return await asyncio.to_thread(blueprints_feed.pull_remote_data)
+
+
+@app.post("/api/blueprints/reset-bundled")
+async def api_blueprints_reset_bundled() -> Dict[str, Any]:
+    return blueprints_feed.reset_to_bundled()
 
 
 @app.get("/api/blueprints/user")
@@ -1712,11 +1733,7 @@ async def api_blueprints_import(request: Request) -> Dict[str, Any]:
         payload = json.loads(raw_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         return {"ok": False, "error": f"Invalid JSON: {exc}"}
-    from tools.build_blueprints import import_community_bundle
-    res = await asyncio.to_thread(import_community_bundle, payload)
-    if res.get("ok"):
-        res["db"] = load_blueprints_db()
-        res["contract_rewards"] = load_contract_rewards_db()
+    res = await asyncio.to_thread(blueprints_feed.import_json_bundle, payload)
     return res
 
 

@@ -652,6 +652,27 @@ export function mountSettings(container, api, bootstrap) {
             </div>
           </div>
 
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Blueprints &amp; Contract Data Updates</span>
+              <span class="badge badge-live" id="set-bp-patch">PATCH ${escHtmlSafe((bootstrap.blueprints_feed && bootstrap.blueprints_feed.patch) || "5.0")}</span>
+            </div>
+            <div class="muted" style="font-size:0.8rem;">
+              Pulls encrypted, HMAC-signed Star Citizen blueprints, Wikelo trades, and contract reward rules from your SC Data Index (uboogaming.com).
+            </div>
+            <label class="row" style="font-size:0.82rem; cursor:pointer;">
+              <input type="checkbox" id="set-bp-auto" ${s.blueprints_auto_update !== false ? "checked" : ""} />
+              <span>Auto-check for blueprint updates on startup</span>
+            </label>
+            <div class="row" style="gap:8px;">
+              <button class="btn btn-ok btn-sm" id="set-bp-pull">CHECK FOR UPDATE</button>
+              <button class="btn btn-sm btn-danger" id="set-bp-reset">RESET TO BUNDLED</button>
+            </div>
+            <div class="mono muted" id="set-bp-status" style="font-size:0.76rem;">
+              ${escHtmlSafe((bootstrap.blueprints_feed && bootstrap.blueprints_feed.last_pull_status) || "Using bundled database")}
+            </div>
+          </div>
+
           <details class="panel" id="set-diag-details" ${s.debug_mode ? "open" : ""}>
             <summary class="panel-head" style="list-style:none; cursor:pointer; margin:0; padding-bottom:4px;">
               <span class="panel-title">▸ Advanced, Debug Mode &amp; Diagnostics</span>
@@ -856,6 +877,29 @@ export function mountSettings(container, api, bootstrap) {
   container.querySelector("#set-mn-reset").addEventListener("click", async () => {
     const res = await fetch("/api/mining/reset-bundled", { method: "POST" }).then((r) => r.json());
     container.querySelector("#set-mn-status").textContent = res.message || "Reverted to bundled data";
+    api.toast(res.message || "Reverted to bundled data");
+  });
+
+  // Blueprints & Contract Data Updates
+  container.querySelector("#set-bp-auto")?.addEventListener("change", (e) => {
+    api.updateSettings({ blueprints_auto_update: !!e.target.checked });
+  });
+  container.querySelector("#set-bp-pull")?.addEventListener("click", async () => {
+    const statusEl = container.querySelector("#set-bp-status");
+    if (statusEl) statusEl.textContent = "Checking SC Data Index for signed blueprints update...";
+    const res = await fetch("/api/blueprints/update", { method: "POST" }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
+    if (res.ok) {
+      if (statusEl) statusEl.textContent = res.message;
+      api.toast(res.message);
+    } else {
+      if (statusEl) statusEl.textContent = res.error || "Update failed";
+      api.toast(res.error || "Update failed");
+    }
+  });
+  container.querySelector("#set-bp-reset")?.addEventListener("click", async () => {
+    const res = await fetch("/api/blueprints/reset-bundled", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
+    const statusEl = container.querySelector("#set-bp-status");
+    if (statusEl) statusEl.textContent = res.message || "Reverted to bundled data";
     api.toast(res.message || "Reverted to bundled data");
   });
 
@@ -1635,6 +1679,12 @@ export function updateSettings(container, state) {
   const patchEl = container.querySelector("#set-mn-patch");
   if (patchEl && mo.patch) {
     patchEl.textContent = `PATCH ${mo.patch} (${mo.db_source === "remote_cache" ? "REMOTE" : "BUNDLED"})`;
+  }
+
+  const bf = state.blueprints_feed || {};
+  const bpPatchEl = container.querySelector("#set-bp-patch");
+  if (bpPatchEl && bf.patch) {
+    bpPatchEl.textContent = `PATCH ${bf.patch} (${bf.blueprint_count || 0} BPs • ${bf.db_source === "remote_cache" ? "REMOTE" : "BUNDLED"})`;
   }
 
   const sd = state.streamdeck || {};

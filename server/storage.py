@@ -86,6 +86,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "sound_alerts": True,
     "show_lan_qr": True,
     "mining_auto_update": True,
+    "blueprints_auto_update": True,
     "debug_mode": False,
     "niche_stall_haptics": True,
     "niche_event_toasts": True,
