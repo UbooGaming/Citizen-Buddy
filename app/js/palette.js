@@ -4,6 +4,15 @@
  * Emote, Custom Button, or Saved NAV Spot.
  */
 
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 const TAB_ITEMS = [
   { group: "TABS", label: "✈ Flight HUD & Shields", tab: "flight", hint: "Alt+1" },
   { group: "TABS", label: "🚶 On-Foot Vitals & Survival", tab: "onfoot", hint: "Alt+2" },
@@ -122,8 +131,8 @@ export function initCommandPalette(api) {
       .map(
         (it, i) => `
         <button class="cmd-palette-item ${i === activeIdx ? "active" : ""}" data-cp-idx="${i}">
-          <span><span class="muted mono" style="font-size:0.68rem; margin-right:8px;">${it.group}</span>${it.label}</span>
-          <span class="muted mono" style="font-size:0.7rem;">${it.hint || ""}</span>
+          <span><span class="muted mono" style="font-size:0.68rem; margin-right:8px;">${escHtml(it.group)}</span>${escHtml(it.label)}</span>
+          <span class="muted mono" style="font-size:0.7rem;">${escHtml(it.hint || "")}</span>
         </button>`
       )
       .join("");

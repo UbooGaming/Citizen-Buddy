@@ -288,15 +288,15 @@ export function updateOps(container, state) {
               (r) => `
               <div class="list-item ${r.profit >= 0 ? "contract" : "combat"}" style="padding:8px 10px;">
                 <div class="kv-row">
-                  <strong>${r.commodity} <span class="muted mono">(${r.scu} SCU)</span></strong>
+                  <strong>${escHtml(r.commodity)} <span class="muted mono">(${Number(r.scu) || 0} SCU)</span></strong>
                   <div class="row" style="gap:6px;">
                     <span class="mono" style="color:${r.profit >= 0 ? "var(--ok)" : "var(--danger)"}; font-weight:700;">
                       ${r.profit >= 0 ? "+" : ""}${fmtAuec(r.profit)}
                     </span>
-                    <button class="mini-btn" data-del-cargo="${r.id}">✕</button>
+                    <button class="mini-btn" data-del-cargo="${escHtml(r.id)}">✕</button>
                   </div>
                 </div>
-                ${r.route ? `<div class="muted" style="font-size:0.74rem;">${r.route}</div>` : ""}
+                ${r.route ? `<div class="muted" style="font-size:0.74rem;">${escHtml(r.route)}</div>` : ""}
               </div>`
             )
             .join("")

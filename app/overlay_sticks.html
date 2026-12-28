@@ -162,15 +162,57 @@
 
     let actionMap = {};
     let boostTokens = new Set();
+    let scDevices = [];
+    let axisBinds = {};   // dev -> { x: { label, invertKey, group }, y: ..., rotz: ..., z: ... }
+    let axisInverts = {}; // dev -> { flight_move_pitch: true, ... }
     let calOffsets = {};
     try { calOffsets = JSON.parse(localStorage.getItem("cb_stick_cal") || "{}"); } catch {}
+
+    function classifyFlightAxis(actName, label) {
+      const a = String(actName || "").toLowerCase();
+      if (a.includes("strafe_lateral")) return { label: "STRAFE", group: "STRAFE", invKeys: ["flight_strafe_lateral", "strafe_lateral"] };
+      if (a.includes("strafe_longitudinal")) return { label: "FWD/BACK", group: "STRAFE", invKeys: ["flight_strafe_longitudinal", "strafe_longitudinal"] };
+      if (a.includes("strafe_vertical") || a.includes("strafe_up") || a.includes("strafe_down")) return { label: "UP / DOWN", group: "STRAFE", invKeys: ["flight_strafe_vertical", "strafe_vertical"] };
+      if (a.includes("pitch")) return { label: "PITCH", group: "PITCH / YAW", invKeys: ["flight_move_pitch", "pitch"] };
+      if (a.includes("yaw")) return { label: "YAW", group: "PITCH / YAW", invKeys: ["flight_move_yaw", "yaw"] };
+      if (a.includes("roll")) return { label: "ROLL", group: "PITCH / YAW", invKeys: ["flight_move_roll", "roll"] };
+      if (a.includes("throttle")) return { label: "THROTTLE", group: "THROTTLE", invKeys: ["flight_throttle", "throttle"] };
+      return { label: String(label || "AXIS").toUpperCase().slice(0, 10), group: "FLIGHT", invKeys: [] };
+    }
+
+    function isAxisInverted(dev, info) {
+      if (!info || !info.invKeys || !axisInverts[dev]) return false;
+      const devInv = axisInverts[dev];
+      return info.invKeys.some((k) => Boolean(devInv[k]));
+    }
+
+    function resolveScDev(pad, idx) {
+      const pid = String((pad && pad.id) || "").toLowerCase();
+      let bestDev = "";
+      let bestScore = 0;
+      for (const d of scDevices) {
+        if (!d || !d.prefix || !d.prefix.startsWith("js")) continue;
+        const name = String(d.name || "").toLowerCase();
+        if (!name) continue;
+        if (pid.includes(name) || name.includes(pid.split("(")[0].trim())) {
+          return d.prefix;
+        }
+        const tokens = name.split(/[^a-z0-9]+/).filter((t) => t.length >= 2);
+        const score = tokens.reduce((acc, t) => acc + (pid.includes(t) ? 1 : 0), 0);
+        if (score > bestScore) {
+          bestScore = score;
+          bestDev = d.prefix;
+        }
+      }
+      return bestScore >= 2 ? bestDev : `js${idx + 1}`;
+    }
 
     window.addEventListener("storage", (e) => {
       if (e.key === "cb_stick_cal_req") {
         const pads = (navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : []);
         const next = {};
         pads.forEach((p, idx) => {
-          next[`js${idx + 1}`] = Array.from(p.axes || []).slice(0, 6);
+          next[resolveScDev(p, idx)] = Array.from(p.axes || []).slice(0, 6);
         });
         calOffsets = next;
         try { localStorage.setItem("cb_stick_cal", JSON.stringify(next)); } catch {}
@@ -180,15 +222,22 @@
     fetch("/api/keybinds/load")
       .then((r) => r.json())
       .then((d) => {
-        if (!d || !Array.isArray(d.actions)) return;
+        if (!d) return;
+        scDevices = Array.isArray(d.devices) ? d.devices : [];
+        axisInverts = (d.axis_inverts && typeof d.axis_inverts === "object") ? d.axis_inverts : {};
+        if (!Array.isArray(d.actions)) return;
         for (const a of d.actions) {
           for (const dev of ["js1", "js2", "js3", "js4"]) {
             const v = (a[dev] || "").toLowerCase().trim();
-            if (v) {
-              actionMap[v] = a.label;
-              if (String(a.action || "").includes("afterburner") || String(a.action || "").includes("boost")) {
-                boostTokens.add(v);
-              }
+            if (!v) continue;
+            actionMap[v] = a.label;
+            if (String(a.action || "").includes("afterburner") || String(a.action || "").includes("boost")) {
+              boostTokens.add(v);
+            }
+            const mAx = v.match(new RegExp(`^${dev}_(x|y|z|rotx|roty|rotz|slider1)$`));
+            if (mAx) {
+              if (!axisBinds[dev]) axisBinds[dev] = {};
+              axisBinds[dev][mAx[1]] = classifyFlightAxis(a.action, a.label);
             }
           }
         }
@@ -200,18 +249,42 @@
       const root = document.getElementById("root");
       if (pads.length) {
         root.innerHTML = pads.slice(0, 2).map((p, idx) => {
-          const dev = `js${idx + 1}`;
+          const dev = resolveScDev(p, idx);
           const cal = calOffsets[dev] || [];
           const ax = p.axes || [];
-          const x = Math.max(-1, Math.min(1, (ax[0] || 0) - (cal[0] || 0)));
-          const y = Math.max(-1, Math.min(1, (ax[1] || 0) - (cal[1] || 0)));
-          const rz = Math.max(-1, Math.min(1, (ax[2] ?? ax[5] ?? 0) - (cal[2] ?? cal[5] ?? 0)));
+          const ab = axisBinds[dev] || {};
+          const xInfo = ab.x || null;
+          const yInfo = ab.y || null;
+          const zInfo = ab.rotz || ab.z || ab.slider1 || null;
+
+          const invX = isAxisInverted(dev, xInfo) ? -1 : 1;
+          const invY = isAxisInverted(dev, yInfo) ? -1 : 1;
+          const invZ = isAxisInverted(dev, zInfo) ? -1 : 1;
+
+          const x = Math.max(-1, Math.min(1, ((ax[0] || 0) - (cal[0] || 0)) * invX));
+          const y = Math.max(-1, Math.min(1, ((ax[1] || 0) - (cal[1] || 0)) * invY));
+          const rawZ = (ab.rotz && ax[5] !== undefined) ? ax[5] : (ax[2] ?? ax[5] ?? 0);
+          const calZ = (ab.rotz && cal[5] !== undefined) ? cal[5] : (cal[2] ?? cal[5] ?? 0);
+          const rz = Math.max(-1, Math.min(1, (rawZ - calZ) * invZ));
+
           const px = 50 + x * 42;
           const py = 50 + y * 42;
           const tx = 50 + rz * 44;
-          const isLeft = idx === 0 && pads.length > 1;
-          const title = isLeft ? "STRAFE (L)" : "PITCH / YAW (R)";
-          const zTitle = isLeft ? "UP / DOWN" : "ROLL";
+
+          const hasStrafe = [xInfo, yInfo, zInfo].some((i) => i && i.group === "STRAFE");
+          const hasPitchYaw = [xInfo, yInfo, zInfo].some((i) => i && i.group === "PITCH / YAW");
+          const title = hasStrafe && !hasPitchYaw ? `STRAFE (${dev.toUpperCase()})`
+            : hasPitchYaw && !hasStrafe ? `PITCH / YAW (${dev.toUpperCase()})`
+            : (xInfo || yInfo ? `${(yInfo || xInfo).group} (${dev.toUpperCase()})` : `STICK (${dev.toUpperCase()})`);
+
+          const xLbl = xInfo ? xInfo.label : "X";
+          const yLbl = yInfo ? yInfo.label : "Y";
+          const zTitle = zInfo ? zInfo.label : "TWIST / Z";
+          const topLbl = yLbl === "FWD/BACK" ? "FWD" : yLbl;
+          const botLbl = yLbl === "FWD/BACK" ? "BACK" : yLbl;
+          const leftLbl = xLbl === "STRAFE" ? "L" : xLbl;
+          const rightLbl = xLbl === "STRAFE" ? "R" : xLbl;
+
           const active = [];
           let boosting = false;
           (p.buttons || []).forEach((b, bi) => {
@@ -228,13 +301,13 @@
                 <span class="boost-pill ${boosting ? "on" : ""}">BOOST</span>
               </div>
               <div class="pad-grid">
-                <span class="axis-lbl top">${isLeft ? "FWD" : "PITCH"}</span>
-                <span class="axis-lbl bot">${isLeft ? "BACK" : "PITCH"}</span>
-                <span class="axis-lbl left">${isLeft ? "L" : "YAW"}</span>
-                <span class="axis-lbl right">${isLeft ? "R" : "YAW"}</span>
+                <span class="axis-lbl top">${esc(topLbl)}</span>
+                <span class="axis-lbl bot">${esc(botLbl)}</span>
+                <span class="axis-lbl left">${esc(leftLbl)}</span>
+                <span class="axis-lbl right">${esc(rightLbl)}</span>
                 <div class="dot" style="left:${px}%; top:${py}%;"></div>
               </div>
-              <div class="bar-lbl"><span>${esc(zTitle)}</span><span>${Math.round(rz * 100)}%</span></div>
+              <div class="bar-lbl"><span>${esc(zTitle)}${invZ < 0 ? " (INV)" : ""}</span><span>${Math.round(rz * 100)}%</span></div>
               <div class="twist-bar"><div class="twist-fill" style="left:calc(${tx}% - 7px);"></div></div>
               <div class="btns">
                 ${active.length ? active.map((lbl) => `<span class="pill">${esc(lbl)}</span>`).join("") : `<span class="empty">${esc((p.id || dev).slice(0, 22))}</span>`}

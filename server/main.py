@@ -1706,21 +1706,39 @@ async def api_alert_banner_test() -> Dict[str, Any]:
     return {"ok": True, "message": "Sent test click-through banner!"}
 
 
+def _get_clipboard_seq() -> int:
+    """Return the Windows clipboard sequence number (increments on every copy, even identical text)."""
+    if os.name != "nt":
+        return 0
+    import ctypes
+    user32 = ctypes.windll.user32
+    user32.GetClipboardSequenceNumber.restype = ctypes.c_uint
+    try:
+        return int(user32.GetClipboardSequenceNumber())
+    except Exception:
+        return 0
+
+
 def _read_clipboard_text() -> str:
-    """Read-only Windows clipboard text reader via ctypes (no hooks, no external deps)."""
+    """Read-only 64-bit safe Windows clipboard text reader via ctypes (no hooks, no external deps)."""
     if os.name != "nt":
         return ""
     import ctypes
     CF_UNICODETEXT = 13
     user32 = ctypes.windll.user32
     kernel32 = ctypes.windll.kernel32
-    if not user32.OpenClipboard(0):
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    user32.GetClipboardData.argtypes = [ctypes.c_uint]
+    user32.GetClipboardData.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    if not user32.OpenClipboard(None):
         return ""
     try:
         handle = user32.GetClipboardData(CF_UNICODETEXT)
         if not handle:
             return ""
-        kernel32.GlobalLock.restype = ctypes.c_void_p
         ptr = kernel32.GlobalLock(handle)
         if not ptr:
             return ""
@@ -1741,6 +1759,7 @@ _SHOWLOC_RE = re.compile(
 
 
 def _run_showlocation_and_poll() -> Dict[str, Any]:
+    seq_before = _get_clipboard_seq()
     before = _read_clipboard_text()
     send_res = send_chat_command("/showlocation")
     if not send_res.get("ok", True):
@@ -1748,8 +1767,9 @@ def _run_showlocation_and_poll() -> Dict[str, Any]:
     deadline = time.time() + 3.2
     while time.time() < deadline:
         time.sleep(0.15)
+        seq_now = _get_clipboard_seq()
         clip = _read_clipboard_text()
-        if not clip or clip == before:
+        if not clip or (seq_now == seq_before and clip == before):
             continue
         m = _SHOWLOC_RE.search(clip)
         if m:

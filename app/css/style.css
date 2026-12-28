@@ -2061,7 +2061,7 @@ summary:focus-visible {
 details > summary {
   display: inline-flex;
   align-items: center;
-  min-height: 38px;
+  min-height: 44px;
   padding: 4px 10px;
   border-radius: 6px;
   cursor: pointer;

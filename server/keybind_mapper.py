@@ -261,6 +261,7 @@ class KeybindMapper:
         xml_path = get_actionmaps_path(install_path)
         devices: List[Dict[str, Any]] = []
         custom_binds: Dict[Tuple[str, str], Dict[str, str]] = {}
+        axis_inverts: Dict[str, Dict[str, bool]] = {}
         raw_rebind_count = 0
 
         if xml_path.exists():
@@ -275,13 +276,18 @@ class KeybindMapper:
                         prod = opt.attrib.get("Product") or opt.attrib.get("product") or f"{otype.title()} {inst}"
                         # Strip trailing GUID like " {0123-4567...}"
                         clean_name = re.sub(r"\s*\{[0-9A-Fa-f\-]+\}\s*$", "", prod).strip()
+                        prefix = f"{'js' if otype == 'joystick' else 'gp'}{inst}"
                         devices.append({
                             "type": otype,
                             "instance": int(inst) if str(inst).isdigit() else 1,
-                            "prefix": f"{'js' if otype == 'joystick' else 'gp'}{inst}",
+                            "prefix": prefix,
                             "name": clean_name or f"Joystick {inst}",
                             "raw_product": prod,
                         })
+                        for child in opt.iter():
+                            inv_attr = str(child.attrib.get("invert", "")).strip().lower()
+                            if inv_attr in ("1", "true"):
+                                axis_inverts.setdefault(prefix, {})[child.tag.lower()] = True
 
                 for am in root.findall(".//actionmap"):
                     am_name = am.attrib.get("name", "")
@@ -372,6 +378,7 @@ class KeybindMapper:
             "exists": xml_path.exists(),
             "raw_rebind_count": raw_rebind_count,
             "devices": sorted(dedup_devs.values(), key=lambda x: x["prefix"]),
+            "axis_inverts": axis_inverts,
             "actions": actions,
             "backups": self.list_backups(),
         }
