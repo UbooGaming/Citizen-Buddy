@@ -3075,3 +3075,53 @@ body.quickbar-collapsed .quickbar {
 #inhibit-strip {
   pointer-events: none;
 }
+
+.nav-chevron {
+  display: inline-block;
+  width: 1.1em;
+  color: var(--accent);
+}
+.nav-chevron::before {
+  content: "▸";
+}
+details[open] > summary .nav-chevron::before {
+  content: "▾";
+}
+@keyframes navRoutePulse {
+  0% { transform: scale(1); color: var(--accent); }
+  40% { transform: scale(1.18); color: var(--ok); }
+  100% { transform: scale(1); }
+}
+.nav-route-count.nav-route-pulse {
+  display: inline-block;
+  animation: navRoutePulse 0.45s ease;
+}
+.nav-place-primary-btn {
+  min-height: 44px;
+  min-width: 112px;
+  flex-shrink: 0;
+  font-weight: 800;
+}
+.nav-place-subactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.nav-note-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.nav-note-actions .btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+@media (max-width: 1279px) {
+  .nav-note-actions {
+    width: 100%;
+  }
+  .nav-note-actions .btn {
+    flex: 1 1 auto;
+  }
+}

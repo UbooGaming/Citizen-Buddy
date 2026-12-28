@@ -27,8 +27,9 @@ const SYSTEMS = {
     bodies: [
       { id: "pyro1", name: "Pyro I", kind: "planet", orbit: 52, phase: 0.4, r: 6, col: "#f97316", keys: ["pyro i"], qt: "Pyro: Pyro I" },
       { id: "monox", name: "Monox", kind: "planet", orbit: 84, phase: 2.1, r: 8, col: "#fb923c", keys: ["monox", "checkmate"], qt: "Pyro: Monox (Pyro II)" },
-      { id: "bloom", name: "Bloom", kind: "planet", orbit: 118, phase: 3.7, r: 8, col: "#34d399", keys: ["bloom", "orbituary"], qt: "Pyro: Bloom (Pyro III)" },
-      { id: "pyro5", name: "Pyro V", kind: "planet", orbit: 168, phase: 5.2, r: 9, col: "#fbbf24", keys: ["pyro v"], qt: "Pyro: Pyro V" },
+      { id: "bloom", name: "Bloom", kind: "planet", orbit: 118, phase: 3.7, r: 8, col: "#34d399", keys: ["bloom", "pyro iii", "pyr3", "orbituary", "starlight"], qt: "Pyro: Bloom (Pyro III)" },
+      { id: "pyro4", name: "Pyro IV", kind: "planet", orbit: 144, phase: 4.5, r: 6.5, col: "#e2b07e", keys: ["pyro iv", "pyr4"], qt: "Pyro: Pyro IV" },
+      { id: "pyro5", name: "Pyro V", kind: "planet", orbit: 168, phase: 5.2, r: 9, col: "#fbbf24", keys: ["pyro v", "pyr5"], qt: "Pyro: Pyro V" },
       { id: "terminus", name: "Terminus", kind: "planet", orbit: 208, phase: 1.2, r: 8, col: "#f43f5e", keys: ["terminus", "ruin"], qt: "Pyro: Terminus / Ruin Station" },
       { id: "stanton-jump", name: "Stanton Jump", kind: "jump", orbit: 220, phase: 4.6, r: 5, col: "#38bdf8", keys: ["stanton jump"], qt: "Pyro: Stanton Jump Point" },
     ],
@@ -70,6 +71,8 @@ export function createStarMap3D(canvas, onPick) {
     waypoints: [],
     places: [],
     dragging: false,
+    movedDist: 0,
+    lastDataSig: "",
     lastX: 0,
     lastY: 0,
     hits: [],
@@ -261,6 +264,7 @@ export function createStarMap3D(canvas, onPick) {
 
   canvas.addEventListener("pointerdown", (e) => {
     state.dragging = true;
+    state.movedDist = 0;
     state.lastX = e.clientX;
     state.lastY = e.clientY;
     canvas.setPointerCapture?.(e.pointerId);
@@ -269,7 +273,9 @@ export function createStarMap3D(canvas, onPick) {
     if (!state.dragging) return;
     const dx = e.clientX - state.lastX;
     const dy = e.clientY - state.lastY;
-    if (Math.hypot(dx, dy) < 2) return;
+    const step = Math.hypot(dx, dy);
+    if (step < 1) return;
+    state.movedDist += step;
     state.yaw += dx * 0.008;
     state.pitch = Math.max(0.18, Math.min(1.35, state.pitch + dy * 0.008));
     state.lastX = e.clientX;
@@ -277,9 +283,10 @@ export function createStarMap3D(canvas, onPick) {
     draw();
   });
   canvas.addEventListener("pointerup", (e) => {
-    const moved = Math.hypot(e.clientX - state.lastX, e.clientY - state.lastY);
+    const wasClick = state.movedDist < 6;
     state.dragging = false;
-    if (moved < 5) {
+    state.movedDist = 0;
+    if (wasClick) {
       const hit = pick(e.clientX, e.clientY);
       if (hit) {
         if (hit.kind === "body") state.selected = hit.id;
@@ -298,12 +305,39 @@ export function createStarMap3D(canvas, onPick) {
     setSystem(sys) {
       state.sys = SYSTEMS[sys] ? sys : "Stanton";
       state.selected = null;
+      state.lastDataSig = "";
       draw();
     },
+    focusBody(primaryQuery, fallbackQuery = "") {
+      const sys = SYSTEMS[state.sys] || SYSTEMS.Stanton;
+      const findBody = (raw) => {
+        const q = String(raw || "").trim().toLowerCase();
+        if (!q) return null;
+        // 1. Exact id or name match across all bodies first
+        const exact = sys.bodies.find((b) => b.id.toLowerCase() === q || b.name.toLowerCase() === q);
+        if (exact) return exact;
+        // 2. Keys match preferring moons / lagrange / jump / belt over parent planets
+        const nonPlanet = sys.bodies.find((b) => b.kind !== "planet" && matchKeys(q, b.keys));
+        if (nonPlanet) return nonPlanet;
+        // 3. Keys match on parent planets last
+        return sys.bodies.find((b) => b.kind === "planet" && matchKeys(q, b.keys)) || null;
+      };
+      const found = findBody(primaryQuery) || findBody(fallbackQuery);
+      if (!found) return false;
+      state.selected = found.id;
+      draw();
+      return true;
+    },
     setData({ loc, waypoints, places }) {
+      const wps = waypoints || [];
+      const pls = places || [];
+      const sig = `${state.sys}|${loc || ""}|${wps.length}:${wps.map((w) => `${w.id}:${w.location || ""}:${w.zone || ""}`).join(",")}|${pls.length}`;
       state.loc = loc || "";
-      state.waypoints = waypoints || [];
-      state.places = places || [];
+      state.waypoints = wps;
+      state.places = pls;
+      if (sig === state.lastDataSig) return;
+      state.lastDataSig = sig;
+      if (!canvas.clientWidth || !canvas.clientHeight) return;
       draw();
     },
     resize() {
@@ -328,14 +362,29 @@ export function createStarMap3D(canvas, onPick) {
   return api;
 }
 
+export function legDistanceMeters(a, b) {
+  if (!a || !b) return null;
+  if ([a.x, a.y, a.z, b.x, b.y, b.z].every((n) => typeof n === "number" && Number.isFinite(n))) {
+    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  }
+  if (a.system && b.system && a.system !== b.system) {
+    return null;
+  }
+  if ([a.qx, a.qy, b.qx, b.qy].every((n) => typeof n === "number" && Number.isFinite(n))) {
+    // QT coords are in Mkm; convert to meters for fmtDist()
+    return Math.hypot(a.qx - b.qx, a.qy - b.qy) * 1_000_000_000;
+  }
+  return null;
+}
+
 export function shortestStopOrder(stops) {
   const items = (stops || []).filter(Boolean);
   if (items.length <= 1) return items.slice();
   const dist = (a, b) => {
-    if ([a.x, a.y, a.z, b.x, b.y, b.z].every((n) => typeof n === "number")) {
-      return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-    }
-    return Math.hypot((a.qx || 0) - (b.qx || 0), (a.qy || 0) - (b.qy || 0)) * 1_000_000;
+    const d = legDistanceMeters(a, b);
+    if (d !== null) return d;
+    if (a.system && b.system && a.system !== b.system) return 1e15;
+    return 1e16;
   };
   if (items.length <= 8) {
     const start = items[0];

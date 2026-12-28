@@ -363,6 +363,9 @@ let pendingChanges = new Map();
 let subView = "keyboard"; // "keyboard" | "joysticks" | "table" | "cockpit"
 let cheatMode = "flight";
 let cheatAutoFollow = true;
+let driftPadIdx = 0;
+let knownPadsSig = "";
+const _stickActivity = new Map();
 let lastAxisSample = { x: 0, y: 0, z: 0, twist: 0, throttle: 0 };
 let driftWarn = "";
 let activeMod = "";
@@ -1092,12 +1095,21 @@ function renderCockpitToolsView() {
       </div>
     </div>
     <div class="panel">
-      <div class="panel-head">
+      <div class="panel-head" style="flex-wrap:wrap; gap:8px;">
         <span class="panel-title">Axis Health &amp; Drift Monitor</span>
-        <span class="badge ${driftWarn ? "badge-off" : "badge-live"}" id="kb-drift-badge">${driftWarn ? "DRIFT" : "LIVE"}</span>
+        <div class="row" style="gap:8px; align-items:center;">
+          <select class="select" id="kb-drift-pad" style="max-width:260px; font-size:0.76rem;" title="Select joystick / throttle to monitor">
+            ${(() => {
+              const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+              if (!pads.length) return `<option value="0">Stick 1 (Connect USB stick)</option>`;
+              return pads.map((p, i) => `<option value="${i}" ${i === driftPadIdx ? "selected" : ""}>JS${i + 1}: ${escHtml((p.id || `Controller ${i + 1}`).slice(0, 32))}</option>`).join("");
+            })()}
+          </select>
+          <span class="badge ${driftWarn ? "badge-off" : "badge-live"}" id="kb-drift-badge">${driftWarn ? "DRIFT" : "LIVE"}</span>
+        </div>
       </div>
-      <div class="section-note">Live Gamepad API axes at ~60 Hz. Deadzone is configurable in SETUP. A resting axis outside the deadzone raises a drift warning.</div>
-      ${["X", "Y", "Z", "TWIST", "THROTTLE"].map((lbl, i) => `
+      <div class="section-note">Live Gamepad API axes at ~60 Hz. Deadzone is configurable in SETUP. Drift warnings check centering axes (X, Y, Z, Twist) and ignore non-centering throttles.</div>
+      ${["X", "Y", "Z", "TWIST", "THROTTLE (non-centering)"].map((lbl, i) => `
         <div class="kb-axis-row">
           <span class="kv-label">${lbl}</span>
           <div class="kb-axis-track"><div class="kb-axis-fill" id="kb-axis-${i}"></div><div class="kb-axis-dead" id="kb-dead-${i}"></div></div>
@@ -1217,6 +1229,14 @@ function wireEvents() {
   });
   containerEl.querySelector("#kb-cheat-auto")?.addEventListener("change", (e) => {
     cheatAutoFollow = !!e.target.checked;
+  });
+  containerEl.querySelector("#kb-drift-pad")?.addEventListener("change", (e) => {
+    driftPadIdx = Number(e.target.value) || 0;
+    driftWarn = "";
+    const warn = containerEl.querySelector("#kb-drift-warn");
+    const badge = containerEl.querySelector("#kb-drift-badge");
+    if (warn) { warn.textContent = ""; warn.classList.add("hidden"); }
+    if (badge) { badge.textContent = "LIVE"; badge.className = "badge badge-live"; }
   });
 
   // Keyboard view filters
@@ -1649,7 +1669,17 @@ export function mountKeybinds(container, ctx) {
 }
 
 function updateAxisMonitor(pads) {
-  const pad = (pads || [])[0];
+  const list = pads || [];
+  const padSig = list.map((p, i) => `${i}:${p.id || ""}`).join("|");
+  const sel = containerEl?.querySelector("#kb-drift-pad");
+  if (sel && padSig !== knownPadsSig && document.activeElement !== sel) {
+    knownPadsSig = padSig;
+    if (driftPadIdx >= list.length) driftPadIdx = 0;
+    sel.innerHTML = list.length
+      ? list.map((p, i) => `<option value="${i}" ${i === driftPadIdx ? "selected" : ""}>JS${i + 1}: ${escHtml((p.id || `Controller ${i + 1}`).slice(0, 32))}</option>`).join("")
+      : `<option value="0">Stick 1 (Connect USB stick)</option>`;
+  }
+  const pad = list[driftPadIdx] || list[0];
   const axes = pad?.axes || [];
   const vals = [axes[0] || 0, axes[1] || 0, axes[2] || 0, axes[3] || 0, axes[4] || 0];
   lastAxisSample = { x: vals[0], y: vals[1], z: vals[2], twist: vals[3], throttle: vals[4] };
@@ -1669,8 +1699,9 @@ function updateAxisMonitor(pads) {
     }
     if (lab) lab.textContent = Number(v).toFixed(2);
   });
-  const resting = vals.some((v) => Math.abs(v) > dz && Math.abs(v) < 0.22);
-  const nextWarn = resting ? "Stick drift detected — a resting axis is sitting outside the deadzone." : "";
+  // Only check centering axes (X, Y, Z, TWIST) — exclude index 4 (non-centering throttle/slider)
+  const resting = vals.slice(0, 4).some((v) => Math.abs(v) > dz && Math.abs(v) < 0.22);
+  const nextWarn = resting ? "Stick drift detected — a resting centering axis is sitting outside the deadzone." : "";
   if (nextWarn !== driftWarn) {
     driftWarn = nextWarn;
     const warn = containerEl.querySelector("#kb-drift-warn");
@@ -1689,7 +1720,42 @@ function updateAxisMonitor(pads) {
 export function getLiveStickDeflection() {
   const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
   let max = 0;
-  pads.forEach((p) => (p.axes || []).forEach((a) => { max = Math.max(max, Math.abs(a || 0)); }));
+  pads.forEach((p) => {
+    const key = `${p.id || "pad"}#${p.index ?? 0}`;
+    const axes = p.axes || [];
+    let st = _stickActivity.get(key);
+    if (!st) {
+      st = {
+        start: axes.map((a) => Number(a) || 0),
+        anchor: axes.map((a) => Number(a) || 0),
+        moved: axes.map(() => false),
+      };
+      _stickActivity.set(key, st);
+      return;
+    }
+    axes.forEach((raw, i) => {
+      const v = Number(raw) || 0;
+      if (st.start[i] === undefined) st.start[i] = v;
+      if (st.anchor[i] === undefined) st.anchor[i] = v;
+      if (!st.moved[i] && Math.abs(v - st.start[i]) >= 0.08) {
+        st.moved[i] = true;
+      }
+      if (i <= 2) {
+        // Centering axes: stay active continuously while held away from resting start
+        if (st.moved[i] && Math.abs(v) >= 0.25 && Math.abs(v - st.start[i]) >= 0.12) {
+          max = Math.max(max, Math.abs(v));
+        }
+      } else {
+        // Throttles / sliders / pedals: no time limit; reset only when returned near anchor
+        const delta = Math.abs(v - st.anchor[i]);
+        if (st.moved[i] && delta < 0.10) {
+          st.moved[i] = false;
+        } else if (st.moved[i] && delta >= 0.25) {
+          max = Math.max(max, delta);
+        }
+      }
+    });
+  });
   return max;
 }
 

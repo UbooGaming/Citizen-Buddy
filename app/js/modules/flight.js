@@ -8,6 +8,14 @@
  * - Illuminated Tactile Cockpit Switches & Countermeasure Bay
  */
 
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function pctClass(val, invert = false) {
   const v = Number(val) || 0;
   if (invert) return v > 80 ? "danger" : v > 50 ? "warn" : "ok";
@@ -288,22 +296,22 @@ export function mountFlight(container, api) {
           <div>
             <div class="kv-label" style="margin-bottom:3px;">Landing, Lights &amp; Access</div>
             <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:5px;">
-              <button class="mfd-btn danger qb-dup" data-action="toggle_landing_gear" data-sys="landing_gear" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn qb-dup" data-action="toggle_landing_gear" data-sys="landing_gear" style="min-height:52px; padding:10px 5px 6px;">
                 <span>GEAR</span><span class="mfd-sub" id="sys-gear">UP</span>
               </button>
-              <button class="mfd-btn danger qb-dup" data-action="toggle_vtol" data-sys="vtol" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn qb-dup" data-action="toggle_vtol" data-sys="vtol" style="min-height:52px; padding:10px 5px 6px;">
                 <span>VTOL</span><span class="mfd-sub" id="sys-vtol">OFF</span>
               </button>
               <button class="mfd-btn qb-dup" data-action="request_landing" style="min-height:52px; padding:10px 5px 6px;">
                 <span>ATC LAND</span><span class="mfd-sub" id="sys-atc">ALT+N</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_lights" data-sys="lights" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="toggle_lights" data-sys="lights" style="min-height:52px; padding:10px 5px 6px;">
                 <span>LIGHTS</span><span class="mfd-sub" id="sys-lights">OFF</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_doors" data-sys="doors_open" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="toggle_doors" data-sys="doors_open" style="min-height:52px; padding:10px 5px 6px;">
                 <span>EXT DOORS</span><span class="mfd-sub" id="sys-doors">CLOSED</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_locks" data-sys="ports_locked" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="toggle_locks" data-sys="ports_locked" style="min-height:52px; padding:10px 5px 6px;">
                 <span>PORT LOCKS</span><span class="mfd-sub" id="sys-locks">OPEN</span>
               </button>
             </div>
@@ -312,13 +320,13 @@ export function mountFlight(container, api) {
           <div>
             <div class="kv-label" style="margin-bottom:3px;">Flight, Scan &amp; Targeting</div>
             <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:5px;">
-              <button class="mfd-btn danger" data-action="toggle_coupled" data-sys="coupled" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="toggle_coupled" data-sys="coupled" style="min-height:52px; padding:10px 5px 6px;">
                 <span>COUPLED</span><span class="mfd-sub" id="sys-coupled">ON</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_cruise" data-sys="cruise" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="toggle_cruise" data-sys="cruise" style="min-height:52px; padding:10px 5px 6px;">
                 <span>CRUISE</span><span class="mfd-sub" id="sys-cruise">OFF</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_quantum" data-sys="quantum_spooled" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="toggle_quantum" data-sys="quantum_spooled" style="min-height:52px; padding:10px 5px 6px;">
                 <span>QUANTUM</span><span class="mfd-sub" id="sys-qt">STBY</span>
               </button>
               <button class="mfd-btn qb-dup" data-action="ping_scan" data-hold-ms="1500" style="min-height:52px; padding:10px 5px 6px;" title="Native 1.5s charged radar ping">
@@ -425,11 +433,11 @@ export function mountFlight(container, api) {
         const hasLive = container._liveMfdFlags && (it.id in container._liveMfdFlags);
         const isOn = hasLive ? !!container._liveMfdFlags[it.id] : !!cfgStates[it.id];
         return `
-          <div class="mfd-btn ${isOn ? "active" : ""}" data-mfd-cfg-id="${it.id}" style="position:relative; min-height:52px; padding:10px 6px 6px;">
-            <button data-mfd-cfg-edit="${it.id}" title="Set Star Citizen keybind for ${it.label}"
-              style="position:absolute; top:2px; right:3px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.7rem; padding:2px 4px;">✎</button>
-            <span>${it.label}</span>
-            <span class="mfd-sub">${key ? `${isOn ? "ON" : "OFF"} • ${key}` : (isOn ? "ON • LIVE" : "OFF • ✎")}</span>
+          <div class="mfd-btn ${isOn ? "active" : ""}" data-mfd-cfg-id="${escHtml(it.id)}" style="position:relative; min-height:52px; padding:10px 44px 6px 8px;">
+            <button data-mfd-cfg-edit="${escHtml(it.id)}" title="Set Star Citizen keybind for ${escHtml(it.label)}"
+              style="position:absolute; top:0; right:0; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.82rem; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:0;">✎</button>
+            <span>${escHtml(it.label)}</span>
+            <span class="mfd-sub">${key ? `${isOn ? "ON" : "OFF"} • ${escHtml(key)}` : (isOn ? "ON • LIVE" : "OFF • ✎")}</span>
           </div>`;
       })
       .join("");
@@ -451,13 +459,18 @@ export function mountFlight(container, api) {
       const id = editBtn.dataset.mfdCfgEdit;
       const item = Object.values(MFD_CFG_DEFAULTS).flat().find((x) => x.id === id);
       const cur = cfgKeys[id] || item?.key || "";
-      const next = window.prompt(`Enter your Star Citizen keybind for "${item?.label || id}":`, cur);
+      const next = await api.captureKeybindModal({
+        title: item?.label || id,
+        currentKey: cur,
+        defaultKey: item?.key || "",
+      });
       if (next && next.trim()) {
         cfgKeys[id] = next.trim().toUpperCase();
         localStorage.setItem("cb_mfd_cfg_keys", JSON.stringify(cfgKeys));
         renderMfdCfg();
         api.toast(`${item?.label || id} bound to [${cfgKeys[id]}]`);
       }
+      container.querySelector(`[data-mfd-cfg-edit="${CSS.escape ? CSS.escape(id) : id}"]`)?.focus();
       return;
     }
 
@@ -645,13 +658,6 @@ export function updateFlight(container, state) {
   }
   setText("fl-hull-val", `HULL ${Math.round(s.hull_pct)}%`);
 
-  setText("fl-pwr-w", `${Math.round(s.power.weapons)}%`);
-  setBar("fl-pwr-w-bar", s.power.weapons, "danger");
-  setText("fl-pwr-e", `${Math.round(s.power.engines)}%`);
-  setBar("fl-pwr-e-bar", s.power.engines, "warn");
-  setText("fl-pwr-s", `${Math.round(s.power.shields)}%`);
-  setBar("fl-pwr-s-bar", s.power.shields, "");
-
   // Live Quantum Travel HUD Strip (Alpha 5.0 VehicleQuantumTravel)
   const qt = s.quantum_travel || {};
   const qtStrip = container.querySelector("#fl-qt-strip");
@@ -718,7 +724,7 @@ export function updateFlight(container, state) {
               const st = w.ready ? "● READY" : (w.powered ? "CHARGING" : "OFF");
               const col = w.ready ? "var(--ok)" : (w.powered ? "var(--warn)" : "var(--danger)");
               return `<div class="list-item ${cls}" style="padding:5px 9px; font-size:0.75rem; flex:1 1 160px;">
-                <div style="font-weight:700;">${w.name}</div>
+                <div style="font-weight:700;">${escHtml(w.name)}</div>
                 <div class="mono" style="font-size:0.68rem; color:${col};">${st}</div>
               </div>`;
             })

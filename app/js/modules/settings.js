@@ -223,6 +223,44 @@ export function mountSettings(container, api, bootstrap) {
             </div>
           </div>
 
+          <!-- Cockpit Alerts, Satnav & Discord -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Cockpit Alerts, Satnav &amp; Discord</span>
+              <span class="panel-sub">AUTO-SAVES</span>
+            </div>
+            <div class="col" style="gap:8px;">
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-clip-watch" ${s.showlocation_clipboard_watch ? "checked" : ""} />
+                <span>Silent /showlocation clipboard watcher</span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-satnav" ${s.dead_reckoning_satnav !== false ? "checked" : ""} />
+                <span>Dead-reckoning satnav between coordinate fixes</span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-inhibit" ${s.flight_inhibit_alert !== false ? "checked" : ""} />
+                <span>Flight-inhibit banner when sticks move but the ship cannot</span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-inhibit-chime" ${s.flight_inhibit_chime !== false ? "checked" : ""} />
+                <span>Chime / spoken flight-inhibit alert</span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer;">
+                <input type="checkbox" id="set-juris" ${s.jurisdiction_alerts !== false ? "checked" : ""} />
+                <span>Border-crossing jurisdiction alerts</span>
+              </label>
+              <div>
+                <div class="kv-label">Stick deadzone (<span id="set-deadzone-val">${Number(s.stick_deadzone ?? 0.08).toFixed(2)}</span>)</div>
+                <input type="range" id="set-deadzone" min="0.02" max="0.25" step="0.01" value="${s.stick_deadzone ?? 0.08}" />
+              </div>
+              <div>
+                <div class="kv-label">Discord webhook URL (manual posts only)</div>
+                <input class="input" id="set-discord-hook" type="password" placeholder="https://discord.com/api/webhooks/..." value="${escHtmlSafe(s.discord_webhook_url || "")}" />
+              </div>
+            </div>
+          </div>
+
           <!-- Optional Alpha 5.0 Niche Telemetry Features -->
           <div class="panel">
             <div class="panel-head">
@@ -610,7 +648,7 @@ export function mountSettings(container, api, bootstrap) {
               <button class="btn btn-sm btn-danger" id="set-mn-reset">RESET TO BUNDLED</button>
             </div>
             <div class="mono muted" id="set-mn-status" style="font-size:0.76rem;">
-              ${(bootstrap.mining_overlay && bootstrap.mining_overlay.last_pull_status) || "Using bundled database"}
+              ${escHtmlSafe((bootstrap.mining_overlay && bootstrap.mining_overlay.last_pull_status) || "Using bundled database")}
             </div>
           </div>
 
@@ -638,39 +676,11 @@ export function mountSettings(container, api, bootstrap) {
               <div class="muted" style="font-size:0.78rem;">
                 Most players never need to touch this. Star Citizen streams live ship &amp; character telemetry locally on <code>127.0.0.1:2942</code>.
               </div>
-              <label class="row" style="font-size:0.82rem; cursor:pointer;">
-                <input type="checkbox" id="set-clip-watch" ${s.showlocation_clipboard_watch ? "checked" : ""} />
-                <span>Silent /showlocation clipboard watcher</span>
-              </label>
-              <label class="row" style="font-size:0.82rem; cursor:pointer;">
-                <input type="checkbox" id="set-satnav" ${s.dead_reckoning_satnav !== false ? "checked" : ""} />
-                <span>Dead-reckoning satnav between coordinate fixes</span>
-              </label>
-              <label class="row" style="font-size:0.82rem; cursor:pointer;">
-                <input type="checkbox" id="set-inhibit" ${s.flight_inhibit_alert !== false ? "checked" : ""} />
-                <span>Flight-inhibit banner when sticks move but the ship cannot</span>
-              </label>
-              <label class="row" style="font-size:0.82rem; cursor:pointer;">
-                <input type="checkbox" id="set-inhibit-chime" ${s.flight_inhibit_chime !== false ? "checked" : ""} />
-                <span>Chime / spoken flight-inhibit alert</span>
-              </label>
-              <label class="row" style="font-size:0.82rem; cursor:pointer;">
-                <input type="checkbox" id="set-juris" ${s.jurisdiction_alerts !== false ? "checked" : ""} />
-                <span>Border-crossing jurisdiction alerts</span>
-              </label>
-              <div>
-                <div class="kv-label">Stick deadzone (${Number(s.stick_deadzone ?? 0.08).toFixed(2)})</div>
-                <input type="range" id="set-deadzone" min="0.02" max="0.25" step="0.01" value="${s.stick_deadzone ?? 0.08}" />
-              </div>
-              <div>
-                <div class="kv-label">Discord webhook URL (manual posts only)</div>
-                <input class="input" id="set-discord-hook" type="password" placeholder="https://discord.com/api/webhooks/..." value="${escHtmlSafe(s.discord_webhook_url || "")}" />
-              </div>
               <button class="btn btn-sm" id="set-export-snap">EXPORT FRAME SNAPSHOT</button>
               <div class="row" style="gap:8px; align-items:flex-end;">
                 <div style="flex:1;">
                   <div class="kv-label">Local Telemetry Address</div>
-                  <input class="input" id="set-grpc-addr" value="${s.grpc_address || "127.0.0.1:2942"}" />
+                  <input class="input" id="set-grpc-addr" value="${escHtmlSafe(s.grpc_address || "127.0.0.1:2942")}" />
                 </div>
                 <button class="btn btn-sm" id="set-refresh-raw">INSPECT LIVE DATA</button>
               </div>
@@ -974,11 +984,11 @@ export function mountSettings(container, api, bootstrap) {
           <div class="list-item ${isActive ? "contract" : ""}" style="padding:10px 12px;">
             <div class="kv-row" style="gap:8px; flex-wrap:wrap;">
               <div>
-                <strong style="color:var(--accent); font-size:0.95rem;">${p.name}</strong>
+                <strong style="color:var(--accent); font-size:0.95rem;">${escHtmlSafe(p.name)}</strong>
                 ${isActive ? `<span class="badge badge-live" style="margin-left:6px;">ACTIVE</span>` : ""}
                 <div class="muted" style="font-size:0.74rem; margin-top:2px;">
-                  Theme: <span class="mono">${ps.theme || "default"}</span> • ${btnCount} custom btn${btnCount === 1 ? "" : "s"} • ${emCount} emotes
-                  ${ps.custom_accent ? ` • Accent <span class="mono">${ps.custom_accent}</span>` : ""}
+                  Theme: <span class="mono">${escHtmlSafe(ps.theme || "default")}</span> • ${btnCount} custom btn${btnCount === 1 ? "" : "s"} • ${emCount} emotes
+                  ${ps.custom_accent ? ` • Accent <span class="mono">${escHtmlSafe(ps.custom_accent)}</span>` : ""}
                 </div>
               </div>
               <div class="row" style="gap:5px;">
@@ -999,7 +1009,7 @@ export function mountSettings(container, api, bootstrap) {
       const ck = sel.dataset.ctxProf;
       const curVal = ctxMap[ck] || "";
       sel.innerHTML = `<option value="">— No auto-switch —</option>` +
-        (list || []).map((p) => `<option value="${p.id}" ${p.id === curVal ? "selected" : ""}>${p.name}</option>`).join("");
+        (list || []).map((p) => `<option value="${escHtmlSafe(p.id)}" ${p.id === curVal ? "selected" : ""}>${escHtmlSafe(p.name)}</option>`).join("");
     });
   };
   container._renderProfilesList = (list, activeId) => {
@@ -1023,6 +1033,19 @@ export function mountSettings(container, api, bootstrap) {
     container.querySelectorAll("[data-tab-vis]").forEach((cb) => {
       cb.checked = !hidden.has(cb.dataset.tabVis);
     });
+    const setChk = (sel, val) => { const el = container.querySelector(sel); if (el) el.checked = !!val; };
+    setChk("#set-clip-watch", st.showlocation_clipboard_watch);
+    setChk("#set-satnav", st.dead_reckoning_satnav !== false);
+    setChk("#set-inhibit", st.flight_inhibit_alert !== false);
+    setChk("#set-inhibit-chime", st.flight_inhibit_chime !== false);
+    setChk("#set-juris", st.jurisdiction_alerts !== false);
+    const dzVal = Number(st.stick_deadzone ?? 0.08);
+    const dzInp = container.querySelector("#set-deadzone");
+    const dzLab = container.querySelector("#set-deadzone-val");
+    if (dzInp && document.activeElement !== dzInp) dzInp.value = String(dzVal);
+    if (dzLab && document.activeElement !== dzInp) dzLab.textContent = dzVal.toFixed(2);
+    const hookInp = container.querySelector("#set-discord-hook");
+    if (hookInp && document.activeElement !== hookInp) hookInp.value = String(st.discord_webhook_url || "");
   };
   container._syncCustomControls = syncCustomControls;
 
@@ -1083,7 +1106,13 @@ export function mountSettings(container, api, bootstrap) {
     if (renBtn) {
       const pid = renBtn.dataset.profRename;
       const existing = (container._profiles || []).find((x) => x.id === pid);
-      const newName = window.prompt("Rename profile:", existing?.name || "");
+      const newName = await api.promptTextModal({
+        title: "Rename Profile",
+        label: "Profile Name",
+        value: existing?.name || "",
+        placeholder: "e.g. Mining Rig, PvP Combat",
+        confirmText: "RENAME",
+      });
       if (!newName || !newName.trim()) return;
       const res = await fetch("/api/profiles/rename", {
         method: "POST",
@@ -1436,8 +1465,16 @@ export function mountSettings(container, api, bootstrap) {
   saveFlag("#set-inhibit", "flight_inhibit_alert");
   saveFlag("#set-inhibit-chime", "flight_inhibit_chime");
   saveFlag("#set-juris", "jurisdiction_alerts");
+  container.querySelector("#set-deadzone")?.addEventListener("input", (e) => {
+    const val = Number(e.target.value) || 0.08;
+    const lab = container.querySelector("#set-deadzone-val");
+    if (lab) lab.textContent = val.toFixed(2);
+  });
   container.querySelector("#set-deadzone")?.addEventListener("change", async (e) => {
-    await api.updateSettings({ stick_deadzone: Number(e.target.value) || 0.08 });
+    const val = Number(e.target.value) || 0.08;
+    const lab = container.querySelector("#set-deadzone-val");
+    if (lab) lab.textContent = val.toFixed(2);
+    await api.updateSettings({ stick_deadzone: val });
   });
   container.querySelector("#set-discord-hook")?.addEventListener("change", async (e) => {
     await api.updateSettings({ discord_webhook_url: String(e.target.value || "").trim() });
@@ -1622,6 +1659,22 @@ export function updateSettings(container, state) {
     if (container._lastUpdSig !== uSig) {
       container._lastUpdSig = uSig;
       container._syncUpdaterUI?.(state.updater);
+    }
+  }
+
+  if (state.settings) {
+    const advSig = JSON.stringify([
+      state.settings.showlocation_clipboard_watch,
+      state.settings.dead_reckoning_satnav,
+      state.settings.flight_inhibit_alert,
+      state.settings.flight_inhibit_chime,
+      state.settings.jurisdiction_alerts,
+      state.settings.stick_deadzone,
+      state.settings.discord_webhook_url,
+    ]);
+    if (container._lastAdvSig !== advSig) {
+      container._lastAdvSig = advSig;
+      container._syncCustomControls?.(state.settings);
     }
   }
 

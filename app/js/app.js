@@ -309,9 +309,215 @@ function runVoiceClientCmd(cmdId) {
   }
 }
 
+function escModalHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function keyEventToCombo(e) {
+  const bare = ["Control", "Shift", "Alt", "Meta", "OS"];
+  if (bare.includes(e.key)) return "";
+  const mods = [];
+  if (e.ctrlKey) mods.push("CTRL");
+  if (e.altKey) mods.push(e.location === 2 || e.code === "AltRight" ? "RALT" : "ALT");
+  if (e.shiftKey) mods.push("SHIFT");
+  const code = e.code || "";
+  let main = "";
+  if (/^Numpad\d$/.test(code)) main = `NUM${code.slice(-1)}`;
+  else if (code === "NumpadMultiply") main = "NUM*";
+  else if (code === "NumpadAdd") main = "NUM+";
+  else if (code === "NumpadSubtract") main = "NUM-";
+  else if (code === "NumpadDivide") main = "NUM/";
+  else if (code === "NumpadDecimal") main = "NUM.";
+  else if (code === "ArrowUp") main = "UP";
+  else if (code === "ArrowDown") main = "DOWN";
+  else if (code === "ArrowLeft") main = "LEFT";
+  else if (code === "ArrowRight") main = "RIGHT";
+  else if (code === "Space") main = "SPACE";
+  else if (code === "Backspace") main = "BACKSPACE";
+  else if (code === "Delete") main = "DELETE";
+  else if (code === "Insert") main = "INSERT";
+  else if (code === "Home") main = "HOME";
+  else if (code === "End") main = "END";
+  else if (code === "PageUp") main = "PGUP";
+  else if (code === "PageDown") main = "PGDN";
+  else if (code === "PrintScreen" || e.key === "PrintScreen") main = "PRTSC";
+  else if (/^F([1-9]|1[0-2])$/.test(code)) main = code;
+  else if (/^Key[A-Z]$/.test(code)) main = code.slice(3);
+  else if (/^Digit\d$/.test(code)) main = code.slice(5);
+  else main = String(e.key || "").toUpperCase();
+  if (!main) return "";
+  return mods.concat(main).join("+");
+}
+
+function captureKeybindModal({ title = "Rebind Key", currentKey = "", defaultKey = "" } = {}) {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement("div");
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
+    backdrop.style.cssText = "position:fixed; inset:0; z-index:9500; background:rgba(3,8,16,0.78); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; padding:16px;";
+    backdrop.innerHTML = `
+      <div class="panel" style="width:100%; max-width:440px; border-color:var(--accent); box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+        <div class="panel-head">
+          <span class="panel-title">⌨ REBIND: ${escModalHtml(title)}</span>
+          <button class="mini-btn" id="cb-cap-close" title="Cancel">✕</button>
+        </div>
+        <div id="cb-cap-box" tabindex="0" style="padding:14px 12px; border-radius:8px; border:1px dashed var(--accent); background:var(--accent-soft); text-align:center; outline:none; cursor:pointer;">
+          <div class="kv-label" style="margin-bottom:4px;">PRESS ANY KEY COMBINATION NOW</div>
+          <div class="mono" id="cb-cap-preview" style="font-size:1.15rem; font-weight:800; color:var(--accent);">${escModalHtml(currentKey || "WAITING FOR KEY...")}</div>
+          <div class="muted" style="font-size:0.72rem; margin-top:4px;">Or click the field below to type a chord like <code>F4+NUM*</code></div>
+        </div>
+        <div style="margin-top:10px;">
+          <div class="kv-label" style="margin-bottom:4px;">Keybind Combo</div>
+          <input class="input mono" id="cb-cap-input" value="${escModalHtml(currentKey)}" placeholder="e.g. F4, ALT+G, F4+NUM*" />
+        </div>
+        <div class="row" style="gap:8px; margin-top:12px; flex-wrap:wrap; justify-content:flex-end;">
+          ${defaultKey ? `<button class="btn" id="cb-cap-default" style="min-height:44px; margin-right:auto;">DEFAULT (${escModalHtml(defaultKey)})</button>` : ""}
+          <button class="btn" id="cb-cap-cancel" style="min-height:44px;">CANCEL</button>
+          <button class="btn btn-ok" id="cb-cap-save" style="min-height:44px; min-width:96px;">SAVE</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const capBox = backdrop.querySelector("#cb-cap-box");
+    const capPreview = backdrop.querySelector("#cb-cap-preview");
+    const capInput = backdrop.querySelector("#cb-cap-input");
+    let settled = false;
+
+    const cleanup = (val) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("keydown", onKey, true);
+      backdrop.remove();
+      resolve(val);
+    };
+
+    const onKey = (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cleanup(null);
+        return;
+      }
+      if (document.activeElement === capInput) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const v = capInput.value.trim().toUpperCase();
+          cleanup(v || null);
+        }
+        return;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const v = capInput.value.trim().toUpperCase();
+        cleanup(v || null);
+        return;
+      }
+      const combo = keyEventToCombo(e);
+      if (!combo) return;
+      e.preventDefault();
+      capInput.value = combo;
+      if (capPreview) capPreview.textContent = combo;
+    };
+
+    window.addEventListener("keydown", onKey, true);
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) cleanup(null);
+    });
+    backdrop.querySelector("#cb-cap-close")?.addEventListener("click", () => cleanup(null));
+    backdrop.querySelector("#cb-cap-cancel")?.addEventListener("click", () => cleanup(null));
+    backdrop.querySelector("#cb-cap-default")?.addEventListener("click", () => {
+      capInput.value = defaultKey.toUpperCase();
+      if (capPreview) capPreview.textContent = defaultKey.toUpperCase();
+    });
+    backdrop.querySelector("#cb-cap-save")?.addEventListener("click", () => {
+      const v = capInput.value.trim().toUpperCase();
+      cleanup(v || null);
+    });
+    capInput.addEventListener("input", () => {
+      const v = capInput.value.trim().toUpperCase();
+      if (capPreview) capPreview.textContent = v || "WAITING FOR KEY...";
+    });
+    capBox?.addEventListener("click", () => capBox.focus());
+    setTimeout(() => capBox?.focus(), 0);
+  });
+}
+
+function promptTextModal({ title = "Edit", label = "Value", value = "", placeholder = "", confirmText = "SAVE" } = {}) {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement("div");
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
+    backdrop.style.cssText = "position:fixed; inset:0; z-index:9500; background:rgba(3,8,16,0.78); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; padding:16px;";
+    backdrop.innerHTML = `
+      <div class="panel" style="width:100%; max-width:420px; border-color:var(--accent); box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+        <div class="panel-head">
+          <span class="panel-title">${escModalHtml(title)}</span>
+          <button class="mini-btn" id="cb-pm-close" title="Cancel">✕</button>
+        </div>
+        <div>
+          <div class="kv-label" style="margin-bottom:4px;">${escModalHtml(label)}</div>
+          <input class="input" id="cb-pm-input" value="${escModalHtml(value)}" placeholder="${escModalHtml(placeholder)}" />
+        </div>
+        <div class="row" style="gap:8px; margin-top:12px; justify-content:flex-end;">
+          <button class="btn" id="cb-pm-cancel" style="min-height:44px;">CANCEL</button>
+          <button class="btn btn-ok" id="cb-pm-save" style="min-height:44px; min-width:96px;">${escModalHtml(confirmText)}</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const inp = backdrop.querySelector("#cb-pm-input");
+    let settled = false;
+
+    const cleanup = (val) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("keydown", onKey, true);
+      backdrop.remove();
+      resolve(val);
+    };
+
+    const submit = () => {
+      const v = inp.value.trim();
+      cleanup(v || null);
+    };
+
+    const onKey = (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cleanup(null);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        submit();
+      }
+    };
+
+    window.addEventListener("keydown", onKey, true);
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) cleanup(null);
+    });
+    backdrop.querySelector("#cb-pm-close")?.addEventListener("click", () => cleanup(null));
+    backdrop.querySelector("#cb-pm-cancel")?.addEventListener("click", () => cleanup(null));
+    backdrop.querySelector("#cb-pm-save")?.addEventListener("click", submit);
+    setTimeout(() => {
+      inp?.focus();
+      inp?.select();
+    }, 0);
+  });
+}
+
 const api = {
   toast,
   undoToast,
+  captureKeybindModal,
+  promptTextModal,
   setActiveTab,
   openBlueprint: (bpId) => {
     setActiveTab("blueprints");
@@ -339,12 +545,22 @@ const api = {
 let lastLiveState = null;
 
 let lastJurisSig = "";
+let jurisHideTimer = null;
 let lastInhibitTs = 0;
-let lastDeckSeq = 0;
+let inhibitActiveSince = 0;
+let lastDeckSeq = null;
 
 function handleDeckCommand(state) {
   const cmd = state.deck_command || {};
   const seq = Number(cmd.seq || 0);
+  if (lastDeckSeq === null) {
+    lastDeckSeq = seq;
+    const ageSec = cmd.ts ? (Date.now() / 1000 - Number(cmd.ts)) : Infinity;
+    if (cmd.tab && ageSec >= 0 && ageSec < 3.0) {
+      setActiveTab(cmd.tab);
+    }
+    return;
+  }
   if (!seq || seq === lastDeckSeq) return;
   lastDeckSeq = seq;
   if (cmd.tab) setActiveTab(cmd.tab);
@@ -352,23 +568,38 @@ function handleDeckCommand(state) {
 
 function handleJurisdictionAndInhibit(state, t) {
   const c = t.character || {};
-  const juris = String(c.jurisdiction || "");
-  const sig = `${juris}|${c.armistice_zone ? 1 : 0}|${c.crimestat || 0}`;
+  const juris = String(c.jurisdiction || "").trim();
+  const hasJurisData = !!(juris || c.armistice_zone || (c.crimestat || 0) > 0);
+  const sig = hasJurisData ? `${juris}|${c.armistice_zone ? 1 : 0}|${c.crimestat || 0}` : "";
   const jEl = document.getElementById("jurisdiction-strip");
-  if (settings.jurisdiction_alerts !== false && lastJurisSig && sig !== lastJurisSig && jEl) {
+  if (settings.jurisdiction_alerts !== false && hasJurisData && lastJurisSig && sig !== lastJurisSig && jEl) {
     const lawless = /lawless|pyro/i.test(juris);
     jEl.classList.remove("hidden");
     jEl.textContent = `JURISDICTION: ${juris || "Unknown"} • ${c.armistice_zone ? "ARMISTICE" : lawless ? "LAWLESS" : "LAWFUL"} • CS ${c.crimestat || 0}`;
-    setTimeout(() => jEl.classList.add("hidden"), 5200);
+    if (jurisHideTimer) clearTimeout(jurisHideTimer);
+    jurisHideTimer = setTimeout(() => jEl.classList.add("hidden"), 5200);
   }
   if (sig) lastJurisSig = sig;
 
   const ship = t.ship || {};
-  const deflect = getLiveStickDeflection();
-  const limiterZero = ship.mfd_flags && ship.mfd_flags.cfg_speed_lim && Number(ship.speed || 0) < 1.5;
-  const poweredOff = ship.systems && (ship.systems.engines_on === false || ship.systems.power_on === false);
-  const inhibit = settings.flight_inhibit_alert !== false && deflect >= 0.25 && (limiterZero || poweredOff);
+  const isLiveFlight = t.source === "LIVE" && !!ship.in_ship && t.context_mode === "flight";
   const iEl = document.getElementById("inhibit-strip");
+  if (!isLiveFlight || settings.flight_inhibit_alert === false) {
+    inhibitActiveSince = 0;
+    if (iEl) iEl.classList.add("hidden");
+    return;
+  }
+  const deflect = getLiveStickDeflection();
+  const poweredOff = ship.systems && (ship.systems.engines_on === false || ship.systems.power_on === false);
+  const limiterCond = !poweredOff && !ship.is_landed && ship.mfd_flags && ship.mfd_flags.cfg_speed_lim && Number(ship.speed || 0) < 0.5 && deflect >= 0.35;
+  const powerCond = poweredOff && deflect >= 0.25;
+  const rawInhibit = powerCond || limiterCond;
+  if (rawInhibit) {
+    if (!inhibitActiveSince) inhibitActiveSince = Date.now();
+  } else {
+    inhibitActiveSince = 0;
+  }
+  const inhibit = powerCond || (limiterCond && Date.now() - inhibitActiveSince >= 1500);
   if (iEl) {
     if (inhibit) {
       iEl.classList.remove("hidden");

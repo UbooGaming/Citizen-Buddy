@@ -3,11 +3,20 @@
  * + Cinematic Director Camera & HUD Controls + Recent Captures Gallery.
  */
 
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 const CAMERA_BUTTONS = [
-  { label: "3RD PERSON / DIRECTOR", keybind: "F4", sub: "F4", tone: "active" },
-  { label: "FREE LOOK ORBIT", keybind: "Z", sub: "Z", tone: "" },
+  { label: "3RD PERSON / DIRECTOR", keybind: "F4", sub: "F4", tone: "active", toggle: true },
+  { label: "FREE LOOK ORBIT", keybind: "Z", sub: "Z", tone: "", toggle: true },
   { label: "RESET CAMERA", keybind: "F4+NUM*", sub: "F4 + NUM*", tone: "warn" },
-  { label: "HIDE / SHOW CHAT HUD", keybind: "F12", sub: "F12", tone: "" },
+  { label: "HIDE / SHOW CHAT HUD", keybind: "F12", sub: "F12", tone: "", toggle: true },
   { label: "ZOOM IN", keybind: "F4+UP", sub: "F4 + UP", tone: "" },
   { label: "ZOOM OUT", keybind: "F4+DOWN", sub: "F4 + DOWN", tone: "" },
   { label: "FOV NARROW (TELE)", keybind: "F4+NUM-", sub: "F4 + NUM-", tone: "" },
@@ -15,7 +24,7 @@ const CAMERA_BUTTONS = [
   { label: "DOF BLUR +", keybind: "F4+HOME", sub: "F4 + HOME", tone: "" },
   { label: "DOF BLUR -", keybind: "F4+END", sub: "F4 + END", tone: "" },
   { label: "WIPE VISOR", keybind: "ALT+X", sub: "ALT+X", tone: "" },
-  { label: "HELMET STORE / EQUIP", keybind: "ALT+H", sub: "ALT+H", tone: "warn" },
+  { label: "HELMET STORE / EQUIP", keybind: "ALT+H", sub: "ALT+H", tone: "warn", toggle: true },
   { label: "CAM PRESET 1", keybind: "F4+NUM1", sub: "F4 + NUM1", tone: "" },
   { label: "CAM PRESET 2", keybind: "F4+NUM2", sub: "F4 + NUM2", tone: "" },
   { label: "CAM PRESET 3", keybind: "F4+NUM3", sub: "F4 + NUM3", tone: "" },
@@ -100,10 +109,10 @@ export function mountPhoto(container, api) {
       ? shots
           .map(
             (s) => `
-          <a href="${s.url}" target="_blank" title="${s.filename} (${s.size_mb} MB)"
+          <a href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer" title="${escHtml(s.filename)} (${escHtml(s.size_mb)} MB)"
              style="display:block; border:1px solid var(--panel-border); border-radius:6px; overflow:hidden; background:#050a12; text-decoration:none;">
-            <img src="${s.url}" alt="${s.filename}" style="width:100%; height:76px; object-fit:cover; display:block;" loading="lazy" />
-            <div class="mono muted" style="font-size:0.65rem; padding:3px 5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${s.size_mb} MB • ${s.time}</div>
+            <img src="${escHtml(s.url)}" alt="${escHtml(s.filename)}" style="width:100%; height:76px; object-fit:cover; display:block;" loading="lazy" />
+            <div class="mono muted" style="font-size:0.65rem; padding:3px 5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(s.size_mb)} MB • ${escHtml(s.time)}</div>
           </a>`
           )
           .join("")
@@ -137,17 +146,23 @@ export function mountPhoto(container, api) {
   // Render editable Cinematic Camera & HUD buttons
   let customCamKeys = {};
   try { customCamKeys = JSON.parse(localStorage.getItem("cb_photo_cam_keys") || "{}"); } catch {}
+  let camToggleState = {};
+  try { camToggleState = JSON.parse(sessionStorage.getItem("cb_photo_cam_on") || "{}"); } catch {}
   const renderCamGrid = () => {
     const g = container.querySelector("#ph-cam-grid");
     if (!g) return;
     g.innerHTML = CAMERA_BUTTONS.map((c, idx) => {
       const k = customCamKeys[idx] || c.keybind;
+      const baseSub = customCamKeys[idx] ? k : c.sub;
+      const isOn = !!(c.toggle && camToggleState[idx]);
+      const cls = c.toggle ? (isOn ? "active" : "") : c.tone;
+      const subText = c.toggle ? `${isOn ? "ON" : "OFF"} • ${baseSub}` : baseSub;
       return `
-        <div class="mfd-btn ${c.tone}" data-photo-keybind="${k}" style="position:relative;">
-          <button data-edit-cam="${idx}" title="Change keybind for ${c.label}"
-            style="position:absolute; top:3px; right:4px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.72rem; padding:2px 4px;">✎</button>
-          <span>${c.label}</span>
-          <span class="mfd-sub">${customCamKeys[idx] ? k : c.sub}</span>
+        <div class="mfd-btn ${cls}" data-photo-keybind="${escHtml(k)}" data-cam-idx="${idx}" style="position:relative; padding-right:44px;">
+          <button data-edit-cam="${idx}" title="Change keybind for ${escHtml(c.label)}"
+            style="position:absolute; top:0; right:0; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.82rem; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:0;">✎</button>
+          <span>${escHtml(c.label)}</span>
+          <span class="mfd-sub">${escHtml(subText)}</span>
         </div>`;
     }).join("");
   };
@@ -191,13 +206,18 @@ export function mountPhoto(container, api) {
       const idx = Number(editCam.dataset.editCam);
       const item = CAMERA_BUTTONS[idx];
       const cur = customCamKeys[idx] || item?.keybind || "";
-      const next = window.prompt(`Enter keybind for "${item?.label || "Camera"}" (e.g. F4, F12, ALT+F4):`, cur);
+      const next = await api.captureKeybindModal({
+        title: item?.label || "Camera",
+        currentKey: cur,
+        defaultKey: item?.keybind || "",
+      });
       if (next && next.trim()) {
         customCamKeys[idx] = next.trim().toUpperCase();
         localStorage.setItem("cb_photo_cam_keys", JSON.stringify(customCamKeys));
         renderCamGrid();
         api.toast(`${item?.label} rebound to [${customCamKeys[idx]}]`);
       }
+      container.querySelector(`[data-edit-cam="${idx}"]`)?.focus();
       return;
     }
 
@@ -213,13 +233,23 @@ export function mountPhoto(container, api) {
       body: JSON.stringify({ action_id: "custom", keybind: camBtn.dataset.photoKeybind }),
     }).then((r) => r.json());
     if (res.ok !== false) {
-      const nowOn = camBtn.dataset.toggled !== "1";
-      camBtn.dataset.toggled = nowOn ? "1" : "0";
-      camBtn.classList.toggle("active", nowOn);
-      const sub = camBtn.querySelector(".mfd-sub");
-      if (sub) {
-        if (!sub.dataset.origSub) sub.dataset.origSub = sub.textContent;
-        sub.textContent = `${nowOn ? "ON" : "OFF"} • ${sub.dataset.origSub}`;
+      const idx = Number(camBtn.dataset.camIdx);
+      const item = CAMERA_BUTTONS[idx];
+      if (item && item.toggle) {
+        const nowOn = !camToggleState[idx];
+        camToggleState[idx] = nowOn;
+        try { sessionStorage.setItem("cb_photo_cam_on", JSON.stringify(camToggleState)); } catch {}
+        camBtn.classList.toggle("active", nowOn);
+        const sub = camBtn.querySelector(".mfd-sub");
+        if (sub) {
+          const baseSub = customCamKeys[idx] ? customCamKeys[idx] : item.sub;
+          sub.textContent = `${nowOn ? "ON" : "OFF"} • ${baseSub}`;
+        }
+      } else {
+        camBtn.classList.remove("tap-flash");
+        void camBtn.offsetWidth;
+        camBtn.classList.add("tap-flash");
+        setTimeout(() => camBtn.classList.remove("tap-flash"), 260);
       }
     }
     api.toast(res.message || res.error || "Camera command sent");

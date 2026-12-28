@@ -2,7 +2,7 @@
  * Dedicated NAV Tab — Live X/Y/Z GPS Guidance Arrow (powered by r_DisplayInfo 2+ OCR)
  * + Saved Spots & Quantum Route Estimator (Stanton & Pyro).
  */
-import { createStarMap3D, shortestStopOrder } from "./starmap3d.js";
+import { createStarMap3D, legDistanceMeters, shortestStopOrder } from "./starmap3d.js";
 
 const QT_LOCATIONS = {
   "Stanton: Hurston (Lorville)": { sys: "Stanton", x: 12.8, y: 0.0 },
@@ -23,7 +23,48 @@ const QT_LOCATIONS = {
   "Pyro: Checkmate Station": { sys: "Pyro", x: -21.0, y: 11.0 },
   "Pyro: Orbituary Station": { sys: "Pyro", x: 32.0, y: -16.0 },
   "Pyro: Stanton Jump Point": { sys: "Pyro", x: 52.0, y: -44.0 },
+  "Nyx: Nyx I": { sys: "Nyx", x: 18.0, y: -12.0 },
+  "Nyx: Delamar (Levski)": { sys: "Nyx", x: -26.0, y: 14.0 },
+  "Nyx: Glaciem Ring": { sys: "Nyx", x: 34.0, y: 26.0 },
 };
+
+const PLACE_QT_ALIASES = [
+  { keys: ["hur-l1", "hur_l1", "green glade"], qtKey: "Stanton: HUR-L1 Green Glade" },
+  { keys: ["cru-l1", "cru_l1", "ambitious dream"], qtKey: "Stanton: CRU-L1 Ambitious Dream" },
+  { keys: ["arc-l1", "arc_l1", "wide forest"], qtKey: "Stanton: ARC-L1 Wide Forest" },
+  { keys: ["mic-l1", "mic_l1", "shallow frontier"], qtKey: "Stanton: MIC-L1 Shallow Frontier" },
+  { keys: ["pyro jump", "stanton-pyro"], qtKey: "Stanton: Pyro Jump Point" },
+  { keys: ["stanton jump"], qtKey: "Pyro: Stanton Jump Point" },
+  { keys: ["hurston", "lorville", "everus", "aberdeen", "klescher", "hdmo", "arial", "magda", "ita"], qtKey: "Stanton: Hurston (Lorville)" },
+  { keys: ["grim hex", "grimhex", "daymar", "brio", "kudre", "flyssa", "javelin", "yela", "cellin", "crusader", "orison", "seraphim"], qtKey: "Stanton: Crusader (Orison)" },
+  { keys: ["arccorp", "area18", "area 18", "baijini", "lyria", "wala"], qtKey: "Stanton: ArcCorp (Area18)" },
+  { keys: ["microtech", "new babbage", "port tressler", "tressler", "smo-18", "smo18", "ghost hollow", "calliope", "clio", "euterpe"], qtKey: "Stanton: microTech (New Babbage)" },
+  { keys: ["checkmate", "monox", "pyro ii", "pyr2", "gaslight"], qtKey: "Pyro: Monox (Pyro II)" },
+  { keys: ["orbituary", "starlight", "pyr3-l1", "bloom", "pyro iii", "pyr3"], qtKey: "Pyro: Bloom (Pyro III)" },
+  { keys: ["terminus", "ruin station", "ruin", "pyro vi", "pyr6"], qtKey: "Pyro: Terminus / Ruin Station" },
+  { keys: ["pyro i", "pyr1"], qtKey: "Pyro: Pyro I" },
+  { keys: ["pyro iv", "pyr4"], qtKey: "Pyro: Pyro IV" },
+  { keys: ["pyro v", "pyr5", "ignis", "vatra", "adir", "fairo", "fuego"], qtKey: "Pyro: Pyro V" },
+  { keys: ["delamar", "levski"], qtKey: "Nyx: Delamar (Levski)" },
+  { keys: ["glaciem"], qtKey: "Nyx: Glaciem Ring" },
+  { keys: ["nyx i", "nyx"], qtKey: "Nyx: Nyx I" },
+];
+
+function resolvePlaceQt(name = "", body = "", system = "") {
+  const hay = `${name} ${body} ${system}`.toLowerCase();
+  if (!hay.trim()) return null;
+  for (const row of PLACE_QT_ALIASES) {
+    const matched = row.keys.some((k) => {
+      const esc = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`\\b${esc}(?:\\b|\\d)`).test(hay);
+    });
+    if (matched && QT_LOCATIONS[row.qtKey]) {
+      const loc = QT_LOCATIONS[row.qtKey];
+      return { qtKey: row.qtKey, sys: loc.sys, qx: loc.x, qy: loc.y };
+    }
+  }
+  return null;
+}
 
 const QT_DRIVES = [
   { label: "S1 Military / Fast (VK-00 • ~0.24 Mkm/s)", speed: 0.24 },
@@ -141,6 +182,21 @@ function setGuidanceTarget(container, target, label) {
   }
 }
 
+function resetSatnavReadouts(container, noteText = "Start guidance and capture a /showlocation or OCR fix to arm dead reckoning.") {
+  const setTxt = (id, val) => { const el = container.querySelector(id); if (el) el.textContent = val; };
+  setTxt("#nav-dr-dist", "—");
+  setTxt("#nav-dr-brg", "—");
+  setTxt("#nav-dr-pitch", "—");
+  setTxt("#nav-dr-turn", noteText);
+  const fixEl = container.querySelector("#nav-satnav-fix");
+  if (fixEl) {
+    fixEl.textContent = "NO FIX";
+    fixEl.className = "badge badge-demo";
+  }
+  container.querySelector("#nav-pullup")?.classList.add("hidden");
+  container.querySelector("#nav-resync-btn")?.classList.add("hidden");
+}
+
 function clearGuidanceTarget(container) {
   container._navTarget = null;
   container.querySelector("#nav-stop-btn")?.classList.add("hidden");
@@ -149,9 +205,135 @@ function clearGuidanceTarget(container) {
   const card = container.querySelector("#nav-target-card");
   const titleEl = container.querySelector("#nav-target-title");
   const metaEl = container.querySelector("#nav-target-meta");
+  const badge = container.querySelector("#nav-target-badge");
   if (card) card.classList.remove("is-active");
+  if (badge) {
+    badge.textContent = "STANDBY";
+    badge.className = "badge badge-demo";
+  }
   if (titleEl) titleEl.textContent = "No active target";
   if (metaEl) metaEl.textContent = "Choose a saved spot, place, or death marker to lock guidance.";
+  const satEl = container.querySelector("#nav-satnav");
+  if (satEl && !satEl.dataset.userToggled) satEl.open = false;
+  resetSatnavReadouts(container);
+}
+
+function activateNavTarget(container, target, opts = {}) {
+  if (!target) return;
+  const hasXYZ = typeof target.x === "number" && typeof target.y === "number" && typeof target.z === "number";
+  const title = target.title || target.name || "Active Target";
+  const body = target.body || "";
+  const system = target.system || "";
+  const location = target.location || (body && system ? `${body} • ${system}` : (body || system || ""));
+  const services = Array.isArray(target.services) ? target.services : [];
+
+  if (hasXYZ) {
+    setGuidanceTarget(container, { ...target, title, location, isNamedOnly: false }, `GUIDING TO: ${title.toUpperCase()}`);
+    const badge = container.querySelector("#nav-target-badge");
+    if (badge) {
+      badge.textContent = "LOCKED";
+      badge.className = "badge badge-live";
+    }
+    if (system && container._switchMapSystem) {
+      container._switchMapSystem(system, title, body);
+    }
+    opts.onToast?.(`Navigating to "${title}"!`);
+    return;
+  }
+
+  // Named place / QT target (no exact X/Y/Z yet)
+  container._navTarget = { ...target, title, body, system, location, isNamedOnly: true };
+  container.querySelector("#nav-stop-btn")?.classList.remove("hidden");
+  const labelEl = container.querySelector("#nav-target-label");
+  if (labelEl) labelEl.textContent = `QT / BODY TARGET: ${title.toUpperCase()}`;
+  const card = container.querySelector("#nav-target-card");
+  const badge = container.querySelector("#nav-target-badge");
+  const titleEl = container.querySelector("#nav-target-title");
+  const metaEl = container.querySelector("#nav-target-meta");
+  if (card) card.classList.add("is-active");
+  if (badge) {
+    badge.textContent = "QT only";
+    badge.className = "badge badge-demo";
+  }
+  if (titleEl) titleEl.textContent = title;
+  if (metaEl) {
+    metaEl.textContent = [location, services.slice(0, 3).join(", ")].filter(Boolean).join(" • ") || "Named destination";
+  }
+
+  const destQt = resolvePlaceQt(title, body, system);
+  const srcQt = resolvePlaceQt(container._lastLiveLoc || "", "", "");
+  const targetSys = system || destQt?.sys || container._mapSys || "Stanton";
+  if (container._switchMapSystem) {
+    container._switchMapSystem(targetSys, title, body);
+  }
+  const insp = container.querySelector("#nav-map-inspector");
+  if (insp) {
+    const qtSummary = container._updateQtPair?.(srcQt?.qtKey || "", destQt?.qtKey || "") || "";
+    const isPlace = (container._placesDb || []).some((p) => p.id === target.id);
+    const isWp = (container._waypoints || []).some((w) => w.id === target.id);
+    const inspActions = isPlace
+      ? `<div class="row" style="gap:6px; flex-wrap:wrap; margin-top:8px;">
+           <button class="btn btn-sm btn-ok" data-place-go="${escHtml(target.id)}">NAVIGATE</button>
+           <button class="mini-btn" data-place-route="${escHtml(target.id)}">ROUTE</button>
+           <button class="mini-btn" data-place-pin="${escHtml(target.id)}">PIN SPOT</button>
+         </div>`
+      : isWp
+        ? `<div class="row" style="gap:6px; flex-wrap:wrap; margin-top:8px;">
+             <button class="btn btn-sm btn-ok" data-nav-go="${escHtml(target.id)}">NAVIGATE</button>
+             <button class="mini-btn" data-nav-route="${escHtml(target.id)}">ROUTE</button>
+           </div>`
+        : "";
+    insp.classList.remove("hidden");
+    insp.innerHTML = `
+      <div class="kv-row" style="margin-bottom:4px;">
+        <strong style="color:var(--accent);">${escHtml(title)}</strong>
+        <button class="mini-btn" id="nav-map-insp-close" title="Close inspector">✕</button>
+      </div>
+      ${location ? `<div class="muted" style="font-size:0.74rem; margin-bottom:3px;">${escHtml(location)}</div>` : ""}
+      ${qtSummary ? `<div class="mono" style="font-size:0.74rem; color:var(--ok); margin-bottom:4px;">${escHtml(qtSummary)}</div>` : ""}
+      ${services.length ? `<div class="nav-service-row">${services.map((sv) => `<span class="nav-service-chip">${escHtml(sv)}</span>`).join("")}</div>` : ""}
+      ${target.notes ? `<div class="section-note" style="margin-top:4px;">${escHtml(target.notes)}</div>` : ""}
+      <div class="section-note" style="margin-top:4px;">Tap <strong>PIN SPOT</strong> when you arrive to capture its exact X/Y/Z for 3D arrow guidance.</div>
+      ${inspActions}
+    `;
+    insp.querySelector("#nav-map-insp-close")?.addEventListener("click", () => {
+      container._selectedMapNode = null;
+      container._lastMapSig = "";
+      insp.classList.add("hidden");
+      container._renderSysMap?.(container._lastLiveLoc, container._waypoints, container._lastAstro);
+    });
+  } else if (destQt?.qtKey) {
+    container._updateQtPair?.(srcQt?.qtKey || "", destQt.qtKey);
+  }
+
+  const qtText = container.querySelector("#nav-qt-result")?.textContent || "";
+  const steerEl = container.querySelector("#nav-steer-pill");
+  const distEl = container.querySelector("#nav-dist-big");
+  const vertEl = container.querySelector("#nav-vert-big");
+  const hdgEl = container.querySelector("#nav-hdg-big");
+  const omEl = container.querySelector("#nav-om-callout");
+  const hintEl = container.querySelector("#nav-sub-hint");
+  if (steerEl) {
+    steerEl.textContent = body ? `QT TO ${body.toUpperCase()}` : `QT TO ${title.toUpperCase()}`;
+    steerEl.className = "verdict-pill verdict-ok";
+  }
+  if (distEl) {
+    const m = qtText.match(/([\d.]+\s*Mkm)/i);
+    distEl.textContent = m ? m[1] : (body || "BODY");
+  }
+  if (vertEl) vertEl.textContent = system ? system.toUpperCase() : "—";
+  if (hdgEl) hdgEl.textContent = "QT";
+  if (omEl) omEl.textContent = qtText ? `QT Route: ${qtText}` : (body ? `Target body: ${body}` : "Named destination locked");
+  if (hintEl) {
+    hintEl.textContent = body
+      ? `ON / NEAR ${body.toUpperCase()} — USE PIN SPOT TO SAVE EXACT XYZ FOR 3D ARROW GUIDANCE`
+      : "Use PIN SPOT once you arrive to save exact X/Y/Z coordinates for the 3D arrow.";
+  }
+  resetSatnavReadouts(container, `QT target locked (${body || title}). Capture exact X/Y/Z to arm dead-reckoning arrow.`);
+  if (window.innerWidth <= 1279 && card) {
+    card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  opts.onToast?.(`Targeted "${title}"${qtText ? ` • ${qtText}` : ""}`);
 }
 
 export function mountNav(container, api) {
@@ -227,7 +409,7 @@ export function mountNav(container, api) {
           <div class="nav-qt-block">
             <div class="panel-head">
               <span class="panel-title">Quantum Route</span>
-              <span class="panel-sub">STANTON &amp; PYRO</span>
+              <span class="panel-sub">STANTON, PYRO &amp; NYX</span>
             </div>
             <div class="nav-qt-grid">
               <div>
@@ -354,37 +536,41 @@ export function mountNav(container, api) {
             Land on or orbit a Stanton, Pyro, or Nyx planet/moon for live local time &amp; sunrise/sunset countdowns.
           </div>
 
-          <div class="nav-satnav" id="nav-satnav">
-            <div class="panel-head">
-              <span class="panel-title">Dead-Reckoning Satnav</span>
+          <details class="nav-satnav" id="nav-satnav">
+            <summary class="panel-head" style="list-style:none; cursor:pointer; margin:0;">
+              <span class="panel-title"><span class="nav-chevron" aria-hidden="true"></span>Dead-Reckoning Satnav</span>
               <span class="badge badge-demo" id="nav-satnav-fix">NO FIX</span>
+            </summary>
+            <div class="col" style="gap:8px; margin-top:8px;">
+              <div class="nav-metric-row">
+                <div class="nav-metric"><div class="kv-label">DR DIST</div><div class="metric-val" id="nav-dr-dist">—</div></div>
+                <div class="nav-metric"><div class="kv-label">DR BEARING</div><div class="metric-val metric-val-accent" id="nav-dr-brg">—</div></div>
+                <div class="nav-metric"><div class="kv-label">PITCH / ALT</div><div class="metric-val" id="nav-dr-pitch">—</div></div>
+              </div>
+              <div class="section-note" id="nav-dr-turn">Start guidance and capture a /showlocation or OCR fix to arm dead reckoning.</div>
+              <div class="warning-strip hidden" id="nav-pullup" style="position:static; transform:none; pointer-events:none;">⚠ LOW-ALTITUDE PULL UP</div>
+              <button class="btn btn-sm btn-warn hidden" id="nav-resync-btn">RE-SYNC FIX</button>
             </div>
-            <div class="nav-metric-row">
-              <div class="nav-metric"><div class="kv-label">DR DIST</div><div class="metric-val" id="nav-dr-dist">—</div></div>
-              <div class="nav-metric"><div class="kv-label">DR BEARING</div><div class="metric-val metric-val-accent" id="nav-dr-brg">—</div></div>
-              <div class="nav-metric"><div class="kv-label">PITCH / ALT</div><div class="metric-val" id="nav-dr-pitch">—</div></div>
-            </div>
-            <div class="section-note" id="nav-dr-turn">Start guidance and capture a /showlocation or OCR fix to arm dead reckoning.</div>
-            <div class="warning-strip hidden" id="nav-pullup" style="position:static; transform:none; pointer-events:none;">⚠ LOW-ALTITUDE PULL UP</div>
-            <button class="btn btn-sm btn-warn hidden" id="nav-resync-btn">RE-SYNC FIX</button>
-          </div>
+          </details>
         </section>
       </div>
 
-      <section class="panel" id="nav-route-panel">
-        <div class="panel-head">
-          <span class="panel-title">Multi-Stop Route Planner</span>
-          <span class="panel-sub" id="nav-route-total">0 stops</span>
+      <details class="panel nav-collapsible" id="nav-route-panel">
+        <summary class="panel-head" style="list-style:none; cursor:pointer; margin:0;">
+          <span class="panel-title"><span class="nav-chevron" aria-hidden="true"></span>Multi-Stop Route Planner</span>
+          <span class="panel-sub nav-route-count" id="nav-route-total">0 stops</span>
+        </summary>
+        <div class="col" style="gap:8px; margin-top:8px;">
+          <div class="row" style="gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-sm" id="nav-route-add-target">ADD ACTIVE TARGET</button>
+            <button class="btn btn-sm" id="nav-route-add-contracts">ADD CONTRACTS</button>
+            <button class="btn btn-ok btn-sm" id="nav-route-plan">PLAN SHORTEST ORDER</button>
+            <button class="btn btn-sm" id="nav-route-next">NEXT LEG</button>
+            <button class="btn btn-sm btn-danger" id="nav-route-clear">CLEAR</button>
+          </div>
+          <div class="scroll-list" id="nav-route-list" style="max-height:180px;"></div>
         </div>
-        <div class="row" style="gap:8px; flex-wrap:wrap;">
-          <button class="btn btn-sm" id="nav-route-add-target">ADD ACTIVE TARGET</button>
-          <button class="btn btn-sm" id="nav-route-add-contracts">ADD CONTRACTS</button>
-          <button class="btn btn-ok btn-sm" id="nav-route-plan">PLAN SHORTEST ORDER</button>
-          <button class="btn btn-sm" id="nav-route-next">NEXT LEG</button>
-          <button class="btn btn-sm btn-danger" id="nav-route-clear">CLEAR</button>
-        </div>
-        <div class="scroll-list" id="nav-route-list" style="max-height:180px;"></div>
-      </section>
+      </details>
 
       <div class="nav-work-tabs chip-bar" id="nav-work-tabs">
         <button class="mini-btn active" data-nav-work="spots">SAVED SPOTS</button>
@@ -416,6 +602,7 @@ export function mountNav(container, api) {
             </select>
             <input class="input" id="nav-wp-title" placeholder="Spot Name (e.g. Quant Rock, Wreck, Cave)" />
           </div>
+          <div class="kv-label" style="margin-bottom:-4px;">Your current position (X / Y / Z meters)</div>
           <div class="nav-xyz-grid">
             <input class="input" id="nav-wp-x" type="number" step="any" placeholder="X (m)" />
             <input class="input" id="nav-wp-y" type="number" step="any" placeholder="Y (m)" />
@@ -424,7 +611,10 @@ export function mountNav(container, api) {
           <div class="nav-note-grid">
             <input class="input" id="nav-wp-loc" placeholder="Zone / Moon" />
             <input class="input" id="nav-wp-notes" placeholder="Notes (ore %, ship, callsign...)" />
-            <button class="btn btn-ok" id="nav-wp-save">+ SAVE</button>
+            <div class="nav-note-actions">
+              <button class="btn btn-sm" id="nav-use-live-xyz" type="button" title="Fill X/Y/Z with your current live position">USE LIVE XYZ</button>
+              <button class="btn btn-ok" id="nav-wp-save">+ SAVE</button>
+            </div>
           </div>
 
           <div class="chip-bar" id="nav-wp-filters">
@@ -482,16 +672,25 @@ export function mountNav(container, api) {
     const b = QT_LOCATIONS[qtTo.value];
     const speed = Number(qtDrive.value) || 0.2;
     const resEl = container.querySelector("#nav-qt-result");
-    if (!a || !b || !resEl) return;
+    if (!a || !b || !resEl) return "";
+    const fromShort = (qtFrom.value.split(": ")[1] || qtFrom.value).replace(/\s*\([^)]*\)$/, "").trim();
     if (a.sys !== b.sys) {
-      resEl.textContent = "JUMP GATE REQUIRED (Stanton ↔ Pyro)";
+      const txt = `JUMP GATE REQUIRED (${a.sys} ↔ ${b.sys} • from ${fromShort})`;
+      resEl.textContent = txt;
       resEl.className = "verdict-pill verdict-warn";
-      return;
+      return txt;
     }
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
     const secs = dist > 0 ? dist / speed + 14 : 0;
-    resEl.textContent = `${dist.toFixed(1)} Mkm • ~${fmtTime(secs)}`;
+    const txt = `${dist.toFixed(1)} Mkm • ~${fmtTime(secs)} • from ${fromShort}`;
+    resEl.textContent = txt;
     resEl.className = "verdict-pill verdict-ok";
+    return txt;
+  };
+  container._updateQtPair = (fromKey, toKey) => {
+    if (fromKey && QT_LOCATIONS[fromKey] && qtFrom) qtFrom.value = fromKey;
+    if (toKey && QT_LOCATIONS[toKey] && qtTo) qtTo.value = toKey;
+    return calcQt();
   };
   [qtFrom, qtTo, qtDrive].forEach((el) => el?.addEventListener("change", calcQt));
   calcQt();
@@ -561,17 +760,20 @@ export function mountNav(container, api) {
             return `
               <div class="list-item nav-place-card ${p.type === "cave" || p.type === "wreck" ? "combat" : p.type === "lagrange" || p.type === "station" ? "ship" : "contract"}">
                 <div class="nav-place-top">
-                  <div>
+                  <div style="min-width:0; flex:1;">
                     <div class="row" style="gap:8px; align-items:center; flex-wrap:wrap;">
                       <span class="nav-type-pill">${escHtml((p.type || "poi").toUpperCase())}</span>
                       <span class="nav-place-name">${escHtml(p.name)}</span>
+                      ${!hasXYZ ? `<span class="badge badge-demo">QT only</span>` : ""}
                     </div>
                     <div class="nav-place-sub">${escHtml(p.body ? `${p.body} • ${p.system}` : p.system)}</div>
                   </div>
-                  <div class="nav-place-actions">
-                    <button class="mini-btn ${isBm ? "active" : ""}" data-place-bm="${escHtml(p.id)}" title="Bookmark place">${isBm ? "★" : "☆"}</button>
-                    ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-place-go="${escHtml(p.id)}">GUIDE ME</button>` : ""}
-                  </div>
+                  <button class="btn btn-ok nav-place-primary-btn" data-place-go="${escHtml(p.id)}">NAVIGATE</button>
+                </div>
+                <div class="nav-place-subactions">
+                  <button class="mini-btn" data-place-route="${escHtml(p.id)}" title="Add to Multi-Stop Route Planner">ROUTE</button>
+                  <button class="mini-btn" data-place-pin="${escHtml(p.id)}" title="Pre-fill Saved Spots with this place and live X/Y/Z">PIN SPOT</button>
+                  <button class="mini-btn ${isBm ? "active" : ""}" data-place-bm="${escHtml(p.id)}" title="Bookmark place">${isBm ? "★" : "☆"}</button>
                 </div>
                 ${(p.services || []).length ? `<div class="nav-service-row">${p.services.map((sv) => `<span class="nav-service-chip">${escHtml(sv)}</span>`).join("")}</div>` : ""}
                 ${p.notes ? `<div class="section-note" style="margin-top:6px;">${escHtml(p.notes)}</div>` : ""}
@@ -751,15 +953,25 @@ export function mountNav(container, api) {
     renderSysMap(container._lastLiveLoc, container._waypoints, container._lastAstro);
   });
 
+  const switchMapSystem = (sys, focusPrimary = "", focusFallback = "") => {
+    const cleanSys = ["Stanton", "Pyro", "Nyx"].includes(sys) ? sys : "Stanton";
+    container._mapSys = cleanSys;
+    container._selectedMapNode = focusFallback || focusPrimary || null;
+    container._lastMapSig = "";
+    container.querySelectorAll("[data-map-sys]").forEach((b) => b.classList.toggle("active", b.dataset.mapSys === cleanSys));
+    renderSysMap(container._lastLiveLoc, container._waypoints, container._lastAstro);
+    if (container._starMap3d) {
+      container._starMap3d.setSystem(cleanSys);
+      container._starMap3d.setData({ loc: container._lastLiveLoc, waypoints: container._waypoints, places: container._placesDb || [] });
+      if (focusPrimary || focusFallback) container._starMap3d.focusBody(focusPrimary, focusFallback);
+    }
+  };
+  container._switchMapSystem = switchMapSystem;
+
   container.querySelectorAll("[data-map-sys]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      container._mapSys = btn.dataset.mapSys;
-      container._selectedMapNode = null;
-      container._lastMapSig = "";
       container.querySelector("#nav-map-inspector")?.classList.add("hidden");
-      container.querySelectorAll("[data-map-sys]").forEach((b) => b.classList.toggle("active", b === btn));
-      renderSysMap(container._lastLiveLoc, container._waypoints, container._lastAstro);
-      container._starMap3d?.setSystem(container._mapSys);
+      switchMapSystem(btn.dataset.mapSys, "");
     });
   });
   renderSysMap("", [], null);
@@ -767,7 +979,7 @@ export function mountNav(container, api) {
   container._mapMode = "3d";
   container._routeStops = [];
   container._routePlan = [];
-  container._routeLeg = 0;
+  container._routeLeg = -1;
   const canvas3d = container.querySelector("#nav-sys-map-3d");
   if (canvas3d) {
     container._starMap3d = createStarMap3D(canvas3d, (hit) => {
@@ -784,13 +996,20 @@ export function mountNav(container, api) {
       } else if (hit.kind === "spot" || hit.kind === "death") {
         const wp = hit.wp;
         insp.innerHTML = `<div class="kv-row"><strong>${escHtml(wp.title)}</strong><button class="mini-btn" id="nav-map-insp-close">✕</button></div>
-          <div class="muted" style="font-size:0.74rem;">${escHtml(wp.location || wp.zone || "")}</div>
-          ${typeof wp.x === "number" ? `<button class="btn btn-sm btn-ok" data-nav-go="${escHtml(wp.id)}">NAVIGATE</button>` : ""}`;
+          <div class="muted" style="font-size:0.74rem; margin-bottom:6px;">${escHtml(wp.location || wp.zone || "")}</div>
+          <div class="row" style="gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-sm btn-ok" data-nav-go="${escHtml(wp.id)}">NAVIGATE</button>
+            <button class="mini-btn" data-nav-route="${escHtml(wp.id)}">ROUTE</button>
+          </div>`;
       } else if (hit.kind === "poi") {
         const pl = hit.place;
         insp.innerHTML = `<div class="kv-row"><strong>${escHtml(pl.name)}</strong><button class="mini-btn" id="nav-map-insp-close">✕</button></div>
-          <div class="muted" style="font-size:0.74rem;">${escHtml(pl.body || "")} • ${escHtml(pl.system || "")}</div>
-          ${typeof pl.x === "number" ? `<button class="btn btn-sm btn-ok" data-place-go="${escHtml(pl.id)}">GUIDE ME</button>` : ""}`;
+          <div class="muted" style="font-size:0.74rem; margin-bottom:6px;">${escHtml(pl.body || "")} • ${escHtml(pl.system || "")}</div>
+          <div class="row" style="gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-sm btn-ok" data-place-go="${escHtml(pl.id)}">NAVIGATE</button>
+            <button class="mini-btn" data-place-route="${escHtml(pl.id)}">ROUTE</button>
+            <button class="mini-btn" data-place-pin="${escHtml(pl.id)}">PIN SPOT</button>
+          </div>`;
       }
       insp.querySelector("#nav-map-insp-close")?.addEventListener("click", () => insp.classList.add("hidden"));
     });
@@ -802,85 +1021,164 @@ export function mountNav(container, api) {
     container.querySelector("#nav-sys-map")?.classList.toggle("hidden", container._mapMode !== "2d");
     container.querySelector("#nav-sys-map-3d")?.classList.toggle("hidden", container._mapMode !== "3d");
     container.querySelectorAll("[data-map-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mapMode === container._mapMode));
-    if (container._mapMode === "3d") container._starMap3d?.resize();
+    if (container._mapMode === "3d") {
+      container._starMap3d?.setData({ loc: container._lastLiveLoc, waypoints: container._waypoints, places: container._placesDb || [] });
+      container._starMap3d?.resize();
+    }
   };
   container.querySelectorAll("[data-map-mode]").forEach((btn) => {
     btn.addEventListener("click", () => setMapMode(btn.dataset.mapMode));
   });
   setMapMode("3d");
 
+  const pulseRouteCount = () => {
+    const el = container.querySelector("#nav-route-total");
+    if (!el) return;
+    el.classList.remove("nav-route-pulse");
+    void el.offsetWidth;
+    el.classList.add("nav-route-pulse");
+  };
+
   const renderRoute = () => {
     const list = container.querySelector("#nav-route-list");
     const totalEl = container.querySelector("#nav-route-total");
     const plan = container._routePlan.length ? container._routePlan : container._routeStops;
-    if (totalEl) totalEl.textContent = `${plan.length} stops`;
+    if (totalEl) totalEl.textContent = `${plan.length} ${plan.length === 1 ? "stop" : "stops"}`;
     if (!list) return;
     if (!plan.length) {
       list.innerHTML = `<div class="nav-empty">Queue saved spots, POIs, or contracts, then plan the shortest stop order.</div>`;
       return;
     }
     let total = 0;
+    let hasValidDist = false;
+    let hasUnknown = false;
     list.innerHTML = plan.map((s, i) => {
       let leg = "";
       if (i > 0) {
         const a = plan[i - 1], b = s;
-        const d = [a.x, a.y, a.z, b.x, b.y, b.z].every((n) => typeof n === "number")
-          ? Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
-          : Math.hypot((a.qx || 0) - (b.qx || 0), (a.qy || 0) - (b.qy || 0)) * 1_000_000;
-        total += d;
-        leg = ` • leg ${fmtDist(d)}`;
+        const d = legDistanceMeters(a, b);
+        if (d === null) {
+          hasUnknown = true;
+          const crossSys = a.system && b.system && a.system !== b.system;
+          leg = crossSys ? " • jump gate" : " • leg —";
+        } else {
+          total += d;
+          hasValidDist = true;
+          leg = ` • leg ${fmtDist(d)}`;
+        }
       }
       const active = i === container._routeLeg ? " card-focus" : "";
       return `<div class="list-item${active}"><strong>${i + 1}. ${escHtml(s.title)}</strong><div class="muted" style="font-size:0.74rem;">${escHtml(s.location || s.kind || "")}${leg}</div></div>`;
-    }).join("") + `<div class="section-note">Total route ${fmtDist(total)}</div>`;
+    }).join("") + `<div class="section-note">Total route ${hasValidDist ? fmtDist(total) : "—"}${hasUnknown && hasValidDist ? " (+ unmapped legs)" : ""}</div>`;
   };
   container._renderRoute = renderRoute;
   renderRoute();
 
   const addRouteStop = (stop) => {
-    if (!stop || !stop.id) return;
-    if (container._routeStops.some((s) => s.id === stop.id)) return;
+    if (!stop || !stop.id) return false;
+    if (container._routeStops.some((s) => s.id === stop.id)) return false;
     container._routeStops.push(stop);
     container._routePlan = [];
+    const rp = container.querySelector("#nav-route-panel");
+    if (rp) rp.open = true;
     renderRoute();
+    pulseRouteCount();
+    return true;
   };
+
+  container.querySelector("#nav-satnav > summary")?.addEventListener("click", () => {
+    const satEl = container.querySelector("#nav-satnav");
+    if (satEl) satEl.dataset.userToggled = "1";
+  });
 
   container.querySelector("#nav-route-add-target")?.addEventListener("click", () => {
     const t = container._navTarget;
     if (!t) return api.toast("Lock a guidance target first");
-    addRouteStop({ id: t.id || t.title, title: t.title, kind: "target", location: t.location, x: t.x, y: t.y, z: t.z });
+    const qt = (typeof t.qx === "number" && typeof t.qy === "number")
+      ? { qx: t.qx, qy: t.qy, sys: t.system }
+      : resolvePlaceQt(t.title || t.name || "", t.body || t.location || "", t.system || "");
+    const added = addRouteStop({
+      id: t.id || t.title,
+      title: t.title || t.name,
+      kind: t.kind || "target",
+      location: t.location || "",
+      body: t.body || "",
+      system: t.system || qt?.sys || "",
+      x: t.x,
+      y: t.y,
+      z: t.z,
+      qx: qt?.qx,
+      qy: qt?.qy,
+    });
+    api.toast(added ? `Added "${t.title || t.name}" to route` : "Already in route");
   });
   container.querySelector("#nav-route-add-contracts")?.addEventListener("click", () => {
     const contracts = (api.getLastState?.()?.telemetry?.contracts) || (api.getLastState?.()?.log?.contracts) || [];
     if (!contracts.length) return api.toast("No active contracts to queue");
-    contracts.forEach((c, i) => addRouteStop({ id: c.id || `contract_${i}`, title: c.title || "Contract", kind: "contract", location: c.issuer || "" }));
-    api.toast(`Queued ${contracts.length} contract stop(s)`);
+    let addedCnt = 0;
+    contracts.forEach((c, i) => {
+      const stepsTxt = Array.isArray(c.steps) ? c.steps.map((s) => s.text || s).join(" ") : (Array.isArray(c.objectives) ? c.objectives.join(" ") : "");
+      const hay = `${c.title || ""} ${c.issuer || c.giver || ""} ${stepsTxt}`.trim();
+      const matchedPlace = (container._placesDb || []).find((pl) => pl.name && hay.toLowerCase().includes(pl.name.toLowerCase()));
+      const qt = resolvePlaceQt(hay, matchedPlace?.body || "", matchedPlace?.system || "");
+      const ok = addRouteStop({
+        id: c.id || `contract_${i}`,
+        title: c.title || "Contract",
+        kind: "contract",
+        location: matchedPlace ? `${matchedPlace.name} (${matchedPlace.body})` : (c.issuer || c.giver || ""),
+        body: matchedPlace?.body || "",
+        system: matchedPlace?.system || qt?.sys || "",
+        x: typeof matchedPlace?.x === "number" ? matchedPlace.x : undefined,
+        y: typeof matchedPlace?.y === "number" ? matchedPlace.y : undefined,
+        z: typeof matchedPlace?.z === "number" ? matchedPlace.z : undefined,
+        qx: qt?.qx,
+        qy: qt?.qy,
+      });
+      if (ok) addedCnt += 1;
+    });
+    api.toast(addedCnt > 0 ? `Queued ${addedCnt} contract stop(s)` : "All active contracts are already in route");
   });
   container.querySelector("#nav-route-plan")?.addEventListener("click", () => {
     if (container._routeStops.length < 2) return api.toast("Add at least two stops");
     container._routePlan = shortestStopOrder(container._routeStops);
-    container._routeLeg = 0;
+    container._routeLeg = -1;
     renderRoute();
-    api.toast("Shortest-order route planned");
+    api.toast("Shortest-order route planned — press NEXT LEG to start Stop 1");
   });
   container.querySelector("#nav-route-next")?.addEventListener("click", () => {
     const plan = container._routePlan.length ? container._routePlan : container._routeStops;
     if (!plan.length) return;
-    container._routeLeg = Math.min(plan.length - 1, (container._routeLeg || 0) + 1);
+    container._routeLeg = Math.min(plan.length - 1, (container._routeLeg ?? -1) + 1);
     const stop = plan[container._routeLeg];
-    if (stop && typeof stop.x === "number") {
-      setGuidanceTarget(container, stop, `GUIDING TO: ${String(stop.title || "STOP").toUpperCase()}`);
+    if (stop) {
+      activateNavTarget(container, stop, { onToast: (msg) => api.toast(msg) });
     }
     renderRoute();
   });
   container.querySelector("#nav-route-clear")?.addEventListener("click", () => {
     container._routeStops = [];
     container._routePlan = [];
-    container._routeLeg = 0;
+    container._routeLeg = -1;
     renderRoute();
   });
-  container.querySelector("#nav-resync-btn")?.addEventListener("click", () => {
-    api.toast("Copy /showlocation in Star Citizen or tap /showlocation to refresh the satnav fix");
+  container.querySelector("#nav-resync-btn")?.addEventListener("click", async () => {
+    const ocrOn = !!api.getLastState?.()?.server_stats?.enabled;
+    if (ocrOn) {
+      const res = await fetch("/api/server-stats/read-once", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
+      const p = res.parsed || {};
+      if (typeof p.pos_x === "number" && typeof p.pos_y === "number" && typeof p.pos_z === "number") {
+        const nowSec = Date.now() / 1000;
+        container._livePos = { x: p.pos_x, y: p.pos_y, z: p.pos_z, zone: p.pos_zone || container._lastLiveLoc || "" };
+        container._fixSource = "ocr";
+        container._fixTs = nowSec;
+        container._drState = { x: p.pos_x, y: p.pos_y, z: p.pos_z, lastTickTs: nowSec, anchorTs: nowSec };
+        api.toast(`Satnav fix refreshed via OCR (${Math.round(p.pos_x)}, ${Math.round(p.pos_y)}, ${Math.round(p.pos_z)})`);
+      } else {
+        api.toast("OCR did not see X/Y/Z — ensure r_DisplayInfo 2 or 3 is visible");
+      }
+      return;
+    }
+    container.querySelector("#nav-showloc-btn")?.click();
   });
 
   container.querySelector("#nav-enable-ocr")?.addEventListener("click", async () => {
@@ -916,17 +1214,20 @@ export function mountNav(container, api) {
     container._startDeathNav?.();
   });
 
-  container.querySelector("#nav-capture-xyz")?.addEventListener("click", () => {
+  const fillLiveXYZ = () => {
     if (container._livePos) {
       container.querySelector("#nav-wp-x").value = container._livePos.x;
       container.querySelector("#nav-wp-y").value = container._livePos.y;
       container.querySelector("#nav-wp-z").value = container._livePos.z;
-      container.querySelector("#nav-wp-loc").value = container._livePos.zone || container._lastLiveLoc || "";
-      api.toast(`Captured live X/Y/Z (${container._livePos.x}, ${container._livePos.y}, ${container._livePos.z})`);
+      const locEl = container.querySelector("#nav-wp-loc");
+      if (locEl && !locEl.value.trim()) locEl.value = container._livePos.zone || container._lastLiveLoc || "";
+      api.toast(`Filled live X/Y/Z (${Math.round(container._livePos.x)}, ${Math.round(container._livePos.y)}, ${Math.round(container._livePos.z)})`);
     } else {
-      api.toast("Turn ON r_DisplayInfo 2+ in Star Citizen and click ENABLE LIVE OCR first!");
+      api.toast("No live fix yet — turn ON r_DisplayInfo 2+ or run /showlocation first!");
     }
-  });
+  };
+  container.querySelector("#nav-capture-xyz")?.addEventListener("click", fillLiveXYZ);
+  container.querySelector("#nav-use-live-xyz")?.addEventListener("click", fillLiveXYZ);
 
   container.querySelector("#nav-wp-save")?.addEventListener("click", async () => {
     const title = container.querySelector("#nav-wp-title").value.trim();
@@ -1073,14 +1374,55 @@ export function mountNav(container, api) {
     const placeGo = e.target.closest("[data-place-go]");
     if (placeGo) {
       const pl = (container._placesDb || []).find((p) => p.id === placeGo.dataset.placeGo);
-      if (pl && typeof pl.x === "number") {
-        setGuidanceTarget(container, { id: pl.id, title: pl.name, x: pl.x, y: pl.y, z: pl.z, location: pl.body }, `GUIDING TO: ${pl.name.toUpperCase()}`);
-        const badge = container.querySelector("#nav-target-badge");
-        if (badge) {
-          badge.textContent = "LOCKED";
-          badge.className = "badge badge-live";
+      if (pl) {
+        activateNavTarget(container, pl, { onToast: (msg) => api.toast(msg) });
+      }
+      return;
+    }
+    const placeRoute = e.target.closest("[data-place-route]");
+    if (placeRoute) {
+      const pl = (container._placesDb || []).find((p) => p.id === placeRoute.dataset.placeRoute);
+      if (pl) {
+        const qt = resolvePlaceQt(pl.name, pl.body, pl.system);
+        const added = addRouteStop({
+          id: pl.id,
+          title: pl.name,
+          kind: pl.type || "poi",
+          location: pl.body ? `${pl.body} • ${pl.system}` : pl.system,
+          body: pl.body,
+          system: pl.system,
+          x: typeof pl.x === "number" ? pl.x : undefined,
+          y: typeof pl.y === "number" ? pl.y : undefined,
+          z: typeof pl.z === "number" ? pl.z : undefined,
+          qx: qt?.qx,
+          qy: qt?.qy,
+        });
+        api.toast(added ? `Added "${pl.name}" to route planner!` : "Already in route");
+      }
+      return;
+    }
+    const placePin = e.target.closest("[data-place-pin]");
+    if (placePin) {
+      const pl = (container._placesDb || []).find((p) => p.id === placePin.dataset.placePin);
+      if (pl) {
+        const setVal = (sel, val) => { const el = container.querySelector(sel); if (el) el.value = val; };
+        setVal("#nav-wp-kind", pl.type === "cave" ? "mining" : "waypoint");
+        setVal("#nav-wp-title", pl.name || "");
+        setVal("#nav-wp-loc", pl.body ? `${pl.body} • ${pl.system}` : (pl.system || ""));
+        setVal("#nav-wp-notes", pl.notes || (pl.services || []).join(", "));
+        if (container._livePos) {
+          setVal("#nav-wp-x", container._livePos.x);
+          setVal("#nav-wp-y", container._livePos.y);
+          setVal("#nav-wp-z", container._livePos.z);
+        } else {
+          // Clear stale X/Y/Z so pilots don't save old coordinates from elsewhere
+          setVal("#nav-wp-x", "");
+          setVal("#nav-wp-y", "");
+          setVal("#nav-wp-z", "");
         }
-        api.toast(`Guiding to "${pl.name}"!`);
+        container.querySelector('[data-nav-work="spots"]')?.click();
+        container.querySelector("#nav-wp-title")?.focus();
+        api.toast(container._livePos ? `Pre-filled "${pl.name}" with live X/Y/Z — tap + SAVE` : `Pre-filled "${pl.name}" — X/Y/Z cleared (no live fix yet). Tap USE LIVE XYZ on arrival!`);
       }
       return;
     }
@@ -1088,8 +1430,20 @@ export function mountNav(container, api) {
     if (routeBtn) {
       const wp = (container._waypoints || []).find((w) => w.id === routeBtn.dataset.navRoute);
       if (wp) {
-        addRouteStop({ id: wp.id, title: wp.title, kind: wp.kind, location: wp.location, x: wp.x, y: wp.y, z: wp.z });
-        api.toast(`Queued "${wp.title}"`);
+        const qt = resolvePlaceQt(wp.title, wp.location || wp.zone, "");
+        const added = addRouteStop({
+          id: wp.id,
+          title: wp.title,
+          kind: wp.kind,
+          location: wp.location,
+          system: qt?.sys || "",
+          x: wp.x,
+          y: wp.y,
+          z: wp.z,
+          qx: qt?.qx,
+          qy: qt?.qy,
+        });
+        api.toast(added ? `Queued "${wp.title}"` : "Already in route");
       }
       return;
     }
@@ -1123,14 +1477,8 @@ export function mountNav(container, api) {
     const navBtn = e.target.closest("[data-nav-go]");
     if (navBtn) {
       const wp = (container._waypoints || []).find((w) => w.id === navBtn.dataset.navGo);
-      if (wp && typeof wp.x === "number") {
-        setGuidanceTarget(container, wp, `GUIDING TO: ${wp.title.toUpperCase()}`);
-        const badge = container.querySelector("#nav-target-badge");
-        if (badge) {
-          badge.textContent = "LOCKED";
-          badge.className = "badge badge-live";
-        }
-        api.toast(`Navigating to "${wp.title}"!`);
+      if (wp) {
+        activateNavTarget(container, wp, { onToast: (msg) => api.toast(msg) });
       }
       return;
     }
@@ -1165,6 +1513,9 @@ export function updateNav(container, state) {
   const ss = state.server_stats || {};
   const sm = ss.metrics || {};
   const hasPos = typeof sm.pos_x === "number" && typeof sm.pos_y === "number" && typeof sm.pos_z === "number";
+  const nowSec = Date.now() / 1000;
+  const clip = state.clipboard_fix && state.clipboard_fix.fix;
+  const hasNewClip = !!(clip && typeof clip.x === "number" && (!container._fixTs || (clip.ts && clip.ts > container._fixTs)));
 
   const badge = container.querySelector("#nav-gps-badge");
   const banner = container.querySelector("#nav-req-banner");
@@ -1183,6 +1534,9 @@ export function updateNav(container, state) {
       }
     }
     container._livePos = nextPos;
+    container._fixSource = "ocr";
+    container._fixTs = nowSec;
+    container._drState = { x: nextPos.x, y: nextPos.y, z: nextPos.z, lastTickTs: nowSec, anchorTs: nowSec };
     if (badge) {
       badge.textContent = "GPS LOCKED (r_DisplayInfo)";
       badge.className = "badge badge-live";
@@ -1190,6 +1544,30 @@ export function updateNav(container, state) {
     if (banner) banner.classList.add("hidden");
     if (liveEl) {
       liveEl.textContent = `Live Pos: X ${Math.round(nextPos.x).toLocaleString()} • Y ${Math.round(nextPos.y).toLocaleString()} • Z ${Math.round(nextPos.z).toLocaleString()} m${nextPos.zone ? ` (${nextPos.zone})` : ""}`;
+    }
+  } else if (hasNewClip) {
+    const nextPos = { x: clip.x, y: clip.y, z: clip.z, zone: clip.location || container._lastLiveLoc || "" };
+    container._livePos = nextPos;
+    container._fixSource = "clipboard";
+    container._fixTs = clip.ts || nowSec;
+    container._drState = { x: nextPos.x, y: nextPos.y, z: nextPos.z, lastTickTs: nowSec, anchorTs: container._fixTs };
+    if (badge) {
+      badge.textContent = "CLIPBOARD FIX (/showlocation)";
+      badge.className = "badge badge-live";
+    }
+    if (banner) banner.classList.add("hidden");
+    if (liveEl) {
+      liveEl.textContent = `Fix (/showlocation): X ${Math.round(nextPos.x).toLocaleString()} • Y ${Math.round(nextPos.y).toLocaleString()} • Z ${Math.round(nextPos.z).toLocaleString()} m${nextPos.zone ? ` (${nextPos.zone})` : ""}`;
+    }
+  } else if (container._livePos && container._fixSource === "clipboard") {
+    if (badge) {
+      badge.textContent = "CLIPBOARD FIX (/showlocation)";
+      badge.className = "badge badge-live";
+    }
+    if (banner) banner.classList.add("hidden");
+    if (liveEl) {
+      const lp = container._livePos;
+      liveEl.textContent = `Fix (/showlocation): X ${Math.round(lp.x).toLocaleString()} • Y ${Math.round(lp.y).toLocaleString()} • Z ${Math.round(lp.z).toLocaleString()} m${lp.zone ? ` (${lp.zone})` : ""}`;
     }
   } else {
     if (badge) {
@@ -1204,7 +1582,7 @@ export function updateNav(container, state) {
     }
   }
 
-  if (container._navTarget) {
+  if (container._navTarget && !container._navTarget.isNamedOnly && typeof container._navTarget.x === "number") {
     const tgt = container._navTarget;
     const arrow3d = container.querySelector("#nav-arrow-3d");
     const arrowShadow = container.querySelector("#nav-arrow-shadow");
@@ -1315,40 +1693,34 @@ export function updateNav(container, state) {
   container._waypoints = wps;
   container._lastAstro = astro;
   container._renderSysMap?.(container._lastLiveLoc, wps, astro);
-  container._starMap3d?.setData({ loc: container._lastLiveLoc, waypoints: wps, places: container._placesDb || [] });
-
-  const clip = state.clipboard_fix && state.clipboard_fix.fix;
-  if (clip && typeof clip.x === "number") {
-    const newer = !container._livePos || (clip.ts && clip.ts > (container._fixTs || 0));
-    if (newer && !hasPos) {
-      container._livePos = { x: clip.x, y: clip.y, z: clip.z, zone: clip.location || container._lastLiveLoc };
-      container._fixTs = clip.ts || Date.now() / 1000;
-      container._drAnchor = { ...container._livePos, ts: container._fixTs };
-    }
-  }
-  if (hasPos) {
-    container._fixTs = Date.now() / 1000;
-    container._drAnchor = { ...container._livePos, ts: container._fixTs };
+  if (container.classList.contains("active") && container._mapMode === "3d") {
+    container._starMap3d?.setData({ loc: container._lastLiveLoc, waypoints: wps, places: container._placesDb || [] });
   }
 
   const settings = apiSafeSettings(state);
   const satnavOn = settings.dead_reckoning_satnav !== false;
   const ship = t.ship || {};
-  if (satnavOn && container._navTarget && container._drAnchor) {
-    const dt = Math.max(0, Date.now() / 1000 - (container._drAnchor.ts || 0));
-    const hdg = ((Number(ship.heading) || 0) * Math.PI) / 180;
+  if (satnavOn && container._navTarget && !container._navTarget.isNamedOnly && typeof container._navTarget.x === "number" && container._drState) {
+    const satEl = container.querySelector("#nav-satnav");
+    if (satEl && !satEl.dataset.userToggled) satEl.open = true;
+    const dr = container._drState;
+    const stepDt = Math.max(0, Math.min(2.0, nowSec - (dr.lastTickTs || nowSec)));
+    dr.lastTickTs = nowSec;
+    const hdgDeg = Number(ship.heading) || 0;
+    const hdg = (hdgDeg * Math.PI) / 180;
     const spd = Number(ship.speed) || 0;
     const vsi = Number(ship.vsi) || 0;
-    const est = {
-      x: container._drAnchor.x + Math.sin(hdg) * spd * dt,
-      y: container._drAnchor.y + Math.cos(hdg) * spd * dt,
-      z: container._drAnchor.z + vsi * dt,
-    };
+    if (t.source === "LIVE" && ship.in_ship && spd > 0.2) {
+      dr.x += Math.sin(hdg) * spd * stepDt;
+      dr.y += Math.cos(hdg) * spd * stepDt;
+      dr.z += vsi * stepDt;
+    }
+    const fixAge = Math.max(0, nowSec - (dr.anchorTs || nowSec));
     const tgt = container._navTarget;
-    const dx = tgt.x - est.x, dy = tgt.y - est.y, dz = tgt.z - est.z;
+    const dx = tgt.x - dr.x, dy = tgt.y - dr.y, dz = tgt.z - dr.z;
     const dist = Math.hypot(dx, dy, dz);
     const bearing = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
-    const rel = (bearing - (Number(ship.heading) || 0) + 360) % 360;
+    const rel = (bearing - hdgDeg + 360) % 360;
     const pitchEst = Math.atan2(vsi, Math.max(1, spd)) * 180 / Math.PI;
     const pitchNeed = Math.atan2(dz, Math.max(1, Math.hypot(dx, dy))) * 180 / Math.PI;
     const setTxt = (id, val) => { const el = container.querySelector(id); if (el) el.textContent = val; };
@@ -1358,15 +1730,15 @@ export function updateNav(container, state) {
     setTxt("#nav-dr-turn", steerCallout(rel));
     const fixEl = container.querySelector("#nav-satnav-fix");
     if (fixEl) {
-      fixEl.textContent = dt < 8 ? "FIX FRESH" : `DR ${Math.round(dt)}s`;
-      fixEl.className = `badge ${dt < 8 ? "badge-live" : "badge-demo"}`;
+      fixEl.textContent = fixAge < 8 ? "FIX FRESH" : `DR ${Math.round(fixAge)}s`;
+      fixEl.className = `badge ${fixAge < 8 ? "badge-live" : "badge-demo"}`;
     }
     const alt = Number(ship.radar_alt ?? ship.altitude) || 0;
     const pull = container.querySelector("#nav-pullup");
     const steepDown = vsi < -35 && pitchEst < -12;
     pull?.classList.toggle("hidden", !(alt > 0 && alt < 900 && steepDown));
     const resync = container.querySelector("#nav-resync-btn");
-    resync?.classList.toggle("hidden", !(dist < 2500 && dt > 12));
+    resync?.classList.toggle("hidden", !(dist < 2500 && fixAge > 12));
   }
 
   const deathWp = wps.find((w) => w.id === "wp_last_death") || wps.find((w) => w.kind === "death");
@@ -1413,7 +1785,7 @@ export function updateNav(container, state) {
               const isDeath = w.kind === "death";
               const accBadge = isDeath
                 ? `<span class="badge ${hasXYZ ? "badge-live" : "badge-demo"}">${hasXYZ ? "EXACT SPOT" : "NAMED PLACE ONLY"}</span>`
-                : "";
+                : (!hasXYZ ? `<span class="badge badge-demo">QT only</span>` : "");
               const wid = escHtml(w.id);
               const isEditing = editingNoteId === w.id;
               return `
@@ -1430,7 +1802,7 @@ export function updateNav(container, state) {
                   </div>
                 </div>
                 <div class="nav-spot-actions">
-                  ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-nav-go="${wid}">NAVIGATE</button>` : ""}
+                  <button class="btn btn-sm btn-ok" data-nav-go="${wid}">NAVIGATE</button>
                   <button class="mini-btn" data-nav-edit-note="${wid}" title="Edit note">NOTE</button>
                     <button class="mini-btn" data-nav-share="${wid}" title="Copy shareable spot code">CODE</button>
                     <button class="mini-btn" data-nav-route="${wid}" title="Add this spot to the route planner">ROUTE</button>

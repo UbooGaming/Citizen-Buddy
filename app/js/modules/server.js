@@ -25,6 +25,30 @@ function renderSparkline(values, stroke, minVal = 0, maxVal = null) {
   `;
 }
 
+function renderDualSparkline(sfps, cfps) {
+  const a = Array.isArray(sfps) ? sfps : [];
+  const b = Array.isArray(cfps) ? cfps : [];
+  const maxLen = Math.max(a.length, b.length);
+  if (maxLen < 2) {
+    return `<svg viewBox="0 0 480 64" style="width:100%; height:64px; display:block;"><line x1="0" y1="32" x2="480" y2="32" stroke="rgba(255,255,255,0.1)" stroke-dasharray="4 4"/></svg>`;
+  }
+  const hi = Math.max(60, ...a, ...b, 1);
+  const step = 480 / Math.max(1, maxLen - 1);
+  const toPts = (arr, color) => {
+    if (arr.length < 2) return "";
+    const offset = maxLen - arr.length;
+    const pts = arr.map((v, i) => `${((offset + i) * step).toFixed(1)},${(58 - (Math.max(0, v) / hi) * 52).toFixed(1)}`).join(" ");
+    return `<polyline fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />`;
+  };
+  return `
+    <svg viewBox="0 0 480 64" style="width:100%; height:64px; display:block;">
+      <line x1="0" y1="32" x2="480" y2="32" stroke="rgba(255,255,255,0.08)" stroke-dasharray="4 4"/>
+      ${toPts(b, "#38bdf8")}
+      ${toPts(a, "#4ade80")}
+    </svg>
+  `;
+}
+
 export function mountServer(container, api) {
   container.innerHTML = `
     <div class="col" style="gap:10px;">
@@ -36,7 +60,8 @@ export function mountServer(container, api) {
             <span class="badge badge-demo" id="srv-health">WAITING</span>
             <span class="mono muted" id="srv-shard-top" style="font-size:0.78rem;">—</span>
           </div>
-          <div class="row" style="gap:8px;">
+          <div class="row" style="gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-sm" id="srv-export-snap" title="Download sanitized diagnostics snapshot JSON">EXPORT SNAPSHOT</button>
             <button class="btn btn-sm" id="srv-btn-once">SCAN ONCE</button>
             <button class="btn btn-sm btn-ok" id="srv-btn-toggle">AUTO-READ DISPLAYINFO: OFF</button>
           </div>
@@ -46,14 +71,17 @@ export function mountServer(container, api) {
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-head">
+      <div class="panel" style="padding:10px 14px;">
+        <div class="panel-head" style="flex-wrap:wrap; gap:8px;">
           <span class="panel-title">Server FPS vs Client FPS</span>
-          <span class="panel-sub">LAST 2 MINUTES</span>
+          <div class="row" style="gap:12px; align-items:center;">
+            <span class="mono" style="font-size:0.74rem; color:#4ade80;">● Server FPS</span>
+            <span class="mono" style="font-size:0.74rem; color:#38bdf8;">● Client FPS</span>
+            <span class="panel-sub">LAST 2 MINUTES</span>
+          </div>
         </div>
         <div id="srv-fps-compare" style="background:rgba(4,10,18,0.65); border:1px solid var(--panel-border); border-radius:5px; padding:6px;"></div>
-        <div class="section-note">Green = Server FPS, cyan = Client FPS. If client drops while server stays healthy, the stutter is local.</div>
-        <button class="btn btn-sm" id="srv-export-snap">EXPORT FRAME SNAPSHOT</button>
+        <div class="section-note" style="margin-top:4px;">If cyan (Client) drops while green (Server) stays flat, the stutter is local GPU/CPU.</div>
       </div>
 
       <div class="grid-3">
@@ -262,14 +290,7 @@ export function updateServer(container, state) {
   if (pingGraph) pingGraph.innerHTML = renderSparkline(ss.ping_history || [], "#38bdf8", 0, 120);
   const cmp = container.querySelector("#srv-fps-compare");
   if (cmp) {
-    const a = ss.sfps_history || [];
-    const b = ss.cfps_history || [];
-    cmp.innerHTML = `
-      <div class="kv-label">SERVER FPS</div>
-      ${renderSparkline(a, "#4ade80", 0, 60)}
-      <div class="kv-label" style="margin-top:6px;">CLIENT FPS</div>
-      ${renderSparkline(b, "#38bdf8", 0, 120)}
-    `;
+    cmp.innerHTML = renderDualSparkline(ss.sfps_history || [], ss.cfps_history || []);
   }
 
   const rawEl = container.querySelector("#srv-raw");

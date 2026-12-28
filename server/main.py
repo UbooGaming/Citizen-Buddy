@@ -159,7 +159,7 @@ alert_overlay = AlertBannerOverlay()
 if isinstance(settings_state.get("alert_banner_cfg"), dict):
     alert_overlay.configure(settings_state["alert_banner_cfg"])
 
-_deck_command: Dict[str, Any] = {"seq": 0, "tab": None, "action_id": None}
+_deck_command: Dict[str, Any] = {"seq": 0, "tab": None, "action_id": None, "ts": 0.0}
 _last_jurisdiction_sig = ""
 
 
@@ -609,6 +609,10 @@ async def broadcast_loop() -> None:
             state_obj = build_state_payload()
             # Automatically switch Elgato Stream Deck profile when Flight / On-Foot / Ground changes
             telem = state_obj.get("telemetry") or {}
+            if telem.get("source") == "LIVE":
+                auec = (telem.get("character") or {}).get("auec")
+                if isinstance(auec, (int, float)) and auec > 0:
+                    ledger_note_wallet(float(auec))
             _maybe_auto_switch_profile(telem)
             ctx = telem.get("context_mode")
             if ctx:
@@ -1957,7 +1961,8 @@ async def api_deck_page(tab: str) -> Dict[str, Any]:
     _deck_command["seq"] = int(_deck_command.get("seq") or 0) + 1
     _deck_command["tab"] = clean
     _deck_command["action_id"] = None
-    return {"ok": True, "tab": clean, "seq": _deck_command["seq"]}
+    _deck_command["ts"] = time.time()
+    return {"ok": True, "tab": clean, "seq": _deck_command["seq"], "ts": _deck_command["ts"]}
 
 
 @app.post("/api/deck/action/{action_id}")

@@ -43,12 +43,27 @@ export function mountOps(container, api) {
         <div class="section-note" style="margin-top:6px;">
           Automatically tracks your live wallet balance from Star Citizen telemetry while you play. Session history is saved locally and survives reloads.
         </div>
-        <div class="row" style="gap:8px; flex-wrap:wrap; margin-top:8px;">
-          <button class="btn btn-sm" id="ops-led-repair">LOG REPAIR</button>
-          <button class="btn btn-sm" id="ops-led-refuel">LOG REFUEL</button>
-          <button class="btn btn-sm" id="ops-beacon-lfg">POST LFG</button>
-          <button class="btn btn-sm" id="ops-beacon-med">MEDICAL BEACON</button>
-          <button class="btn btn-sm" id="ops-beacon-fuel">REFUEL BEACON</button>
+        <div class="row" style="gap:10px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+          <div class="row" style="gap:6px; align-items:center; flex-wrap:wrap;">
+            <span class="kv-label" style="margin-right:2px;">COSTS:</span>
+            <button class="btn btn-sm" id="ops-led-repair">LOG REPAIR</button>
+            <button class="btn btn-sm" id="ops-led-refuel">LOG REFUEL</button>
+          </div>
+          <span style="width:1px; height:24px; background:var(--panel-border);" aria-hidden="true"></span>
+          <div class="row" style="gap:6px; align-items:center; flex-wrap:wrap;">
+            <span class="kv-label" style="margin-right:2px;">DISCORD BEACONS:</span>
+            <button class="btn btn-sm" id="ops-beacon-lfg">POST LFG</button>
+            <button class="btn btn-sm" id="ops-beacon-med">MEDICAL</button>
+            <button class="btn btn-sm" id="ops-beacon-fuel">REFUEL</button>
+          </div>
+        </div>
+        <div class="list-item ship hidden" id="ops-quick-composer" style="margin-top:8px; padding:10px;">
+          <div class="kv-label" id="ops-qc-label" style="margin-bottom:6px;">Enter value</div>
+          <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center;">
+            <input class="input" id="ops-qc-input" style="flex:1; min-width:180px;" />
+            <button class="btn btn-ok" id="ops-qc-submit" style="min-height:44px; min-width:88px;">SAVE</button>
+            <button class="btn" id="ops-qc-cancel" style="min-height:44px; min-width:44px;" title="Cancel">✕</button>
+          </div>
         </div>
         <div class="scroll-list" id="ops-ledger-list" style="max-height:160px; margin-top:8px;"></div>
       </div>
@@ -148,31 +163,77 @@ export function mountOps(container, api) {
     }).catch(() => {});
     api.toast("New session started — ledger reset");
   });
-  const logManual = async (kind) => {
-    const raw = prompt(kind === "repair" ? "Repair cost in aUEC?" : "Refuel cost in aUEC?");
-    const amount = -Math.abs(Number(raw) || 0);
-    if (!amount) return;
-    await fetch("/api/ops/ledger", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind, amount, note: kind, wallet: container._lastWallet }),
-    });
+  const qcBox = container.querySelector("#ops-quick-composer");
+  const qcLabel = container.querySelector("#ops-qc-label");
+  const qcInput = container.querySelector("#ops-qc-input");
+  const qcSubmit = container.querySelector("#ops-qc-submit");
+  let qcMode = null;
+
+  const closeComposer = () => {
+    qcMode = null;
+    qcBox?.classList.add("hidden");
+    if (qcInput) qcInput.value = "";
   };
-  container.querySelector("#ops-led-repair")?.addEventListener("click", () => logManual("repair"));
-  container.querySelector("#ops-led-refuel")?.addEventListener("click", () => logManual("refuel"));
-  const postBeacon = async (kind, title) => {
-    const detail = prompt(`${title} details (manual post only — no live telemetry is sent)`);
-    if (detail == null) return;
-    const res = await fetch("/api/discord/share", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind, title, detail }),
-    }).then((r) => r.json()).catch(() => ({}));
-    api.toast(res.ok ? `${title} posted` : (res.error || "Could not post beacon"));
+  const openComposer = (mode) => {
+    qcMode = mode;
+    if (!qcBox || !qcLabel || !qcInput || !qcSubmit) return;
+    qcLabel.textContent = mode.label;
+    qcInput.type = mode.inputType;
+    qcInput.placeholder = mode.placeholder;
+    qcInput.value = "";
+    qcSubmit.textContent = mode.submitText;
+    qcBox.classList.remove("hidden");
+    qcInput.focus();
   };
-  container.querySelector("#ops-beacon-lfg")?.addEventListener("click", () => postBeacon("lfg", "LFG"));
-  container.querySelector("#ops-beacon-med")?.addEventListener("click", () => postBeacon("medical", "Medical"));
-  container.querySelector("#ops-beacon-fuel")?.addEventListener("click", () => postBeacon("refuel", "Refuel"));
+  const submitComposer = async () => {
+    if (!qcMode || !qcInput) return;
+    const raw = qcInput.value.trim();
+    const cur = qcMode;
+    if (cur.category === "ledger") {
+      const amount = -Math.abs(Number(raw) || 0);
+      if (!amount) {
+        api.toast("Enter a positive aUEC amount");
+        return;
+      }
+      await fetch("/api/ops/ledger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: cur.kind, amount, note: cur.kind, wallet: container._lastWallet }),
+      });
+      api.toast(`Logged ${cur.kind}: ${fmtAuec(amount)}`);
+      closeComposer();
+    } else {
+      const res = await fetch("/api/discord/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: cur.kind, title: cur.title, detail: raw }),
+      }).then((r) => r.json()).catch(() => ({}));
+      api.toast(res.ok ? `${cur.title} posted` : (res.error || "Could not post beacon"));
+      if (res.ok) closeComposer();
+    }
+  };
+  qcSubmit?.addEventListener("click", submitComposer);
+  container.querySelector("#ops-qc-cancel")?.addEventListener("click", closeComposer);
+  qcInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); submitComposer(); }
+    else if (e.key === "Escape") { e.preventDefault(); closeComposer(); }
+  });
+
+  container.querySelector("#ops-led-repair")?.addEventListener("click", () =>
+    openComposer({ category: "ledger", kind: "repair", label: "Repair cost (aUEC)", inputType: "number", placeholder: "e.g. 12500", submitText: "LOG" })
+  );
+  container.querySelector("#ops-led-refuel")?.addEventListener("click", () =>
+    openComposer({ category: "ledger", kind: "refuel", label: "Refuel cost (aUEC)", inputType: "number", placeholder: "e.g. 4200", submitText: "LOG" })
+  );
+  container.querySelector("#ops-beacon-lfg")?.addEventListener("click", () =>
+    openComposer({ category: "beacon", kind: "lfg", title: "LFG", label: "LFG details (manual post only — no live telemetry sent)", inputType: "text", placeholder: "e.g. Running HRTs around Crusader, need gunner", submitText: "POST" })
+  );
+  container.querySelector("#ops-beacon-med")?.addEventListener("click", () =>
+    openComposer({ category: "beacon", kind: "medical", title: "Medical", label: "Medical Beacon details (manual post only — no live telemetry sent)", inputType: "text", placeholder: "e.g. Downed at Daymar cave, need revive", submitText: "POST" })
+  );
+  container.querySelector("#ops-beacon-fuel")?.addEventListener("click", () =>
+    openComposer({ category: "beacon", kind: "refuel", title: "Refuel", label: "Refuel Beacon details (manual post only — no live telemetry sent)", inputType: "text", placeholder: "e.g. Out of QT fuel near HUR-L1", submitText: "POST" })
+  );
 
   container.querySelector("#cg-add-btn")?.addEventListener("click", async () => {
     const commodity = container.querySelector("#cg-comm").value.trim() || "Cargo";
@@ -293,14 +354,6 @@ export function updateOps(container, state) {
   const wallet = Number(c.auec ?? 0);
   container._lastWallet = wallet;
   const ledger = state.session_ledger || {};
-  if (wallet > 0 && container._lastPostedWallet !== wallet) {
-    container._lastPostedWallet = wallet;
-    fetch("/api/ops/ledger/wallet", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ wallet }),
-    }).catch(() => {});
-  }
   if (ledger.start_wallet != null) {
     container._sessionStartAuec = Number(ledger.start_wallet);
     container._sessionStartTs = (Number(ledger.started_at) || Date.now() / 1000) * 1000;
@@ -321,10 +374,18 @@ export function updateOps(container, state) {
   const netEl = container.querySelector("#ops-wallet-net");
   const rateEl = container.querySelector("#ops-wallet-rate");
   if (curEl) curEl.textContent = wallet > 0 ? fmtAuec(wallet) : "Waiting...";
-  if (container._sessionStartAuec !== null) {
+  if (container._sessionStartAuec !== null && wallet > 0) {
     const net = wallet - container._sessionStartAuec;
     const hrs = Math.max(1 / 60, (Date.now() - container._sessionStartTs) / 3600000);
     const perHr = net / hrs;
+    if (netEl) {
+      netEl.textContent = `${net >= 0 ? "+" : ""}${fmtAuec(net)}`;
+      netEl.style.color = net >= 0 ? "var(--ok)" : "var(--danger)";
+    }
+    if (rateEl) rateEl.textContent = `${perHr >= 0 ? "+" : ""}${Math.round(perHr).toLocaleString()} /hr`;
+  } else if ((ledger.entries || []).length > 0) {
+    const net = Number(ledger.net || 0);
+    const perHr = Number(ledger.auec_per_hr || 0);
     if (netEl) {
       netEl.textContent = `${net >= 0 ? "+" : ""}${fmtAuec(net)}`;
       netEl.style.color = net >= 0 ? "var(--ok)" : "var(--danger)";

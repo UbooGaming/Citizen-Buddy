@@ -57,23 +57,25 @@ export function mountMining(container, api, bootstrap) {
     <div class="col" style="gap:10px;">
       <!-- Top Bar: Live OCR Status + Sub-tabs + 1-Click In-Game Transparent Overlay -->
       <div class="panel" style="padding:10px 14px;">
-        <div class="row" style="justify-content:space-between; align-items:center; gap:10px;">
+        <div class="row" style="justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <div class="subtab-bar">
             <button class="tab-btn active" data-mn-sub="scanner">SCANNER &amp; ORES (${db.patch || "5.0"})</button>
             <button class="tab-btn" data-mn-sub="halo">AARON'S HALO</button>
             <button class="tab-btn" data-mn-sub="tools">BREAK SOLVER &amp; REFINERY</button>
           </div>
-
-          <div class="chip-bar">
+          <div class="row" style="gap:8px; align-items:center; flex-wrap:wrap;">
             <div id="mn-ocr-pill" class="badge badge-demo">OCR OFF</div>
-            <button class="btn btn-sm btn-ok" id="mn-btn-autoloc" title="Automatically follow your live Star Citizen location">AUTO-LOC: ON</button>
-            <button class="btn btn-sm" id="mn-btn-ocr">AUTO-READ ROCK: OFF</button>
-            <button class="btn btn-sm" id="mn-btn-ref-ocr" title="Auto-read Refinery Terminal orders while on foot (default OFF)">REFINERY OCR: OFF</button>
-            <button class="btn btn-sm" id="mn-btn-chime">CHIME: ON</button>
             <button class="btn btn-sm btn-ok" id="mn-btn-overlay" title="Launch transparent click-through tag bar over borderless Star Citizen (Ctrl+Shift+M)">
               LAUNCH IN-GAME OVERLAY
             </button>
           </div>
+        </div>
+        <div class="row" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--panel-border); gap:6px; flex-wrap:wrap; align-items:center;">
+          <span class="kv-label" style="margin-right:4px;">SCANNER CONTROLS</span>
+          <button class="btn btn-sm btn-ok" id="mn-btn-autoloc" title="Automatically follow your live Star Citizen location">AUTO-LOC: ON</button>
+          <button class="btn btn-sm" id="mn-btn-ocr">AUTO-READ ROCK: OFF</button>
+          <button class="btn btn-sm" id="mn-btn-ref-ocr" title="Auto-read Refinery Terminal orders while on foot (default OFF)">REFINERY OCR: OFF</button>
+          <button class="btn btn-sm" id="mn-btn-chime">CHIME: ON</button>
         </div>
       </div>
 
@@ -957,6 +959,9 @@ export function updateMining(container, state) {
   if (!listEl || !countEl) return;
 
   countEl.textContent = readyCnt > 0 ? `${orders.length} active • ${readyCnt} READY` : `${orders.length} active`;
+  const refSig = `${Math.floor(Date.now() / 1000)}|${JSON.stringify(orders.map((o) => [o.id, o.ready_at, o.station, o.ore_summary, o.notes, o.scu]))}`;
+  if (container._lastRefSig === refSig) return;
+  container._lastRefSig = refSig;
   if (!orders.length) {
     listEl.innerHTML = `<div class="muted" style="font-size:0.8rem;">No refinery orders tracked yet. Add one above to track completion timers.</div>`;
     return;
