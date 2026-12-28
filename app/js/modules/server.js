@@ -46,6 +46,16 @@ export function mountServer(container, api) {
         </div>
       </div>
 
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Server FPS vs Client FPS</span>
+          <span class="panel-sub">LAST 2 MINUTES</span>
+        </div>
+        <div id="srv-fps-compare" style="background:rgba(4,10,18,0.65); border:1px solid var(--panel-border); border-radius:5px; padding:6px;"></div>
+        <div class="section-note">Green = Server FPS, cyan = Client FPS. If client drops while server stays healthy, the stutter is local.</div>
+        <button class="btn btn-sm" id="srv-export-snap">EXPORT FRAME SNAPSHOT</button>
+      </div>
+
       <div class="grid-3">
         <!-- Column 1: Server Health & Population -->
         <div class="panel">
@@ -168,6 +178,18 @@ export function mountServer(container, api) {
     api.toast(container._enabled ? "Live DisplayInfo Server Reader ON" : "Live DisplayInfo Server Reader OFF");
   });
 
+  container.querySelector("#srv-export-snap")?.addEventListener("click", async () => {
+    const data = await fetch("/api/diagnostics/snapshot").then((r) => r.json()).catch(() => null);
+    if (!data) return api.toast("Could not export snapshot");
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `citizen-buddy-snapshot-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    api.toast("Sanitized diagnostics snapshot downloaded");
+  });
+
   container.querySelector("#srv-btn-once").addEventListener("click", async () => {
     const res = await fetch("/api/server-stats/read-once", { method: "POST" }).then((r) => r.json());
     const count = res.parsed ? Object.keys(res.parsed).length : 0;
@@ -238,6 +260,17 @@ export function updateServer(container, state) {
   if (sfpsGraph) sfpsGraph.innerHTML = renderSparkline(ss.sfps_history || [], "#4ade80", 0, 30);
   const pingGraph = container.querySelector("#srv-ping-graph");
   if (pingGraph) pingGraph.innerHTML = renderSparkline(ss.ping_history || [], "#38bdf8", 0, 120);
+  const cmp = container.querySelector("#srv-fps-compare");
+  if (cmp) {
+    const a = ss.sfps_history || [];
+    const b = ss.cfps_history || [];
+    cmp.innerHTML = `
+      <div class="kv-label">SERVER FPS</div>
+      ${renderSparkline(a, "#4ade80", 0, 60)}
+      <div class="kv-label" style="margin-top:6px;">CLIENT FPS</div>
+      ${renderSparkline(b, "#38bdf8", 0, 120)}
+    `;
+  }
 
   const rawEl = container.querySelector("#srv-raw");
   if (rawEl && ss.raw_lines && ss.raw_lines.length) {

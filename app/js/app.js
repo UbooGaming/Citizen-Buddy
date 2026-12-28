@@ -5,7 +5,7 @@
  */
 import { mountFlight, updateFlight } from "./modules/flight.js";
 import { mountMfd, updateMfd } from "./modules/mfd.js";
-import { mountKeybinds, updateKeybinds } from "./modules/keybinds.js";
+import { mountKeybinds, updateKeybinds, getLiveStickDeflection } from "./modules/keybinds.js";
 import { mountBlueprints, updateBlueprints } from "./modules/blueprints.js";
 import { mountOnFoot, updateOnFoot } from "./modules/onfoot.js";
 import { mountMining, updateMining } from "./modules/mining.js";
@@ -19,6 +19,7 @@ import { initCommandPalette } from "./palette.js";
 import {
   checkVoiceAndRefineryAlerts,
   isVoiceControlListening,
+  playChime,
   setAudioOutputDevice,
   speakCoPilot,
   startVoiceControl,
@@ -337,6 +338,54 @@ const api = {
 
 let lastLiveState = null;
 
+let lastJurisSig = "";
+let lastInhibitTs = 0;
+let lastDeckSeq = 0;
+
+function handleDeckCommand(state) {
+  const cmd = state.deck_command || {};
+  const seq = Number(cmd.seq || 0);
+  if (!seq || seq === lastDeckSeq) return;
+  lastDeckSeq = seq;
+  if (cmd.tab) setActiveTab(cmd.tab);
+}
+
+function handleJurisdictionAndInhibit(state, t) {
+  const c = t.character || {};
+  const juris = String(c.jurisdiction || "");
+  const sig = `${juris}|${c.armistice_zone ? 1 : 0}|${c.crimestat || 0}`;
+  const jEl = document.getElementById("jurisdiction-strip");
+  if (settings.jurisdiction_alerts !== false && lastJurisSig && sig !== lastJurisSig && jEl) {
+    const lawless = /lawless|pyro/i.test(juris);
+    jEl.classList.remove("hidden");
+    jEl.textContent = `JURISDICTION: ${juris || "Unknown"} • ${c.armistice_zone ? "ARMISTICE" : lawless ? "LAWLESS" : "LAWFUL"} • CS ${c.crimestat || 0}`;
+    setTimeout(() => jEl.classList.add("hidden"), 5200);
+  }
+  if (sig) lastJurisSig = sig;
+
+  const ship = t.ship || {};
+  const deflect = getLiveStickDeflection();
+  const limiterZero = ship.mfd_flags && ship.mfd_flags.cfg_speed_lim && Number(ship.speed || 0) < 1.5;
+  const poweredOff = ship.systems && (ship.systems.engines_on === false || ship.systems.power_on === false);
+  const inhibit = settings.flight_inhibit_alert !== false && deflect >= 0.25 && (limiterZero || poweredOff);
+  const iEl = document.getElementById("inhibit-strip");
+  if (iEl) {
+    if (inhibit) {
+      iEl.classList.remove("hidden");
+      iEl.textContent = poweredOff
+        ? "WHY ISN'T MY SHIP MOVING? Power or engines are offline."
+        : "WHY ISN'T MY SHIP MOVING? Speed limiter is holding you at 0.";
+      if (settings.flight_inhibit_chime !== false && Date.now() - lastInhibitTs > 8000) {
+        lastInhibitTs = Date.now();
+        playChime(settings.voice_volume ?? 0.65);
+        if (settings.voice_alerts) speakCoPilot("Your ship is not moving. Check power, engines, or the speed limiter.", settings.voice_volume ?? 0.8);
+      }
+    } else {
+      iEl.classList.add("hidden");
+    }
+  }
+}
+
 function handleStateUpdate(state) {
   lastLiveState = state;
   const t = state.telemetry;
@@ -515,6 +564,8 @@ function handleStateUpdate(state) {
   updateFlight(panes.flight, state);
   updateMfd(panes.mfd, state, bootstrapData);
   updateKeybinds(state);
+  handleDeckCommand(state);
+  handleJurisdictionAndInhibit(state, t);
   updateBlueprints(panes.blueprints, state);
   updateOnFoot(panes.onfoot, state);
   updateMining(panes.mining, state);

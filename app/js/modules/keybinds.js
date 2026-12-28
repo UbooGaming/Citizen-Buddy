@@ -360,7 +360,11 @@ let noticeText = "";
 let pendingChanges = new Map();
 
 // UI state
-let subView = "keyboard"; // "keyboard" | "joysticks" | "table"
+let subView = "keyboard"; // "keyboard" | "joysticks" | "table" | "cockpit"
+let cheatMode = "flight";
+let cheatAutoFollow = true;
+let lastAxisSample = { x: 0, y: 0, z: 0, twist: 0, throttle: 0 };
+let driftWarn = "";
 let activeMod = "";
 let activeCat = "all";
 let showFreeKeys = false;
@@ -1038,6 +1042,72 @@ function renderCaptureOverlay() {
   `;
 }
 
+const CHEAT_MODES = [
+  { id: "flight", label: "FLIGHT", maps: ["spaceship_movement", "spaceship_general", "spaceship_view"] },
+  { id: "mining", label: "MINING", maps: ["spaceship_mining"] },
+  { id: "salvage", label: "SALVAGE", maps: ["spaceship_salvage"] },
+  { id: "scanning", label: "SCANNING", maps: ["spaceship_scanning", "spaceship_radar"] },
+  { id: "turret", label: "TURRET", maps: ["turret_movement", "turret_advanced"] },
+  { id: "quantum", label: "QUANTUM", maps: ["spaceship_quantum"] },
+  { id: "onfoot", label: "ON-FOOT", maps: ["player", "player_choice"] },
+];
+
+function modeFromState(state) {
+  const t = state?.telemetry || {};
+  const op = Number(t.operator_mode || 0);
+  const qt = t.ship?.quantum_travel?.state;
+  if (t.context_mode === "onfoot") return "onfoot";
+  if (t.context_mode === "turret" || op === 4) return "turret";
+  if (op === 7) return "mining";
+  if (op === 11) return "salvage";
+  if (qt && qt !== "OFF" && qt !== "IDLE") return "quantum";
+  return "flight";
+}
+
+function renderCockpitToolsView() {
+  const mode = CHEAT_MODES.find((m) => m.id === cheatMode) || CHEAT_MODES[0];
+  const rows = actionsData.filter((a) => {
+    const map = String(a.map || "");
+    const hasStick = ["js1", "js2", "js3", "js4", "gp1"].some((d) => a[d]);
+    if (!hasStick) return false;
+    return mode.maps.some((m) => map === m || map.startsWith(m));
+  }).slice(0, 40);
+  return `
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Mode-Aware Stick Cheat-Sheet</span>
+        <label class="row" style="gap:6px; cursor:pointer;">
+          <input type="checkbox" id="kb-cheat-auto" ${cheatAutoFollow ? "checked" : ""} />
+          <span>AUTO-FOLLOW MODE</span>
+        </label>
+      </div>
+      <div class="chip-bar">
+        ${CHEAT_MODES.map((m) => `<button class="mini-btn ${cheatMode === m.id ? "active" : ""}" data-cheat-mode="${m.id}">${m.label}</button>`).join("")}
+      </div>
+      <div class="scroll-list" style="max-height:240px;">
+        ${rows.length ? rows.map((a) => {
+          const stick = ["js1", "js2", "js3", "js4", "gp1"].map((d) => a[d] ? `${d.toUpperCase()} ${escHtml(a[d])}` : "").filter(Boolean).join(" • ");
+          return `<div class="list-item"><strong>${escHtml(a.label || a.action)}</strong><div class="mono muted" style="font-size:0.74rem;">${stick || "—"}</div></div>`;
+        }).join("") : `<div class="nav-empty">No stick binds found for ${escHtml(mode.label)}. Open ALL BINDS or reload actionmaps.xml.</div>`}
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Axis Health &amp; Drift Monitor</span>
+        <span class="badge ${driftWarn ? "badge-off" : "badge-live"}" id="kb-drift-badge">${driftWarn ? "DRIFT" : "LIVE"}</span>
+      </div>
+      <div class="section-note">Live Gamepad API axes at ~60 Hz. Deadzone is configurable in SETUP. A resting axis outside the deadzone raises a drift warning.</div>
+      ${["X", "Y", "Z", "TWIST", "THROTTLE"].map((lbl, i) => `
+        <div class="kb-axis-row">
+          <span class="kv-label">${lbl}</span>
+          <div class="kb-axis-track"><div class="kb-axis-fill" id="kb-axis-${i}"></div><div class="kb-axis-dead" id="kb-dead-${i}"></div></div>
+          <span class="mono" id="kb-axis-val-${i}">0.00</span>
+        </div>`).join("")}
+      <div class="warning-strip ${driftWarn ? "" : "hidden"}" id="kb-drift-warn" style="position:static; transform:none;">${escHtml(driftWarn || "")}</div>
+    </div>
+  `;
+}
+
 function renderAll() {
   if (!containerEl) return;
   const chOpts = channelsList.length
@@ -1047,6 +1117,7 @@ function renderAll() {
   let bodyHtml = "";
   if (subView === "keyboard") bodyHtml = renderKeyboardView();
   else if (subView === "joysticks") bodyHtml = renderJoysticksView();
+  else if (subView === "cockpit") bodyHtml = renderCockpitToolsView();
   else bodyHtml = renderTableAndBackupsView();
 
   containerEl.innerHTML = `
@@ -1070,6 +1141,7 @@ function renderAll() {
           <button class="btn btn-sm ${subView === "keyboard" ? "btn-ok" : ""}" data-kb-sub="keyboard">⌨ KEYBOARD MAP</button>
           <button class="btn btn-sm ${subView === "joysticks" ? "btn-ok" : ""}" data-kb-sub="joysticks">🕹 JOYSTICKS / HOSAS</button>
           <button class="btn btn-sm ${subView === "table" ? "btn-ok" : ""}" data-kb-sub="table">📋 ALL BINDS &amp; BACKUPS (${backupsList.length})</button>
+          <button class="btn btn-sm ${subView === "cockpit" ? "btn-ok" : ""}" data-kb-sub="cockpit">CHEAT-SHEET &amp; DRIFT</button>
         </div>
       </div>
 
@@ -1135,6 +1207,16 @@ function wireEvents() {
       subView = btn.dataset.kbSub;
       renderAll();
     });
+  });
+  containerEl.querySelectorAll("[data-cheat-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      cheatAutoFollow = false;
+      cheatMode = btn.dataset.cheatMode;
+      renderAll();
+    });
+  });
+  containerEl.querySelector("#kb-cheat-auto")?.addEventListener("change", (e) => {
+    cheatAutoFollow = !!e.target.checked;
   });
 
   // Keyboard view filters
@@ -1512,7 +1594,7 @@ function onGlobalKeyDown(e) {
 
 // Live USB Joystick / Gamepad polling for visual press-to-highlight, capture & PRESS TO FIND
 function pollGamepads() {
-  if (containerEl && containerEl.classList.contains("active") && (subView === "joysticks" || captureTarget || findMode)) {
+  if (containerEl && containerEl.classList.contains("active") && (subView === "joysticks" || subView === "cockpit" || captureTarget || findMode)) {
     const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
     const nextPressed = new Set();
     pads.forEach((pad, idx) => {
@@ -1551,6 +1633,7 @@ function pollGamepads() {
         el.classList.toggle("live-pressed", livePressedKeys.has(key));
       });
     }
+    if (subView === "cockpit") updateAxisMonitor(pads);
   }
   liveGamepadRaf = requestAnimationFrame(pollGamepads);
 }
@@ -1565,9 +1648,61 @@ export function mountKeybinds(container, ctx) {
   fetchChannelData("LIVE");
 }
 
-export function updateKeybinds(_state) {
+function updateAxisMonitor(pads) {
+  const pad = (pads || [])[0];
+  const axes = pad?.axes || [];
+  const vals = [axes[0] || 0, axes[1] || 0, axes[2] || 0, axes[3] || 0, axes[4] || 0];
+  lastAxisSample = { x: vals[0], y: vals[1], z: vals[2], twist: vals[3], throttle: vals[4] };
+  const dz = Number(ctxRef?.getSettings?.()?.stick_deadzone ?? 0.08);
+  vals.forEach((v, i) => {
+    const fill = containerEl.querySelector(`#kb-axis-${i}`);
+    const dead = containerEl.querySelector(`#kb-dead-${i}`);
+    const lab = containerEl.querySelector(`#kb-axis-val-${i}`);
+    if (fill) {
+      const pct = Math.max(-1, Math.min(1, v));
+      fill.style.width = `${Math.abs(pct) * 50}%`;
+      fill.style.left = pct >= 0 ? "50%" : `${50 - Math.abs(pct) * 50}%`;
+    }
+    if (dead) {
+      dead.style.left = `${50 - dz * 50}%`;
+      dead.style.width = `${dz * 100}%`;
+    }
+    if (lab) lab.textContent = Number(v).toFixed(2);
+  });
+  const resting = vals.some((v) => Math.abs(v) > dz && Math.abs(v) < 0.22);
+  const nextWarn = resting ? "Stick drift detected — a resting axis is sitting outside the deadzone." : "";
+  if (nextWarn !== driftWarn) {
+    driftWarn = nextWarn;
+    const warn = containerEl.querySelector("#kb-drift-warn");
+    const badge = containerEl.querySelector("#kb-drift-badge");
+    if (warn) {
+      warn.textContent = driftWarn;
+      warn.classList.toggle("hidden", !driftWarn);
+    }
+    if (badge) {
+      badge.textContent = driftWarn ? "DRIFT" : "LIVE";
+      badge.className = `badge ${driftWarn ? "badge-off" : "badge-live"}`;
+    }
+  }
+}
+
+export function getLiveStickDeflection() {
+  const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+  let max = 0;
+  pads.forEach((p) => (p.axes || []).forEach((a) => { max = Math.max(max, Math.abs(a || 0)); }));
+  return max;
+}
+
+export function updateKeybinds(state) {
   // Lazy-load if tab becomes active and wasn't loaded yet
   if (!loaded && containerEl && containerEl.classList.contains("active")) {
     fetchChannelData(currentChannel);
+  }
+  if (cheatAutoFollow && state) {
+    const next = modeFromState(state);
+    if (next !== cheatMode) {
+      cheatMode = next;
+      if (subView === "cockpit" && containerEl?.classList.contains("active")) renderAll();
+    }
   }
 }
