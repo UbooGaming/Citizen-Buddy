@@ -6,6 +6,7 @@
 import { mountFlight, updateFlight } from "./modules/flight.js";
 import { mountMfd, updateMfd } from "./modules/mfd.js";
 import { mountKeybinds, updateKeybinds } from "./modules/keybinds.js";
+import { mountBlueprints, updateBlueprints } from "./modules/blueprints.js";
 import { mountOnFoot, updateOnFoot } from "./modules/onfoot.js";
 import { mountMining, updateMining } from "./modules/mining.js";
 import { mountNav, updateNav } from "./modules/nav.js";
@@ -47,6 +48,7 @@ const panes = {
   flight: document.getElementById("pane-flight"),
   mfd: document.getElementById("pane-mfd"),
   keybinds: document.getElementById("pane-keybinds"),
+  blueprints: document.getElementById("pane-blueprints"),
   onfoot: document.getElementById("pane-onfoot"),
   mining: document.getElementById("pane-mining"),
   nav: document.getElementById("pane-nav"),
@@ -299,6 +301,10 @@ function runVoiceClientCmd(cmdId) {
       toast(msg);
       speakCoPilot("Local solar time is not available in deep space.", settings.voice_volume ?? 0.8);
     }
+  } else if (cmdId === "show_location") {
+    const loc = (lastLiveState?.telemetry?.character?.location) || (lastLiveState?.log?.last_zone) || "an unknown location";
+    toast(`📍 Current location: ${loc}`);
+    speakCoPilot(`You are currently at ${loc}.`, settings.voice_volume ?? 0.8);
   }
 }
 
@@ -306,6 +312,10 @@ const api = {
   toast,
   undoToast,
   setActiveTab,
+  openBlueprint: (bpId) => {
+    setActiveTab("blueprints");
+    panes.blueprints._focusBlueprint?.(bpId);
+  },
   triggerAction,
   runVoiceClientCmd,
   updateSettings: updateSettingsRemote,
@@ -501,6 +511,7 @@ function handleStateUpdate(state) {
   updateFlight(panes.flight, state);
   updateMfd(panes.mfd, state, bootstrapData);
   updateKeybinds(state);
+  updateBlueprints(panes.blueprints, state);
   updateOnFoot(panes.onfoot, state);
   updateMining(panes.mining, state);
   updateNav(panes.nav, state);
@@ -598,6 +609,7 @@ async function init() {
   mountFlight(panes.flight, api);
   mountMfd(panes.mfd, api);
   mountKeybinds(panes.keybinds, api);
+  mountBlueprints(panes.blueprints, api);
   mountOnFoot(panes.onfoot, api);
   mountMining(panes.mining, api, bootstrapData);
   mountNav(panes.nav, api);

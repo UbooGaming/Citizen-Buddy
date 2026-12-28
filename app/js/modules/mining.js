@@ -68,6 +68,7 @@ export function mountMining(container, api, bootstrap) {
             <div id="mn-ocr-pill" class="badge badge-demo">OCR OFF</div>
             <button class="btn btn-sm btn-ok" id="mn-btn-autoloc" title="Automatically follow your live Star Citizen location">AUTO-LOC: ON</button>
             <button class="btn btn-sm" id="mn-btn-ocr">AUTO-READ ROCK: OFF</button>
+            <button class="btn btn-sm" id="mn-btn-ref-ocr" title="Auto-read Refinery Terminal orders while on foot (default OFF)">REFINERY OCR: OFF</button>
             <button class="btn btn-sm" id="mn-btn-chime">CHIME: ON</button>
             <button class="btn btn-sm btn-ok" id="mn-btn-overlay" title="Launch transparent click-through tag bar over borderless Star Citizen (Ctrl+Shift+M)">
               LAUNCH IN-GAME OVERLAY
@@ -141,6 +142,19 @@ export function mountMining(container, api, bootstrap) {
               <div class="kv-label">Match Result</div>
               <div class="kv-val">Type a rock scan mass (e.g. 6340 = Quantainium ×2) or turn on Auto-Read OCR above.</div>
             </div>
+
+            <!-- T2-B: Live Rock Composition, Break Verdict & Ship Hold -->
+            <div class="list-item ship" id="mn-rock-hold-card" style="margin-top:8px; padding:8px 10px;">
+              <div class="kv-row">
+                <span class="kv-label">ROCK + HOLD (LIVE OCR)</span>
+                <span class="badge badge-demo" id="mn-rock-verdict">WAITING FOR SCAN</span>
+              </div>
+              <div class="mono muted" id="mn-rock-stats" style="font-size:0.74rem; margin-top:4px;">
+                Mass: — • Resist: — • Instability: —
+              </div>
+              <div id="mn-rock-comp" style="margin-top:4px; font-size:0.76rem;"></div>
+              <div class="mono muted" id="mn-hold-bar" style="font-size:0.72rem; margin-top:4px;">Hold: —</div>
+            </div>
           </div>
 
           <!-- Column 3: Where It Spawns Finder -->
@@ -149,6 +163,7 @@ export function mountMining(container, api, bootstrap) {
               <span class="panel-title">Where It Spawns</span>
               <span class="panel-sub">TOP LOCATIONS</span>
             </div>
+            <div id="mn-hunt-targets" class="row hidden" style="gap:5px; flex-wrap:wrap; margin-bottom:8px;"></div>
             <div>
               <div class="kv-label">Select Ore / Gem</div>
               <select class="select" id="mn-find-ore">
@@ -694,6 +709,49 @@ export function updateMining(container, state) {
     ocrBtn.textContent = cfg.readSignature ? "AUTO-READ ROCK: ON" : "AUTO-READ ROCK: OFF";
     ocrBtn.className = `btn btn-sm ${cfg.readSignature ? "btn-ok" : ""}`;
   }
+  const refOcrBtn = container.querySelector("#mn-btn-ref-ocr");
+  if (refOcrBtn) {
+    refOcrBtn.textContent = cfg.readRefinery ? "REFINERY OCR: ON" : "REFINERY OCR: OFF";
+    refOcrBtn.className = `btn btn-sm ${cfg.readRefinery ? "btn-ok" : ""}`;
+    if (!refOcrBtn.dataset.wired) {
+      refOcrBtn.dataset.wired = "1";
+      refOcrBtn.addEventListener("click", async () => {
+        const next = !refOcrBtn.classList.contains("btn-ok");
+        await fetch("/api/mining/ocr-settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ readRefinery: next }),
+        });
+      });
+    }
+  }
+
+  // T2-B: Update Live Rock Composition, Break Verdict & Ship Hold card
+  const rs = mo.rock_scan || {};
+  const rvEl = container.querySelector("#mn-rock-verdict");
+  const stEl = container.querySelector("#mn-rock-stats");
+  const cpEl = container.querySelector("#mn-rock-comp");
+  const hdEl = container.querySelector("#mn-hold-bar");
+  if (rvEl && rs.verdict) {
+    rvEl.textContent = rs.verdict.label || "WAITING FOR SCAN";
+    rvEl.className = `badge ${rs.verdict.tone === "ok" ? "badge-live" : rs.verdict.tone === "danger" ? "badge-off" : "badge-demo"}`;
+  }
+  if (stEl) {
+    stEl.textContent = rs.mass > 0
+      ? `Mass: ${rs.mass.toLocaleString()} • Resist: ${rs.resistance}% • Instab: ${rs.instability}`
+      : "Mass: — • Resist: — • Instability: — (only scans while Star Citizen is focused)";
+  }
+  if (cpEl) {
+    const rows = rs.composition || [];
+    cpEl.innerHTML = rows.length
+      ? rows.map((r) => `<div class="kv-row"><span>${r.ore} <span class="muted">(${r.quality})</span></span><span class="mono">${r.pct}% • ${r.scu} SCU</span></div>`).join("")
+      : "";
+  }
+  if (hdEl) {
+    hdEl.textContent = rs.hold_cap_scu
+      ? `Hold: ${rs.hold_used_scu ?? 0} / ${rs.hold_cap_scu} SCU (${Math.round(((rs.hold_used_scu || 0) / rs.hold_cap_scu) * 100)}%)`
+      : "Hold: —";
+  }
   const chimeBtn = container.querySelector("#mn-btn-chime");
   if (chimeBtn) {
     chimeBtn.textContent = cfg.scanChime ? "CHIME: ON" : "CHIME: OFF";
@@ -719,6 +777,48 @@ export function updateMining(container, state) {
     } else {
       pill.textContent = "OCR WATCHING...";
       pill.className = "badge badge-live";
+    }
+  }
+
+  // T1-A Mining Link: surface minable materials from Blueprints Hunting list as TARGETS chips
+  const huntWrap = container.querySelector("#mn-hunt-targets");
+  if (huntWrap) {
+    const bpUser = state.blueprints_user || window._cbBlueprintsUser || {};
+    const bpDb = window._cbBlueprintsDb || {};
+    const huntingSet = new Set(bpUser.hunting || []);
+    const needed = new Set();
+    for (const bp of bpDb.blueprints || []) {
+      if (!huntingSet.has(bp.id)) continue;
+      const gath = new Set((bpUser.gathered && bpUser.gathered[bp.id]) || []);
+      for (const m of bp.materials || []) {
+        if (m.minable && !gath.has(m.name)) needed.add(m.name);
+      }
+    }
+    const sig = Array.from(needed).sort().join(",");
+    if (container._lastHuntTargetsSig !== sig) {
+      container._lastHuntTargetsSig = sig;
+      if (needed.size) {
+        huntWrap.classList.remove("hidden");
+        huntWrap.innerHTML = `<span class="kv-label" style="align-self:center; margin-right:2px;">🎯 TARGETS:</span>` +
+          Array.from(needed)
+            .map((name) => `<button class="mini-btn active" data-hunt-ore="${name}" style="min-height:30px; font-size:0.72rem;">⛏ ${name}</button>`)
+            .join("");
+        huntWrap.querySelectorAll("[data-hunt-ore]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const targetName = (btn.dataset.huntOre || "").toLowerCase();
+            const sel = container.querySelector("#mn-find-ore");
+            if (!sel) return;
+            const matchOpt = Array.from(sel.options).find((o) => o.textContent.toLowerCase().includes(targetName) || o.value.toLowerCase().includes(targetName));
+            if (matchOpt) {
+              sel.value = matchOpt.value;
+              sel.dispatchEvent(new Event("change"));
+            }
+          });
+        });
+      } else {
+        huntWrap.classList.add("hidden");
+        huntWrap.innerHTML = "";
+      }
     }
   }
 

@@ -34,7 +34,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .alert_overlay import AlertBannerOverlay
 from .astro import compute_local_solar_time
+from .uex import UexTradeFinder
 from .demo_sim import DemoSimulator
 from .displayinfo_reader import DisplayInfoReader
 from .grpc_telemetry import SCGrpcTelemetryClient
@@ -82,7 +84,10 @@ from .storage import (
     delete_sound_clip,
     delete_waypoint,
     import_profile,
+    load_blueprints_db,
+    load_blueprints_user,
     load_cargo_runs,
+    load_contract_rewards_db,
     load_custom_buttons,
     load_emotes,
     load_profiles,
@@ -91,10 +96,12 @@ from .storage import (
     load_sounds,
     load_waypoints,
     rename_profile,
+    save_blueprints_user,
     save_current_to_profile,
     save_emotes,
     save_settings,
     save_sound_clip,
+    set_blueprint_owned,
     upsert_death_marker,
 )
 
@@ -131,6 +138,10 @@ streamdeck_mgr = StreamDeckManager()
 macro_runner = MacroRunner()
 app_updater = AppUpdater()
 keybind_mapper = KeybindMapper(DATA_DIR)
+uex_finder = UexTradeFinder(DATA_DIR)
+alert_overlay = AlertBannerOverlay()
+if isinstance(settings_state.get("alert_banner_cfg"), dict):
+    alert_overlay.configure(settings_state["alert_banner_cfg"])
 _main_loop: Optional[asyncio.AbstractEventLoop] = None
 
 
@@ -326,6 +337,9 @@ def build_state_payload() -> Dict[str, Any]:
         "auto_profile_event": _last_auto_profile_event,
         "settings": settings_state,
         "refinery_orders": load_refinery_orders(),
+        "blueprints_user": load_blueprints_user(),
+        "contract_rewards": load_contract_rewards_db().get("contracts", []),
+        "alert_banner": alert_overlay.snapshot(),
         "server_time": time.time(),
     }
 
@@ -372,7 +386,28 @@ def _track_death_and_xyz(telem: Dict[str, Any], log_snap: Dict[str, Any], srv_me
             y=_last_known_xyz["y"] if fresh_xyz else None,
             z=_last_known_xyz["z"] if fresh_xyz else None,
         )
+        alert_overlay.show_banner(
+            "☠ LAST KNOWN DEATH SAVED",
+            f"{loc} ({'Exact X/Y/Z' if fresh_xyz else 'Named place only'})",
+            tone="danger",
+            category="death_saved",
+        )
         logger.info("Saved Last Known Death marker at %s (exact_xyz=%s)", loc, fresh_xyz)
+
+    # T1-A: Auto-tick blueprints awarded in Game.log
+    awarded = log_snap.get("awarded_blueprints") or []
+    if awarded:
+        bp_db = load_blueprints_db().get("blueprints", [])
+        bp_user = load_blueprints_user()
+        owned_set = set(bp_user.get("owned") or [])
+        for raw_name in awarded:
+            rl = raw_name.lower()
+            for bp in bp_db:
+                bid = bp.get("id", "")
+                bname = str(bp.get("name", "")).lower()
+                if bid and bid not in owned_set and (rl == bid.lower() or rl in bname or bname in rl):
+                    set_blueprint_owned(bid, True)
+                    owned_set.add(bid)
 
 
 def _resolve_activity_context(telem: Dict[str, Any]) -> str:
@@ -450,6 +485,10 @@ async def broadcast_loop() -> None:
         loc_text = (telem.get("character") or {}).get("location") or (state_obj.get("log") or {}).get("last_zone") or ""
         if loc_text:
             mining_bridge.sync_from_telemetry(loc_text)
+        # T2-D: Trigger click-through banner on incoming missile lock
+        ann = ((telem.get("ship") or {}).get("annunciators") or {})
+        if telem.get("source") == "LIVE" and ann.get("misl") not in (None, "", "off", "nominal"):
+            alert_overlay.show_banner("⚠ INCOMING MISSILE / RADAR LOCK", "Deploy decoy flares or break lock!", tone="danger", category="missile_lock")
         if ws_clients:
             payload = json.dumps(state_obj)
             dead: List[WebSocket] = []
@@ -1412,6 +1451,84 @@ async def api_keybinds_open_backups_folder() -> Dict[str, Any]:
         return {"ok": True, "path": str(keybind_mapper.backups_dir)}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+@app.get("/api/blueprints/db")
+async def api_blueprints_db() -> Dict[str, Any]:
+    return {"ok": True, "db": load_blueprints_db(), "contract_rewards": load_contract_rewards_db()}
+
+
+@app.get("/api/blueprints/user")
+async def api_blueprints_user_get() -> Dict[str, Any]:
+    return {"ok": True, "user": load_blueprints_user()}
+
+
+@app.post("/api/blueprints/user")
+async def api_blueprints_user_post(req: Dict[str, Any]) -> Dict[str, Any]:
+    user = save_blueprints_user(req or {})
+    return {"ok": True, "user": user}
+
+
+@app.post("/api/blueprints/owned")
+async def api_blueprints_owned(req: Dict[str, Any]) -> Dict[str, Any]:
+    bp_id = str((req or {}).get("id") or "").strip()
+    if not bp_id:
+        return {"ok": False, "error": "Missing blueprint id"}
+    owned = bool((req or {}).get("owned", True))
+    user = set_blueprint_owned(bp_id, owned)
+    return {"ok": True, "user": user}
+
+
+@app.post("/api/blueprints/build-p4k")
+async def api_blueprints_build_p4k() -> Dict[str, Any]:
+    from tools.build_blueprints import scan_local_p4k
+    installs = detect_installations(settings_state.get("sc_install_path") or "")
+    for inst in installs:
+        p4k = Path(inst["path"]) / "Data.p4k"
+        if p4k.exists():
+            res = await asyncio.to_thread(scan_local_p4k, p4k)
+            if res.get("ok"):
+                res["db"] = load_blueprints_db()
+            return res
+    return {"ok": False, "error": "No local Star Citizen Data.p4k found. Set your install path in SETUP → Game Connection."}
+
+
+@app.post("/api/alerts/banner/config")
+async def api_alert_banner_config(req: Dict[str, Any]) -> Dict[str, Any]:
+    cfg = alert_overlay.configure(req or {})
+    settings_state.update(save_settings({"alert_banner_cfg": cfg}))
+    return {"ok": True, "config": cfg}
+
+
+@app.post("/api/alerts/banner/test")
+async def api_alert_banner_test() -> Dict[str, Any]:
+    alert_overlay.show_banner(
+        "★ CITIZEN BUDDY — TEST ALERT BANNER",
+        "Click-through overlay working! Works over Borderless / Windowed Star Citizen.",
+        tone="ok",
+        duration_ms=4500,
+        force=True,
+    )
+    return {"ok": True, "message": "Sent test click-through banner!"}
+
+
+@app.post("/api/nav/showlocation")
+async def api_nav_showlocation() -> Dict[str, Any]:
+    """T3-B: On-demand /showlocation fallback (never auto-repeating; warns user it posts in Global Chat)."""
+    if settings_state.get("cockpit_lock"):
+        return {"ok": False, "error": "Cockpit is LOCKED"}
+    res = await asyncio.to_thread(send_chat_command, "/showlocation")
+    return {"ok": bool(res.get("ok", True)), "message": "Sent /showlocation in Star Citizen chat (your coordinates are copied to clipboard by SC)."}
+
+
+@app.get("/overlay/sticks")
+async def serve_obs_sticks_overlay() -> FileResponse:
+    return FileResponse(str(APP_DIR / "overlay_sticks.html"))
+
+
+@app.get("/api/uex/routes")
+async def api_uex_routes(from_loc: str = "", scu: int = 64, refresh: int = 0) -> Dict[str, Any]:
+    return await asyncio.to_thread(uex_finder.find_routes, from_loc, scu, 12, bool(refresh))
 
 
 @app.websocket("/ws/streamdeck")

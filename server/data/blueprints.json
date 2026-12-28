@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "patch": "5.0",
+  "source": "Citizen Buddy Built-in Starter (run tools/build_blueprints.py on your local LIVE\\Data.p4k to expand)",
+  "factions": [
+    { "id": "bounty_hunters_guild", "name": "Bounty Hunters Guild", "max_rank": 6 },
+    { "id": "hurston_security", "name": "Hurston Security", "max_rank": 5 },
+    { "id": "crusader_security", "name": "Crusader Security", "max_rank": 5 },
+    { "id": "microtech_protection", "name": "MT Protection Services", "max_rank": 5 },
+    { "id": "blacjac_security", "name": "BlacJac Security", "max_rank": 5 },
+    { "id": "headhunters", "name": "Headhunters (Pyro)", "max_rank": 5 },
+    { "id": "citizens_for_prosperity", "name": "Citizens for Prosperity", "max_rank": 5 },
+    { "id": "covalex", "name": "Covalex Independent Contractors", "max_rank": 5 },
+    { "id": "wikelo", "name": "Wikelo Emporium", "max_rank": 5 }
+  ],
+  "blueprints": [
+    {
+      "id": "bp_p4ar_nightstalker",
+      "name": "P4-AR Nightstalker Rifle",
+      "maker": "Behring",
+      "type": "Weapon",
+      "kind": "Assault Rifle",
+      "size": "Personal",
+      "faction_req": { "faction": "hurston_security", "rank": 2 },
+      "missions": ["Mercenary: Defend Occupants", "Hurston Bunker Clear (Tier 2+)"],
+      "materials": [
+        { "name": "Titanium", "qty": 4, "minable": true },
+        { "name": "Tungsten", "qty": 2, "minable": true },
+        { "name": "Hephaestanite", "qty": 1, "minable": true }
+      ]
+    },
+    {
+      "id": "bp_fs9_lmg_mk2",
+      "name": "FS-9 LMG Overclocked",
+      "maker": "Behring",
+      "type": "Weapon",
+      "kind": "LMG",
+      "size": "Personal",
+      "faction_req": { "faction": "crusader_security", "rank": 3 },
+      "missions": ["Crusader Platform Clear", "Security Contractor Evaluation"],
+      "materials": [
+        { "name": "Titanium", "qty": 6, "minable": true },
+        { "name": "Taranite", "qty": 2, "minable": true },
+        { "name": "Laranite", "qty": 2, "minable": true }
+      ]
+    },
+    {
+      "id": "bp_demeco_lmg",
+      "name": "Demeco Energy LMG",
+      "maker": "Klaus & Werner",
+      "type": "Weapon",
+      "kind": "Energy LMG",
+      "size": "Personal",
+      "faction_req": { "faction": "microtech_protection", "rank": 3 },
+      "missions": ["MT Distribution Center Defense", "Bounty: VHRT Group"],
+      "materials": [
+        { "name": "Agricium", "qty": 3, "minable": true },
+        { "name": "Gold", "qty": 2, "minable": true },
+        { "name": "Bexalite", "qty": 1, "minable": true }
+      ]
+    },
+    {
+      "id": "bp_adp_heavy_core",
+      "name": "ADP-mk4 Heavy Core Armor",
+      "maker": "Clark Defense Systems",
+      "type": "Armor",
+      "kind": "Heavy Core",
+      "size": "Personal",
+      "faction_req": { "faction": "blacjac_security", "rank": 2 },
+      "missions": ["ArcCorp Bunker Assist", "Mercenary: Evict Illegal Occupants"],
+      "materials": [
+        { "name": "Tungsten", "qty": 5, "minable": true },
+        { "name": "Titanium", "qty": 5, "minable": true },
+        { "name": "Borase", "qty": 2, "minable": true }
+      ]
+    },
+    {
+      "id": "bp_morozov_helmet",
+      "name": "Morozov-SH Helmet",
+      "maker": "Roussimoff",
+      "type": "Armor",
+      "kind": "Heavy Helmet",
+      "size": "Personal",
+      "faction_req": { "faction": "headhunters", "rank": 2 },
+      "missions": ["Pyro Outpost Raid", "Headhunters Priority Contract"],
+      "materials": [
+        { "name": "Stileron", "qty": 2, "minable": true },
+        { "name": "Titanium", "qty": 3, "minable": true },
+        { "name": "Copper", "qty": 2, "minable": true }
+      ]
+    },
+    {
+      "id": "bp_fr76_shield",
+      "name": "FR-76 Military Shield Generator",
+      "maker": "Gorgon Defender",
+      "type": "Ship Component",
+      "kind": "Shield Generator",
+      "size": "S2",
+      "faction_req": { "faction": "bounty_hunters_guild", "rank": 4 },
+      "missions": ["Bounty: ERT Certified", "Bounty: VHRT Target"],
+      "materials": [
+        { "name": "Quantanium", "qty": 4, "minable": true },
+        { "name": "Bexalite", "qty": 4, "minable": true },
+        { "name": "Gold", "qty": 3, "minable": true }
+      ]
+    },
+    {
+      "id": "bp_xl1_quantum",
+      "name": "XL-1 Military Quantum Drive",
+      "maker": "Wei-Tek",
+      "type": "Ship Component",
+      "kind": "Quantum Drive",
+      "size": "S2",
+      "faction_req": { "faction": "covalex", "rank": 4 },
+      "missions": ["Covalex Senior Hauling Contract", "Priority Interstellar Cargo"],
+      "materials": [
+        { "name": "Quantanium", "qty": 6, "minable": true },
+        { "name": "Riccite", "qty": 3, "minable": true },
+        { "name": "Laranite", "qty": 4, "minable": true }
+      ]
+    },
+    {
+      "id": "bp_js400_power",
+      "name": "JS-400 Military Power Plant",
+      "maker": "Aegis",
+      "type": "Ship Component",
+      "kind": "Power Plant",
+      "size": "S2",
+      "faction_req": { "faction": "citizens_for_prosperity", "rank": 3 },
+      "missions": ["Pyro Relief Convoy", "CfP Defense Contract"],
+      "materials": [
+        { "name": "Taranite", "qty": 4, "minable": true },
+        { "name": "Copper", "qty": 6, "minable": true },
+        { "name": "Gold", "qty": 3, "minable": true }
+      ]
+    },
+    {
+      "id": "bp_helix2_mining",
+      "name": "Helix II Mining Laser Head",
+      "maker": "Greycat Industrial",
+      "type": "Ship Component",
+      "kind": "Mining Laser",
+      "size": "S2",
+      "faction_req": { "faction": "covalex", "rank": 2 },
+      "missions": ["Industrial Resource Supply", "Mining Guild Evaluation"],
+      "materials": [
+        { "name": "Tungsten", "qty": 4, "minable": true },
+        { "name": "Agricium", "qty": 3, "minable": true },
+        { "name": "Quartz", "qty": 5, "minable": true }
+      ]
+    },
+    {
+      "id": "bp_cf337_panther",
+      "name": "CF-337 Panther Repeater",
+      "maker": "Klaus & Werner",
+      "type": "Ship Weapon",
+      "kind": "Laser Repeater",
+      "size": "S3",
+      "faction_req": { "faction": "bounty_hunters_guild", "rank": 2 },
+      "missions": ["Bounty: HRT Target", "Bounty: MRT Target"],
+      "materials": [
+        { "name": "Titanium", "qty": 4, "minable": true },
+        { "name": "Agricium", "qty": 2, "minable": true },
+        { "name": "Copper", "qty": 4, "minable": true }
+      ]
+    }
+  ],
+  "wikelo_trades": [
+    {
+      "id": "wk_scrip_favor",
+      "give": "50× MG Scrip",
+      "receive": "1× Wikelo Favor",
+      "location": "Wikelo Emporium (Stanton)",
+      "notes": "Repeatable reputation & token turn-in"
+    },
+    {
+      "id": "wk_polaris_parts",
+      "give": "Quantanium (SCU) + Wikelo Favors",
+      "receive": "Collector Ship / Rare Armor Set",
+      "location": "Wikelo Emporium (Stanton)",
+      "notes": "Requires Wikelo Rank 2+ and active collection contract"
+    },
+    {
+      "id": "wk_banu_weapons",
+      "give": "Rare Cave Gems (Janalite / Hadanite) + Favors",
+      "receive": "Custom Exotic Personal Weapons",
+      "location": "Wikelo Emporium (Stanton)",
+      "notes": "Check Wikelo kiosk terminal for current rotation"
+    }
+  ]
+}

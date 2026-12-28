@@ -24,6 +24,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .cbdata_codec import is_cbdata, pack_cbdata, unpack_cbdata
+from .mining_data import calculate_rock_break
+from .storage import upsert_refinery_order
 
 logger = logging.getLogger("citizen_buddy.mining_overlay")
 
@@ -119,6 +121,116 @@ def _primary_monitor_rect() -> tuple[int, int, int, int]:
     return (0, 0, 1920, 1080)
 
 
+def _is_sc_foreground() -> bool:
+    """Only run OCR while Star Citizen is the active foreground window (privacy & performance)."""
+    if os.name != "nt":
+        return False
+    try:
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return False
+        buf = ctypes.create_unicode_buffer(256)
+        user32.GetWindowTextW(hwnd, buf, 256)
+        return "star citizen" in buf.value.lower()
+    except Exception:
+        return False
+
+
+def _verdict_label(mass: float, res_pct: float, instab: float) -> Dict[str, Any]:
+    """Map rock break calculation to clear pilot verdicts (T2-B)."""
+    if mass <= 0:
+        return {"code": "UNKNOWN", "label": "WAITING FOR SCAN", "tone": "demo"}
+    calc = calculate_rock_break(mass=mass, resistance_pct=res_pct, instability=instab, laser_name="Helix I (S1)")
+    ratio = float(calc.get("power_ratio") or 0.0)
+    if instab >= 45.0 and ratio >= 0.75:
+        return {"code": "SHORT_BURSTS", "label": "SHORT BURSTS", "tone": "warn", "detail": f"High instability ({instab:.1f}) — feather laser"}
+    v = str(calc.get("verdict") or "CAN BREAK").upper()
+    code = v.replace(" ", "_").replace("'", "")
+    return {"code": code, "label": v, "tone": calc.get("tone", "ok"), "detail": calc.get("advice", "")}
+
+
+_COMP_ROW_RE = re.compile(
+    r"\b(Quantainium|Quantanium|Bexalite|Taranite|Gold|Laranite|Agricium|Beryl|Borase|Hephaestanite|Titanium|Tungsten|Copper|Corundum|Quartz|Iron|Stileron|Riccite|Savrilium|Lindinium|Ouratite|Inert)\b[^\n]{0,28}?(\d{1,3}(?:\.\d)?)\s*%",
+    re.IGNORECASE,
+)
+_REF_TIMER_RE = re.compile(r"\b(\d{1,2})\s*[:hH]\s*(\d{2})(?:\s*[:mM]\s*(\d{2}))?\b")
+
+
+def parse_scan_panel_text(raw_text: str) -> Dict[str, Any]:
+    """Parse Star Citizen mining SCAN RESULTS + Ship Hold text (T2-B)."""
+    txt = raw_text or ""
+    mass = 0.0
+    res_pct = 0.0
+    instab = 0.0
+    m_mass = re.search(r"(?:MASS|ROCK\s+MASS)\s*[:\-]?\s*([\d,]+(?:\.\d+)?)", txt, re.IGNORECASE)
+    if m_mass:
+        try:
+            mass = float(m_mass.group(1).replace(",", ""))
+        except ValueError:
+            pass
+    m_res = re.search(r"RESIST(?:ANCE)?\s*[:\-]?\s*(\d{1,3}(?:\.\d+)?)\s*%?", txt, re.IGNORECASE)
+    if m_res:
+        res_pct = float(m_res.group(1))
+    m_ins = re.search(r"INSTAB(?:ILITY)?\s*[:\-]?\s*(\d{1,3}(?:\.\d+)?)", txt, re.IGNORECASE)
+    if m_ins:
+        instab = float(m_ins.group(1))
+
+    comp: List[Dict[str, Any]] = []
+    seen = set()
+    for m in _COMP_ROW_RE.finditer(txt):
+        ore = m.group(1).title()
+        if ore.lower() in seen:
+            continue
+        seen.add(ore.lower())
+        pct = float(m.group(2))
+        est_scu = round((mass * (pct / 100.0)) / 50.0, 2) if mass > 0 else 0.0
+        comp.append({"ore": ore, "pct": pct, "quality": "High" if pct >= 25 else ("Med" if pct >= 10 else "Low"), "scu": est_scu})
+
+    hold_used = None
+    hold_cap = None
+    m_hold = re.search(r"(?:CARGO|HOLD|ORE)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*SCU", txt, re.IGNORECASE)
+    if m_hold:
+        hold_used = float(m_hold.group(1))
+        hold_cap = float(m_hold.group(2))
+
+    return {
+        "mass": round(mass, 1),
+        "resistance": round(res_pct, 1),
+        "instability": round(instab, 1),
+        "composition": comp[:8],
+        "verdict": _verdict_label(mass, res_pct, instab),
+        "hold_used_scu": hold_used,
+        "hold_cap_scu": hold_cap,
+        "ts": time.time(),
+    }
+
+
+def parse_refinery_terminal_text(raw_text: str, station_hint: str = "") -> List[Dict[str, Any]]:
+    """Detect active refinery jobs from terminal OCR text (T2-C)."""
+    txt = raw_text or ""
+    if "refinery" not in txt.lower() and "work order" not in txt.lower() and "processing" not in txt.lower():
+        return []
+    found: List[Dict[str, Any]] = []
+    st_match = re.search(r"\b((?:CRU|HUR|ARC|MIC|PYR\d)\-L\d|Checkmate|Orbituary|Ruin Station|Starlight)\b", txt, re.IGNORECASE)
+    station = st_match.group(1).upper() if st_match else (station_hint or "Refinery")
+    for line in txt.splitlines():
+        tm = _REF_TIMER_RE.search(line)
+        if not tm:
+            continue
+        h = int(tm.group(1))
+        m = int(tm.group(2))
+        mins = h * 60 + m
+        if mins <= 0 or mins > 72 * 60:
+            continue
+        ores = [om.group(1).title() for om in _COMP_ROW_RE.finditer(line)]
+        ore_sum = " / ".join(dict.fromkeys(ores)) if ores else "Refined Ore"
+        scu_m = re.search(r"(\d+(?:\.\d+)?)\s*SCU", line, re.IGNORECASE)
+        scu = float(scu_m.group(1)) if scu_m else 0.0
+        found.append({"station": station, "ore_summary": ore_sum, "scu": scu, "duration_minutes": mins})
+    return found
+
+
 class MiningOverlayBridge:
     def __init__(self) -> None:
         self.db, self.db_source = load_mining_database()
@@ -128,6 +240,7 @@ class MiningOverlayBridge:
         self._lock = threading.Lock()
         self.ocr_settings: Dict[str, Any] = {
             "readSignature": False,
+            "readRefinery": False,
             "scanChime": True,
             "chimeVolume": 45,
             "autoFollowLocation": True,
@@ -135,7 +248,24 @@ class MiningOverlayBridge:
             "place": "any",
             "method": "ship",
             "selectedOres": ["quantainium", "stileron", "savrilium", "ouratite", "riccite", "lindinium", "beryl", "taranite", "gold", "bexalite"],
+            "ocrRegions": {
+                "scan_panel": [0.64, 0.22, 0.34, 0.52],
+                "hold_panel": [0.02, 0.62, 0.28, 0.32],
+                "refinery_panel": [0.15, 0.18, 0.70, 0.64],
+            },
         }
+        self.rock_scan: Dict[str, Any] = {
+            "mass": 0.0,
+            "resistance": 0.0,
+            "instability": 0.0,
+            "composition": [],
+            "verdict": {"code": "UNKNOWN", "label": "WAITING FOR SCAN", "tone": "demo"},
+            "hold_used_scu": None,
+            "hold_cap_scu": None,
+            "ts": 0.0,
+        }
+        self.refinery_ocr_status: str = "OFF"
+        self.current_context_mode: str = "flight"
         self.detected_location: Dict[str, Any] = {
             "raw": "",
             "system": "",
@@ -161,11 +291,12 @@ class MiningOverlayBridge:
 
     def update_ocr_settings(self, updates: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
-            for k in ("readSignature", "scanChime", "chimeVolume", "autoFollowLocation", "system", "place", "method", "selectedOres"):
+            for k in ("readSignature", "readRefinery", "scanChime", "chimeVolume", "autoFollowLocation", "system", "place", "method", "selectedOres", "ocrRegions"):
                 if k in updates:
                     self.ocr_settings[k] = updates[k]
             if not self.ocr_settings["readSignature"] and self._reader:
                 self._reader.clear_off()
+            self.refinery_ocr_status = "WATCHING (ON FOOT)" if self.ocr_settings.get("readRefinery") else "OFF"
             return dict(self.ocr_settings)
 
     def match_location_text(self, raw_text: str) -> Optional[Dict[str, str]]:
@@ -438,5 +569,7 @@ class MiningOverlayBridge:
             "ocr_settings": cfg,
             "detected_location": dict(self.detected_location),
             "reading": reading,
+            "rock_scan": dict(self.rock_scan),
+            "refinery_ocr_status": self.refinery_ocr_status,
             "overlay_running": self.overlay_running(),
         }

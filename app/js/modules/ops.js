@@ -37,6 +37,31 @@ export function mountOps(container, api) {
         </div>
       </div>
 
+      <!-- UEX Trade-Route Finder (T2-A) -->
+      <div class="panel">
+        <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
+          <span class="panel-title">📈 Find Trade Runs (UEX)</span>
+          <div class="row" style="gap:6px; align-items:center;">
+            <span class="badge badge-demo" id="uex-meta">Powered by UEX</span>
+            <button class="mini-btn" id="uex-refresh-btn" title="Refresh live prices from UEX">🔄 REFRESH</button>
+          </div>
+        </div>
+        <div class="row" style="gap:8px; flex-wrap:wrap; align-items:flex-end;">
+          <div style="flex:1.4; min-width:160px;">
+            <div class="kv-label">Filter Buy Location (Optional)</div>
+            <input class="input" id="uex-from" placeholder="e.g. Hurston, SMO-18, Pyro, Area18..." />
+          </div>
+          <div style="width:110px;">
+            <div class="kv-label">Cargo SCU</div>
+            <input class="input" id="uex-scu" type="number" step="1" value="64" />
+          </div>
+          <button class="btn btn-ok" id="uex-find-btn">🔍 FIND RUNS</button>
+        </div>
+        <div class="scroll-list" id="uex-routes-list" style="max-height:240px; margin-top:8px;">
+          <div class="muted" style="font-size:0.8rem;">Tap <strong>🔍 FIND RUNS</strong> to fetch top commodity trade routes from UEX (cached locally for offline use). Tapping any route pre-fills <strong>+ LOG RUN</strong> below!</div>
+        </div>
+      </div>
+
       <!-- Cargo & Trade Profit Logger -->
       <div class="panel">
         <div class="panel-head">
@@ -112,7 +137,64 @@ export function mountOps(container, api) {
     }
   });
 
+  const loadUexRoutes = async (refresh = false) => {
+    const fromLoc = (container.querySelector("#uex-from")?.value || "").trim();
+    const scu = Number(container.querySelector("#uex-scu")?.value || 64) || 64;
+    const listEl = container.querySelector("#uex-routes-list");
+    const metaEl = container.querySelector("#uex-meta");
+    if (listEl) listEl.innerHTML = `<div class="muted" style="font-size:0.8rem;">Loading UEX commodity routes...</div>`;
+    try {
+      const qs = new URLSearchParams({ from_loc: fromLoc, scu: String(scu), refresh: refresh ? "1" : "0" });
+      const res = await fetch(`/api/uex/routes?${qs}`).then((r) => r.json());
+      const routes = res.routes || [];
+      container._uexRoutes = routes;
+      if (metaEl) {
+        const ageTxt = res.age_min >= 0 ? ` • ${res.age_min}m ago` : "";
+        metaEl.textContent = `${res.source || "UEX"}${ageTxt}`;
+      }
+      if (listEl) {
+        listEl.innerHTML = routes.length
+          ? routes
+              .map(
+                (r, idx) => `
+              <div class="list-item ship" style="padding:8px 10px; cursor:pointer;" data-uex-pick="${idx}" title="Tap to pre-fill Cargo Logger below">
+                <div class="kv-row">
+                  <strong>${r.commodity} <span class="muted mono">(+${r.profit_per_scu.toLocaleString()}/SCU)</span></strong>
+                  <span class="mono" style="color:var(--ok); font-weight:800;">+${fmtAuec(r.total_profit)}</span>
+                </div>
+                <div class="muted" style="font-size:0.74rem; margin-top:2px;">
+                  ${r.buy_from} (${r.buy_price.toLocaleString()}) → ${r.sell_to} (${r.sell_price.toLocaleString()}) • Tap to pre-fill
+                </div>
+              </div>`
+              )
+              .join("")
+          : `<div class="muted" style="font-size:0.8rem;">No profitable routes matched "${fromLoc}". Try clearing the location filter.</div>`;
+      }
+    } catch (err) {
+      if (listEl) listEl.innerHTML = `<div class="muted">Could not load UEX routes: ${err.message}</div>`;
+    }
+  };
+  container.querySelector("#uex-find-btn")?.addEventListener("click", () => loadUexRoutes(false));
+  container.querySelector("#uex-refresh-btn")?.addEventListener("click", () => loadUexRoutes(true));
+  container.querySelector("#uex-from")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); loadUexRoutes(false); }
+  });
+
   container.addEventListener("click", async (e) => {
+    const pickUex = e.target.closest("[data-uex-pick]");
+    if (pickUex) {
+      const r = (container._uexRoutes || [])[Number(pickUex.dataset.uexPick)];
+      if (r) {
+        container.querySelector("#cg-comm").value = r.commodity;
+        container.querySelector("#cg-route").value = `${r.buy_from} → ${r.sell_to}`;
+        container.querySelector("#cg-scu").value = r.scu;
+        container.querySelector("#cg-buy").value = r.buy_price;
+        container.querySelector("#cg-sell").value = r.sell_price;
+        updateCargoPreview();
+        api.toast(`Pre-filled ${r.commodity} (${r.scu} SCU) — tap + LOG RUN when complete!`);
+      }
+      return;
+    }
     const delCg = e.target.closest("[data-del-cargo]");
     if (delCg) {
       const rid = delCg.dataset.delCargo;

@@ -212,6 +212,32 @@ def add_refinery_order(
     return order
 
 
+def upsert_refinery_order(
+    station: str,
+    method: str,
+    ore_summary: str,
+    scu: float,
+    duration_minutes: float,
+) -> Dict[str, Any]:
+    """T2-C: Upsert refinery order matched by station + ore summary so OCR updates timer instead of duplicating."""
+    orders = load_refinery_orders()
+    now = time.time()
+    st_clean = (station or "Refinery").strip()
+    ore_clean = (ore_summary or "Mixed Ore").strip()
+    new_ready = now + max(1.0, float(duration_minutes)) * 60.0
+    for ord_item in orders:
+        if (
+            str(ord_item.get("station", "")).strip().lower() == st_clean.lower()
+            and str(ord_item.get("ore_summary", "")).strip().lower() == ore_clean.lower()
+        ):
+            ord_item["ready_at"] = new_ready
+            if scu and float(scu) > 0:
+                ord_item["scu"] = round(float(scu), 1)
+            save_refinery_orders(orders)
+            return ord_item
+    return add_refinery_order(st_clean, method or "OCR Detected", ore_clean, scu or 0.0, duration_minutes)
+
+
 def delete_refinery_order(order_id: str) -> List[Dict[str, Any]]:
     orders = [o for o in load_refinery_orders() if o.get("id") != order_id]
     return save_refinery_orders(orders)
@@ -590,3 +616,84 @@ def delete_sound_clip(sound_id: str) -> List[Dict[str, Any]]:
             kept.append(s)
     SOUNDS_FILE.write_text(json.dumps(kept, indent=2), encoding="utf-8")
     return kept
+
+
+# --- Blueprints & Contract Rewards (T1-A / T1-B) ---
+
+BLUEPRINTS_USER_FILE = DATA_DIR / "blueprints_user.json"
+SERVER_DATA_DIR = Path(__file__).resolve().parent / "data"
+BLUEPRINTS_DB_FILE = SERVER_DATA_DIR / "blueprints.json"
+CONTRACT_REWARDS_DB_FILE = SERVER_DATA_DIR / "contract_rewards.json"
+
+DEFAULT_BLUEPRINTS_USER: Dict[str, Any] = {
+    "owned": [],
+    "hunting": [],
+    "gathered": {},
+    "reputation": {},
+}
+
+
+def load_blueprints_db() -> Dict[str, Any]:
+    if not BLUEPRINTS_DB_FILE.exists():
+        return {"schema_version": 1, "patch": "5.0", "factions": [], "blueprints": [], "wikelo_trades": []}
+    try:
+        data = json.loads(BLUEPRINTS_DB_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {"blueprints": []}
+    except (OSError, json.JSONDecodeError):
+        return {"blueprints": []}
+
+
+def load_contract_rewards_db() -> Dict[str, Any]:
+    if not CONTRACT_REWARDS_DB_FILE.exists():
+        return {"schema_version": 1, "patch": "5.0", "contracts": []}
+    try:
+        data = json.loads(CONTRACT_REWARDS_DB_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {"contracts": []}
+    except (OSError, json.JSONDecodeError):
+        return {"contracts": []}
+
+
+def load_blueprints_user() -> Dict[str, Any]:
+    if not BLUEPRINTS_USER_FILE.exists():
+        return {
+            "owned": [],
+            "hunting": [],
+            "gathered": {},
+            "reputation": {},
+        }
+    try:
+        raw = json.loads(BLUEPRINTS_USER_FILE.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return dict(DEFAULT_BLUEPRINTS_USER)
+        return {
+            "owned": list(raw.get("owned") or []),
+            "hunting": list(raw.get("hunting") or []),
+            "gathered": dict(raw.get("gathered") or {}),
+            "reputation": dict(raw.get("reputation") or {}),
+        }
+    except (OSError, json.JSONDecodeError):
+        return dict(DEFAULT_BLUEPRINTS_USER)
+
+
+def save_blueprints_user(patch: Dict[str, Any]) -> Dict[str, Any]:
+    cur = load_blueprints_user()
+    if "owned" in patch and isinstance(patch["owned"], list):
+        cur["owned"] = list(dict.fromkeys(str(x) for x in patch["owned"] if x))
+    if "hunting" in patch and isinstance(patch["hunting"], list):
+        cur["hunting"] = list(dict.fromkeys(str(x) for x in patch["hunting"] if x))
+    if "gathered" in patch and isinstance(patch["gathered"], dict):
+        cur["gathered"] = {str(k): list(v) for k, v in patch["gathered"].items() if isinstance(v, list)}
+    if "reputation" in patch and isinstance(patch["reputation"], dict):
+        cur["reputation"] = {str(k): max(0, min(10, int(v))) for k, v in patch["reputation"].items()}
+    BLUEPRINTS_USER_FILE.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+    return cur
+
+
+def set_blueprint_owned(bp_id: str, owned: bool = True) -> Dict[str, Any]:
+    cur = load_blueprints_user()
+    owned_list = [x for x in cur["owned"] if x != bp_id]
+    if owned:
+        owned_list.append(bp_id)
+    cur["owned"] = owned_list
+    BLUEPRINTS_USER_FILE.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+    return cur

@@ -50,6 +50,15 @@ export function mountSettings(container, api, bootstrap) {
 
       <!-- Right Content Area -->
       <div class="col" style="gap:12px;">
+        <!-- T3-D: Settings Search Filter -->
+        <div class="panel" style="padding:8px 12px;">
+          <div class="row" style="gap:8px; align-items:center;">
+            <span class="kv-label" style="white-space:nowrap;">🔍 FIND A SETTING</span>
+            <input class="input" id="set-find-input" placeholder="Filter settings (e.g. theme, voice, OBS, banner, firewall, stream deck, update)..." style="flex:1; padding:6px 10px; font-size:0.82rem;" />
+            <button class="mini-btn hidden" id="set-find-clear">✕ CLEAR</button>
+          </div>
+        </div>
+
         <!-- 1. GENERAL & LOOK -->
         <section class="settings-section active" id="sec-general">
           <div class="panel">
@@ -225,6 +234,61 @@ export function mountSettings(container, api, bootstrap) {
                 <input type="checkbox" id="set-niche-picker" ${s.niche_native_action_picker !== false ? "checked" : ""} />
                 <span><strong>Native CIG Action Browser</strong> <span class="muted">(show live ListTriggerableActions picker in Controls → Custom Buttons)</span></span>
               </label>
+            </div>
+          </div>
+
+          <!-- T2-D: Click-Through On-Screen Alert Banners (No Injection) -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">🔔 On-Screen Alert Banners (Click-Through Overlay)</span>
+              <button class="btn btn-sm btn-ok" id="set-banner-test">🔔 TEST BANNER</button>
+            </div>
+            <div class="muted" style="font-size:0.78rem; margin-bottom:8px;">
+              Separate EAC-safe click-through window (zero DLL/DirectX injection). Requires Star Citizen in <strong>Borderless</strong> or <strong>Windowed</strong> mode.
+            </div>
+            <div class="grid-2" style="gap:8px;">
+              <label class="row" style="font-size:0.82rem; cursor:pointer; gap:8px;">
+                <input type="checkbox" id="set-banner-en" ${(s.alert_banner_cfg && s.alert_banner_cfg.enabled) ? "checked" : ""} />
+                <span><strong>Enable On-Screen Alert Banners</strong></span>
+              </label>
+              <label class="row" style="font-size:0.82rem; cursor:pointer; gap:8px;">
+                <input type="checkbox" id="set-banner-obs" ${(s.alert_banner_cfg && s.alert_banner_cfg.hide_from_obs) ? "checked" : ""} />
+                <span><strong>Hide Personal Alerts from OBS</strong> <span class="muted">(SetWindowDisplayAffinity)</span></span>
+              </label>
+            </div>
+            <div class="row" style="gap:10px; margin-top:8px; flex-wrap:wrap; align-items:center;">
+              <div>
+                <span class="kv-label">Position</span>
+                <select class="select" id="set-banner-pos" style="width:155px; margin-left:6px;">
+                  <option value="top-center" ${(s.alert_banner_cfg?.position || "top-center") === "top-center" ? "selected" : ""}>Top Center</option>
+                  <option value="top-right" ${s.alert_banner_cfg?.position === "top-right" ? "selected" : ""}>Top Right</option>
+                  <option value="bottom-center" ${s.alert_banner_cfg?.position === "bottom-center" ? "selected" : ""}>Bottom Center</option>
+                </select>
+              </div>
+              <div class="row" style="gap:6px; align-items:center;">
+                <span class="kv-label">Opacity</span>
+                <input type="range" id="set-banner-op" min="0.4" max="1" step="0.05" value="${s.alert_banner_cfg?.opacity ?? 0.9}" style="width:90px;" />
+              </div>
+            </div>
+            <div class="row" style="gap:10px; margin-top:8px; flex-wrap:wrap; font-size:0.78rem;">
+              <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-ref" ${s.alert_banner_cfg?.alerts?.refinery_ready !== false ? "checked" : ""} /> Refinery Ready</label>
+              <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-min" ${s.alert_banner_cfg?.alerts?.mining_verdict !== false ? "checked" : ""} /> Mining Verdict</label>
+              <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-mis" ${s.alert_banner_cfg?.alerts?.missile_lock !== false ? "checked" : ""} /> Missile / Radar Lock</label>
+              <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-dth" ${s.alert_banner_cfg?.alerts?.death_saved !== false ? "checked" : ""} /> Last Known Death</label>
+            </div>
+          </div>
+
+          <!-- T3-C: OBS Stick-Input Overlay Browser Source -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">🎥 OBS Stick-Input Overlay (Browser Source)</span>
+              <button class="btn btn-sm" id="set-obs-copy">📋 COPY OBS URL</button>
+            </div>
+            <div class="muted" style="font-size:0.78rem;">
+              Add this transparent URL as an <strong>OBS Browser Source</strong> (440×210) to display live dual-stick movement and pressed Star Citizen action labels from your <code>actionmaps.xml</code>:
+            </div>
+            <div class="mono" id="set-obs-url" style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(0,0,0,0.28); font-size:0.8rem; color:var(--accent);">
+              ${window.location.origin}/overlay/sticks
             </div>
           </div>
         </section>
@@ -1107,6 +1171,76 @@ export function mountSettings(container, api, bootstrap) {
     const vol = Number(container.querySelector("#set-voice-vol")?.value || 0.8);
     playChime(vol);
     speakCoPilot("Citizen Buddy Co-Pilot online. All ship systems nominal. Fly safe!", vol);
+  });
+
+  // T3-D: Settings Search Filter across all sections
+  const findInp = container.querySelector("#set-find-input");
+  const findClr = container.querySelector("#set-find-clear");
+  const applySettingsSearch = () => {
+    const q = (findInp?.value || "").trim().toLowerCase();
+    findClr?.classList.toggle("hidden", !q);
+    const sections = container.querySelectorAll(".settings-section");
+    if (!q) {
+      sections.forEach((sec) => {
+        sec.querySelectorAll(".panel").forEach((p) => { p.style.display = ""; });
+        sec.style.display = "";
+      });
+      return;
+    }
+    sections.forEach((sec) => {
+      let anyMatch = false;
+      sec.querySelectorAll(".panel").forEach((p) => {
+        const hit = (p.textContent || "").toLowerCase().includes(q);
+        p.style.display = hit ? "" : "none";
+        if (hit) anyMatch = true;
+      });
+      sec.style.display = anyMatch ? "block" : "none";
+    });
+  };
+  findInp?.addEventListener("input", applySettingsSearch);
+  findClr?.addEventListener("click", () => {
+    if (findInp) findInp.value = "";
+    applySettingsSearch();
+  });
+
+  // T2-D: Click-Through Alert Banner Controls
+  const saveBannerCfg = async () => {
+    const payload = {
+      enabled: !!container.querySelector("#set-banner-en")?.checked,
+      hide_from_obs: !!container.querySelector("#set-banner-obs")?.checked,
+      position: container.querySelector("#set-banner-pos")?.value || "top-center",
+      opacity: Number(container.querySelector("#set-banner-op")?.value || 0.9),
+      alerts: {
+        refinery_ready: !!container.querySelector("#set-bn-ref")?.checked,
+        mining_verdict: !!container.querySelector("#set-bn-min")?.checked,
+        missile_lock: !!container.querySelector("#set-bn-mis")?.checked,
+        death_saved: !!container.querySelector("#set-bn-dth")?.checked,
+      },
+    };
+    const res = await fetch("/api/alerts/banner/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then((r) => r.json()).catch(() => ({}));
+    if (res.ok) api.toast(payload.enabled ? "On-Screen Alert Banners saved!" : "On-Screen Alert Banners disabled");
+  };
+  ["#set-banner-en", "#set-banner-obs", "#set-banner-pos", "#set-banner-op", "#set-bn-ref", "#set-bn-min", "#set-bn-mis", "#set-bn-dth"].forEach((id) => {
+    container.querySelector(id)?.addEventListener("change", saveBannerCfg);
+  });
+  container.querySelector("#set-banner-test")?.addEventListener("click", async () => {
+    const res = await fetch("/api/alerts/banner/test", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
+    api.toast(res.message || "Sent test banner!");
+  });
+
+  // T3-C: Copy OBS Stick-Input Overlay URL
+  container.querySelector("#set-obs-copy")?.addEventListener("click", async () => {
+    const url = `${window.location.origin}/overlay/sticks`;
+    try {
+      await navigator.clipboard.writeText(url);
+      api.toast("📋 Copied OBS Stick-Input Overlay URL!");
+    } catch {
+      api.toast(url);
+    }
   });
 
   // --- 1-Click GitHub App Auto-Updater ---

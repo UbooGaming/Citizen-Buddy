@@ -32,6 +32,10 @@ ACTOR_DEAD_410_RE = re.compile(
 )
 SPAWN_RE = re.compile(r"<Spawn Flow>.*?player '([^']+)'", re.IGNORECASE)
 MISSION_RE = re.compile(r"(?:Mission|Contract)\s+(?:Accepted|Completed|Failed|Updated|Shared)[^\r\n]{0,120}", re.IGNORECASE)
+BLUEPRINT_AWARD_RE = re.compile(
+    r"(?:Blueprint|Recipe)\s+(?:Awarded|Unlocked|Granted|Learned|Received)[:\s'\"]+([A-Za-z0-9_\-\s]{3,64})",
+    re.IGNORECASE,
+)
 
 
 def format_shard_info(shard_id: str) -> Dict[str, str]:
@@ -118,6 +122,7 @@ class GameLogWatcher:
         self.events: Deque[Dict[str, Any]] = deque(maxlen=150)
         self.kill_feed: Deque[Dict[str, Any]] = deque(maxlen=80)
         self.contracts: List[Dict[str, Any]] = []
+        self.awarded_blueprints: List[str] = []
         self._last_ship_killer: Dict[str, tuple[str, str]] = {}
         self._file_pos: int = 0
         self._stop = False
@@ -314,6 +319,14 @@ class GameLogWatcher:
             self._push_event("info", f"Spawn Flow: {sm.group(1)}", "Character spawned in verse", ts_short)
             return
 
+        if "Blueprint" in line or "Recipe" in line:
+            bm = BLUEPRINT_AWARD_RE.search(line)
+            if bm:
+                bp_name = bm.group(1).strip().strip("'\"")
+                if bp_name and bp_name not in self.awarded_blueprints:
+                    self.awarded_blueprints.append(bp_name)
+                    self._push_event("contract", f"Blueprint Unlocked: {bp_name}", "Auto-detected in Game.log", ts_short)
+
         if "Mission" in line or "Contract" in line:
             mm = MISSION_RE.search(line)
             if mm:
@@ -365,4 +378,5 @@ class GameLogWatcher:
             "vehicle_destructions": self.vehicle_destructions,
             "kill_feed": list(self.kill_feed)[:60],
             "events": list(self.events)[:80],
+            "awarded_blueprints": list(self.awarded_blueprints),
         }

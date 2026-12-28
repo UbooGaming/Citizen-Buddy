@@ -276,6 +276,7 @@ const VOICE_COMMANDS = [
   { match: ["dance"], type: "emote", cmd: "/dance", reply: "Dancing" },
   { match: ["guide me to my body", "navigate to my body", "find my body", "last death"], type: "client_cmd", id: "nav_death", reply: "" },
   { match: ["what time is it here", "local time", "when is sunrise", "when is sunset"], type: "client_cmd", id: "speak_astro", reply: "" },
+  { match: ["where am i", "show location"], type: "client_cmd", id: "show_location", reply: "" },
 ];
 
 function _escRegex(s) {

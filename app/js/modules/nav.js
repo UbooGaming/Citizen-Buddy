@@ -123,6 +123,7 @@ export function mountNav(container, api) {
             </span>
           </div>
           <div class="row" style="gap:6px;">
+            <button class="btn btn-sm" id="nav-showloc-btn" title="On-demand /showlocation command (posts once in SC Global Chat and copies coordinates to clipboard)">📍 /showlocation</button>
             <button class="btn btn-sm btn-ok" id="nav-enable-ocr">ENABLE LIVE OCR</button>
           </div>
         </div>
@@ -254,6 +255,22 @@ export function mountNav(container, api) {
             </div>
           </div>
 
+          <!-- T3-A: 2D Interactive System Map (Stanton / Pyro / Nyx) -->
+          <div class="panel">
+            <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
+              <span class="panel-title">🗺 2D System Map</span>
+              <div class="row" style="gap:4px;">
+                <button class="mini-btn active" data-map-sys="Stanton">STANTON</button>
+                <button class="mini-btn" data-map-sys="Pyro">PYRO</button>
+                <button class="mini-btn" data-map-sys="Nyx">NYX</button>
+              </div>
+            </div>
+            <svg id="nav-sys-map" viewBox="0 0 360 210" style="width:100%; height:195px; border-radius:8px; background:radial-gradient(circle at 50% 50%, rgba(56,189,248,0.12), rgba(4,10,20,0.96)); border:1px solid var(--panel-border);"></svg>
+            <div class="muted" id="nav-map-legend" style="font-size:0.7rem; margin-top:4px;">
+              🔵 Planet/Station • 🟢 Your Live Location • ☠ Last Known Death • 📍 Saved Spots
+            </div>
+          </div>
+
           <!-- Quantum Route & Jump Estimator -->
           <div class="panel">
             <div class="panel-head">
@@ -351,6 +368,85 @@ export function mountNav(container, api) {
   };
   [qtFrom, qtTo, qtDrive].forEach((el) => el?.addEventListener("change", calcQt));
   calcQt();
+
+  // T3-B: On-demand /showlocation fallback (never auto-repeating)
+  container.querySelector("#nav-showloc-btn")?.addEventListener("click", async () => {
+    if (api.getSettings?.().cockpit_lock) {
+      api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
+      return;
+    }
+    if (!confirm("Send /showlocation once in Star Citizen chat?\n\nNote: This posts in your active Star Citizen chat channel (Global Chat if open) and copies your coordinates to the clipboard.")) {
+      return;
+    }
+    const res = await fetch("/api/nav/showlocation", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
+    api.toast(res.message || res.error || "Sent /showlocation");
+  });
+
+  // T3-A: 2D System Map switcher
+  container._mapSys = "Stanton";
+  const renderSysMap = (locStr = "", wps = []) => {
+    const svg = container.querySelector("#nav-sys-map");
+    if (!svg) return;
+    const sys = container._mapSys || "Stanton";
+    const MAPS = {
+      Stanton: [
+        { name: "Stanton Star", x: 180, y: 105, r: 9, col: "#ffb020", star: true },
+        { name: "Hurston", x: 225, y: 105, r: 5.5, col: "#d97706" },
+        { name: "Crusader", x: 118, y: 95, r: 6.5, col: "#60a5fa" },
+        { name: "ArcCorp", x: 245, y: 158, r: 5.5, col: "#f43f5e" },
+        { name: "microTech", x: 262, y: 42, r: 5.5, col: "#38bdf8" },
+        { name: "Pyro Jump", x: 64, y: 146, r: 4, col: "#a855f7" },
+      ],
+      Pyro: [
+        { name: "Pyro Star", x: 180, y: 105, r: 10, col: "#ef4444", star: true },
+        { name: "Pyro I", x: 208, y: 100, r: 4, col: "#f97316" },
+        { name: "Monox", x: 138, y: 84, r: 5, col: "#fb923c" },
+        { name: "Bloom", x: 242, y: 136, r: 5.5, col: "#34d399" },
+        { name: "Pyro V", x: 280, y: 58, r: 6.5, col: "#fbbf24" },
+        { name: "Terminus / Ruin", x: 66, y: 48, r: 5.5, col: "#f43f5e" },
+        { name: "Stanton Jump", x: 274, y: 168, r: 4, col: "#38bdf8" },
+      ],
+      Nyx: [
+        { name: "Nyx Star", x: 180, y: 105, r: 8, col: "#fde047", star: true },
+        { name: "Nyx I", x: 228, y: 92, r: 5, col: "#94a3b8" },
+        { name: "Delamar / Levski", x: 112, y: 126, r: 6, col: "#38bdf8" },
+        { name: "Glaciem Ring", x: 256, y: 148, r: 5, col: "#22d3ee" },
+      ],
+    };
+    const nodes = MAPS[sys] || MAPS.Stanton;
+    const locLow = (locStr || "").toLowerCase();
+    const deathWp = (wps || []).find((w) => w.kind === "death");
+    const deathLow = (deathWp && (deathWp.location || deathWp.zone) || "").toLowerCase();
+
+    const rings = [42, 82, 126]
+      .map((r) => `<circle cx="180" cy="105" r="${r}" fill="none" stroke="rgba(56,189,248,0.14)" stroke-dasharray="3 4" />`)
+      .join("");
+    const dots = nodes
+      .map((n) => {
+        const key = n.name.toLowerCase().split(" ")[0];
+        const isHere = !n.star && locLow && locLow.includes(key);
+        const isDeath = !n.star && deathLow && deathLow.includes(key);
+        return `
+          <g>
+            ${isHere ? `<circle cx="${n.x}" cy="${n.y}" r="${n.r + 6}" fill="none" stroke="#39d98a" stroke-width="2" />` : ""}
+            ${isDeath ? `<text x="${n.x + 10}" y="${n.y - 6}" fill="#ff4d6d" font-size="11" font-weight="800">☠</text>` : ""}
+            <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${n.col}" />
+            <text x="${n.x}" y="${n.y + n.r + 11}" text-anchor="middle" fill="${isHere ? "#39d98a" : "#cbd5e1"}" font-size="9" font-family="monospace">${n.name}</text>
+          </g>
+        `;
+      })
+      .join("");
+    svg.innerHTML = rings + dots;
+  };
+  container._renderSysMap = renderSysMap;
+  container.querySelectorAll("[data-map-sys]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      container._mapSys = btn.dataset.mapSys;
+      container.querySelectorAll("[data-map-sys]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderSysMap(container._lastLiveLoc, container._waypoints);
+    });
+  });
+  renderSysMap("", []);
 
   container.querySelector("#nav-enable-ocr")?.addEventListener("click", async () => {
     const res = await fetch("/api/server-stats/toggle", {
@@ -669,6 +765,7 @@ export function updateNav(container, state) {
   // Render saved spots list
   const wps = state.waypoints || [];
   container._waypoints = wps;
+  container._renderSysMap?.(container._lastLiveLoc, wps);
   const wpSig = JSON.stringify(wps);
   if (container._lastWpSig !== wpSig) {
     container._lastWpSig = wpSig;

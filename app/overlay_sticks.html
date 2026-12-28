@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Citizen Buddy — OBS Stick-Input Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: transparent !important;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      color: #e6f2ff;
+      user-select: none;
+    }
+    .wrap {
+      display: flex;
+      gap: 14px;
+      padding: 10px;
+      align-items: flex-start;
+    }
+    .stick-box {
+      background: rgba(7, 15, 28, 0.72);
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      border-radius: 10px;
+      padding: 10px 12px;
+      min-width: 190px;
+      backdrop-filter: blur(4px);
+    }
+    .hdr {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #38bdf8;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+    .pad-grid {
+      position: relative;
+      width: 110px;
+      height: 110px;
+      margin: 0 auto 8px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(56,189,248,0.12), rgba(4,10,20,0.85));
+    }
+    .pad-grid::before, .pad-grid::after {
+      content: "";
+      position: absolute;
+      background: rgba(56, 189, 248, 0.25);
+    }
+    .pad-grid::before { left: 50%; top: 0; bottom: 0; width: 1px; }
+    .pad-grid::after { top: 50%; left: 0; right: 0; height: 1px; }
+    .dot {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #39d98a;
+      box-shadow: 0 0 10px #39d98a;
+      transform: translate(-50%, -50%);
+      left: 50%;
+      top: 50%;
+    }
+    .twist-bar {
+      height: 6px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 4px;
+      position: relative;
+      margin-bottom: 8px;
+      overflow: hidden;
+    }
+    .twist-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 14px;
+      background: #ffb020;
+      border-radius: 4px;
+      left: calc(50% - 7px);
+    }
+    .btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-height: 24px;
+    }
+    .pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: rgba(57, 217, 138, 0.25);
+      border: 1px solid #39d98a;
+      color: #e6fff2;
+      white-space: nowrap;
+    }
+    .empty {
+      font-size: 11px;
+      color: rgba(226, 241, 255, 0.65);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="root">
+    <div class="stick-box">
+      <div class="hdr">OBS STICK-INPUT OVERLAY</div>
+      <div class="empty">Move or press a button on your USB joystick/HOSAS...</div>
+    </div>
+  </div>
+  <script>
+    let actionMap = {};
+    fetch("/api/keybinds/load")
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !Array.isArray(d.actions)) return;
+        for (const a of d.actions) {
+          for (const dev of ["js1", "js2", "js3", "js4"]) {
+            const v = (a[dev] || "").toLowerCase().trim();
+            if (v) actionMap[v] = a.label;
+          }
+        }
+      })
+      .catch(() => {});
+
+    function tick() {
+      const pads = (navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : []);
+      const root = document.getElementById("root");
+      if (pads.length) {
+        root.innerHTML = pads.slice(0, 2).map((p, idx) => {
+          const dev = `js${idx + 1}`;
+          const ax = p.axes || [];
+          const x = Math.max(-1, Math.min(1, ax[0] || 0));
+          const y = Math.max(-1, Math.min(1, ax[1] || 0));
+          const rz = Math.max(-1, Math.min(1, ax[2] ?? ax[5] ?? 0));
+          const px = 50 + x * 42;
+          const py = 50 + y * 42;
+          const tx = 50 + rz * 44;
+          const active = [];
+          (p.buttons || []).forEach((b, bi) => {
+            if (b && b.pressed) {
+              const tok = `${dev}_button${bi + 1}`;
+              active.push(actionMap[tok] || `BTN ${bi + 1}`);
+            }
+          });
+          return `
+            <div class="stick-box">
+              <div class="hdr">${dev.toUpperCase()} • ${(p.id || "Stick").slice(0, 22)}</div>
+              <div class="pad-grid"><div class="dot" style="left:${px}%; top:${py}%;"></div></div>
+              <div class="twist-bar"><div class="twist-fill" style="left:calc(${tx}% - 7px);"></div></div>
+              <div class="btns">
+                ${active.length ? active.map((lbl) => `<span class="pill">${lbl}</span>`).join("") : `<span class="empty">Idle</span>`}
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

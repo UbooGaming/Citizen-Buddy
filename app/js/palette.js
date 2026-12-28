@@ -9,6 +9,7 @@ const TAB_ITEMS = [
   { group: "TABS", label: "🚶 On-Foot Vitals & Survival", tab: "onfoot", hint: "Alt+2" },
   { group: "TABS", label: "🎛 Controls, Macros & Emotes", tab: "mfd", hint: "Alt+3" },
   { group: "TABS", label: "⌨ Keybind Mapper & Backups", tab: "keybinds", hint: "Alt+4" },
+  { group: "TABS", label: "🧬 Blueprints, Hunting & Wikelo", tab: "blueprints", hint: "Crafts" },
   { group: "TABS", label: "⛏ Mining & Refinery Timers", tab: "mining", hint: "Alt+5" },
   { group: "TABS", label: "🧭 NAV 3D Arrow & Saved Spots", tab: "nav", hint: "Alt+6" },
   { group: "TABS", label: "📦 OPS & Trade Logger", tab: "ops", hint: "Alt+7" },
@@ -49,6 +50,9 @@ export function initCommandPalette(api) {
     (st.waypoints || []).forEach((w) => {
       items.push({ group: "NAV SPOTS", label: `📍 ${w.title || w.name || "Saved Spot"}`, tab: "nav", hint: w.kind || "Spot" });
     });
+    ((window._cbBlueprintsDb && window._cbBlueprintsDb.blueprints) || []).forEach((bp) => {
+      items.push({ group: "BLUEPRINTS", label: `🧬 ${bp.name}`, bpId: bp.id, hint: bp.type || "Blueprint" });
+    });
     return items;
   }
 
@@ -60,6 +64,10 @@ export function initCommandPalette(api) {
   async function runItem(item) {
     close();
     if (!item) return;
+    if (item.bpId) {
+      api.openBlueprint?.(item.bpId);
+      return;
+    }
     if (item.tab) {
       api.setActiveTab(item.tab);
       return;

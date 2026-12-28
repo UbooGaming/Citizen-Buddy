@@ -10,7 +10,9 @@ function fmtUptime(sec) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
-export function mountLogs(container) {
+export function mountLogs(container, api) {
+  container._api = api;
+  container._hiddenContracts = new Set(JSON.parse(localStorage.getItem("cb_hidden_contracts") || "[]"));
   container.innerHTML = `
     <div class="grid-3">
       <!-- Column 1: Dedicated Live Kill & Ship Destruction Feed -->
@@ -104,6 +106,27 @@ export function mountLogs(container) {
       container._kfScope = kfBtn.dataset.kfScope;
       container._lastKfSig = "";
       syncFilterBtns();
+      return;
+    }
+    const bpBtn = e.target.closest("[data-open-bp]");
+    if (bpBtn) {
+      container._api?.openBlueprint?.(bpBtn.dataset.openBp);
+      return;
+    }
+    const rmBtn = e.target.closest("[data-hide-contract]");
+    if (rmBtn) {
+      const key = rmBtn.dataset.hideContract;
+      const card = rmBtn.closest(".list-item");
+      if (card) card.style.display = "none";
+      container._api?.undoToast?.(
+        "Contract hidden from local list",
+        () => {
+          container._hiddenContracts.add(key);
+          localStorage.setItem("cb_hidden_contracts", JSON.stringify(Array.from(container._hiddenContracts)));
+          container._lastCtSig = "";
+        },
+        () => { if (card) card.style.display = ""; }
+      );
     }
   });
 }
@@ -191,8 +214,11 @@ export function updateLogs(container, state) {
     }
   }
 
-  // Active Contracts (supports Alpha 5.0 Tracked Contract + live countdown timer)
-  const contracts = (state.telemetry && state.telemetry.contracts) || [];
+  // Active Contracts (supports Alpha 5.0 Tracked Contract + T1-B Rewards & Blueprint Drop Indicators)
+  const rawContracts = (state.telemetry && state.telemetry.contracts) || [];
+  const hiddenSet = container._hiddenContracts || new Set();
+  const contracts = rawContracts.filter((c) => !hiddenSet.has(c.id || c.title));
+  const rewardRules = state.contract_rewards || [];
   const hasTimed = contracts.some((c) => c.ends_at_unix_ms);
   const ctSig = JSON.stringify(contracts) + (hasTimed ? `:${Math.floor(Date.now() / 1000)}` : "");
   if (container._lastCtSig !== ctSig) {
@@ -200,6 +226,7 @@ export function updateLogs(container, state) {
     setText("ct-count", `${contracts.length} active`);
     const ctEl = container.querySelector("#ct-list");
     if (ctEl) {
+      const bpById = Object.fromEntries(((window._cbBlueprintsDb && window._cbBlueprintsDb.blueprints) || []).map((b) => [b.id, b]));
       ctEl.innerHTML = contracts.length
         ? contracts
             .map((c) => {
@@ -217,13 +244,30 @@ export function updateLogs(container, state) {
               const objs = (c.steps && c.steps.length)
                 ? c.steps
                 : (c.objectives || []).map((t) => ({ text: t, done: false }));
+              const titleLow = `${c.title || ""} ${c.giver || ""} ${c.issuer || ""}`.toLowerCase();
+              const matchedRule = rewardRules.find((r) => r.match && titleLow.includes(String(r.match).toLowerCase()));
+              const rewardHtml = matchedRule
+                ? `<div class="row" style="gap:5px; flex-wrap:wrap; margin:5px 0;">
+                     ${matchedRule.rep_gain ? `<span class="badge badge-demo">🎖 REP +${matchedRule.rep_gain}</span>` : ""}
+                     ${matchedRule.blueprint_possible ? `<span class="badge badge-live">🧬 BLUEPRINT POSSIBLE</span>` : ""}
+                     ${(matchedRule.reward_blueprints || [])
+                       .map((bid) => `<button class="mini-btn" data-open-bp="${bid}" style="min-height:28px; font-size:0.7rem;">🧬 ${bpById[bid] ? bpById[bid].name : bid}</button>`)
+                       .join("")}
+                   </div>`
+                : "";
+              const cKey = c.id || c.title || "";
               return `
               <div class="list-item contract">
                 <div class="kv-row">
                   <strong style="color:var(--accent);">${c.title}</strong>
-                  <div class="row" style="gap:4px;">${timerHtml}<span class="badge badge-live">${badgeTxt}</span></div>
+                  <div class="row" style="gap:4px;">
+                    ${timerHtml}
+                    <span class="badge badge-live">${badgeTxt}</span>
+                    <button class="mini-btn" data-hide-contract="${cKey.replace(/"/g, "&quot;")}" title="Remove stuck contract from local list">✕</button>
+                  </div>
                 </div>
-                ${subTxt ? `<div class="muted" style="font-size:0.75rem; margin:2px 0 6px;">${subTxt}</div>` : ""}
+                ${subTxt ? `<div class="muted" style="font-size:0.75rem; margin:2px 0 4px;">${subTxt}</div>` : ""}
+                ${rewardHtml}
                 ${objs
                   .map(
                     (st) => `<div style="font-size:0.8rem; opacity:${st.done ? 0.55 : 1}; text-decoration:${st.done ? "line-through" : "none"};">

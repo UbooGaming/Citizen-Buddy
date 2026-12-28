@@ -62,6 +62,7 @@ VOICE_COMMAND_DEFS: List[Dict[str, Any]] = [
     {"phrases": ["dance"], "type": "emote", "cmd": "/dance", "reply": "Dancing"},
     {"phrases": ["guide me to my body", "navigate to my body", "find my body", "last death"], "type": "client_cmd", "id": "nav_death", "reply": "Checking last known death marker"},
     {"phrases": ["what time is it here", "local time", "when is sunrise", "when is sunset"], "type": "client_cmd", "id": "speak_astro", "reply": ""},
+    {"phrases": ["where am i", "show location"], "type": "client_cmd", "id": "show_location", "reply": "Checking location"},
 ]
 
 # Build fast phrase -> command lookup

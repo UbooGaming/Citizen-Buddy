@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "patch": "5.0",
+  "contracts": [
+    {
+      "match": "defend occupants",
+      "faction": "Hurston Security",
+      "rep_gain": 120,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_p4ar_nightstalker", "bp_adp_heavy_core"]
+    },
+    {
+      "match": "evict illegal occupants",
+      "faction": "BlacJac Security",
+      "rep_gain": 140,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_adp_heavy_core"]
+    },
+    {
+      "match": "platform",
+      "faction": "Crusader Security",
+      "rep_gain": 180,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_fs9_lmg_mk2"]
+    },
+    {
+      "match": "distribution center",
+      "faction": "MT Protection Services",
+      "rep_gain": 200,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_demeco_lmg"]
+    },
+    {
+      "match": "ert",
+      "faction": "Bounty Hunters Guild",
+      "rep_gain": 350,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_fr76_shield", "bp_cf337_panther"]
+    },
+    {
+      "match": "vhrt",
+      "faction": "Bounty Hunters Guild",
+      "rep_gain": 240,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_fr76_shield", "bp_demeco_lmg"]
+    },
+    {
+      "match": "hrt",
+      "faction": "Bounty Hunters Guild",
+      "rep_gain": 160,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_cf337_panther"]
+    },
+    {
+      "match": "hauling",
+      "faction": "Covalex Independent Contractors",
+      "rep_gain": 150,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_xl1_quantum", "bp_helix2_mining"]
+    },
+    {
+      "match": "headhunters",
+      "faction": "Headhunters (Pyro)",
+      "rep_gain": 175,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_morozov_helmet"]
+    },
+    {
+      "match": "citizens for prosperity",
+      "faction": "Citizens for Prosperity",
+      "rep_gain": 175,
+      "blueprint_possible": true,
+      "reward_blueprints": ["bp_js400_power"]
+    }
+  ]
+}
