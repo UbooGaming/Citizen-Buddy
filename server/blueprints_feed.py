@@ -158,13 +158,14 @@ class BlueprintsFeedManager:
             patch = str(bp_db.get("patch") or "5.0")
             msg = f"Updated Blueprints ({patch}): {bp_cnt} blueprints, {wk_cnt} Wikelo trades, {cr_cnt} contract rules"
             self.last_pull_status = msg
-            return {
-                "ok": True,
-                "message": msg,
-                "db": dict(bp_db),
-                "contract_rewards": dict(cr_db),
-                "status": self.snapshot(),
-            }
+
+        return {
+            "ok": True,
+            "message": msg,
+            "db": dict(bp_db),
+            "contract_rewards": dict(cr_db),
+            "status": self.snapshot(),
+        }
 
     def reset_to_bundled(self) -> Dict[str, Any]:
         if CACHE_CBDATA_PATH.is_file():
