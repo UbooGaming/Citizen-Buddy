@@ -2233,6 +2233,13 @@ body.quickbar-collapsed .quickbar {
   display: none;
 }
 
+/* P0-4: Hide Flight Quick Deck buttons that already live in the expanded Desktop Quick Bar */
+@media (min-width: 1280px) {
+  body:not(.quickbar-collapsed):not(.popout) .qb-dup {
+    display: none !important;
+  }
+}
+
 /* Desktop Left Navigation Rail */
 .app-body > .tab-bar {
   display: flex;

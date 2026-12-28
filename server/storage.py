@@ -230,24 +230,37 @@ def upsert_refinery_order(
     ore_summary: str,
     scu: float,
     duration_minutes: float,
+    line_idx: int | None = None,
 ) -> Dict[str, Any]:
-    """T2-C: Upsert refinery order matched by station + ore summary so OCR updates timer instead of duplicating."""
+    """T2-C / P0-5: Upsert refinery order matched by station + ore + SCU/line_idx so distinct orders don't collapse."""
     orders = load_refinery_orders()
     now = time.time()
     st_clean = (station or "Refinery").strip()
     ore_clean = (ore_summary or "Mixed Ore").strip()
+    scu_val = round(float(scu or 0.0), 1)
     new_ready = now + max(1.0, float(duration_minutes)) * 60.0
     for ord_item in orders:
-        if (
-            str(ord_item.get("station", "")).strip().lower() == st_clean.lower()
-            and str(ord_item.get("ore_summary", "")).strip().lower() == ore_clean.lower()
-        ):
+        same_station = str(ord_item.get("station", "")).strip().lower() == st_clean.lower()
+        same_ore = str(ord_item.get("ore_summary", "")).strip().lower() == ore_clean.lower()
+        same_scu = abs(float(ord_item.get("scu") or 0.0) - scu_val) < 0.5
+        same_line = line_idx is None or ord_item.get("ocr_line_idx") in (None, line_idx)
+        if same_station and same_ore and same_scu and same_line:
             ord_item["ready_at"] = new_ready
-            if scu and float(scu) > 0:
-                ord_item["scu"] = round(float(scu), 1)
+            if scu_val > 0:
+                ord_item["scu"] = scu_val
+            if line_idx is not None:
+                ord_item["ocr_line_idx"] = line_idx
             save_refinery_orders(orders)
             return ord_item
-    return add_refinery_order(st_clean, method or "OCR Detected", ore_clean, scu or 0.0, duration_minutes)
+    item = add_refinery_order(st_clean, method or "OCR Detected", ore_clean, scu_val, duration_minutes)
+    if line_idx is not None:
+        orders = load_refinery_orders()
+        for o in orders:
+            if o.get("id") == item["id"]:
+                o["ocr_line_idx"] = line_idx
+                break
+        save_refinery_orders(orders)
+    return item
 
 
 def delete_refinery_order(order_id: str) -> List[Dict[str, Any]]:

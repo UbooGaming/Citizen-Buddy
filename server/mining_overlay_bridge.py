@@ -125,6 +125,33 @@ def _primary_monitor_rect() -> tuple[int, int, int, int]:
     return (0, 0, 1920, 1080)
 
 
+def _sc_monitor_rect() -> tuple[int, int, int, int]:
+    """Return (x, y, w, h) of the monitor hosting the foreground Star Citizen window (supports multi-monitor)."""
+    if os.name == "nt":
+        try:
+            class RECT(ctypes.Structure):
+                _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+            class MONITORINFO(ctypes.Structure):
+                _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", RECT), ("rcWork", RECT), ("dwFlags", ctypes.c_ulong)]
+
+            user32 = ctypes.windll.user32
+            hwnd = user32.GetForegroundWindow()
+            if hwnd:
+                hmon = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+                if hmon:
+                    mi = MONITORINFO()
+                    mi.cbSize = ctypes.sizeof(MONITORINFO)
+                    if user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+                        r = mi.rcMonitor
+                        w, h = int(r.right - r.left), int(r.bottom - r.top)
+                        if w >= 320 and h >= 240:
+                            return (int(r.left), int(r.top), w, h)
+        except Exception:
+            pass
+    return _primary_monitor_rect()
+
+
 def _is_sc_foreground() -> bool:
     """Only run OCR while Star Citizen is the active foreground window (privacy & performance)."""
     if os.name != "nt":
@@ -218,7 +245,7 @@ def parse_refinery_terminal_text(raw_text: str, station_hint: str = "") -> List[
     found: List[Dict[str, Any]] = []
     st_match = re.search(r"\b((?:CRU|HUR|ARC|MIC|PYR\d)\-L\d|Checkmate|Orbituary|Ruin Station|Starlight)\b", txt, re.IGNORECASE)
     station = st_match.group(1).upper() if st_match else (station_hint or "Refinery")
-    for line in txt.splitlines():
+    for idx, line in enumerate(txt.splitlines()):
         tm = _REF_TIMER_RE.search(line)
         if not tm:
             continue
@@ -228,10 +255,10 @@ def parse_refinery_terminal_text(raw_text: str, station_hint: str = "") -> List[
         if mins <= 0 or mins > 72 * 60:
             continue
         ores = [om.group(1).title() for om in _COMP_ROW_RE.finditer(line)]
-        ore_sum = " / ".join(dict.fromkeys(ores)) if ores else "Refined Ore"
+        ore_sum = " / ".join(dict.fromkeys(ores)) if ores else f"Refined Ore #{idx + 1}"
         scu_m = re.search(r"(\d+(?:\.\d+)?)\s*SCU", line, re.IGNORECASE)
         scu = float(scu_m.group(1)) if scu_m else 0.0
-        found.append({"station": station, "ore_summary": ore_sum, "scu": scu, "duration_minutes": mins})
+        found.append({"station": station, "ore_summary": ore_sum, "scu": scu, "duration_minutes": mins, "line_idx": idx})
     return found
 
 
@@ -288,7 +315,7 @@ class MiningOverlayBridge:
         self._overlay_proc: Optional[subprocess.Popen] = None
 
     def start_background(self) -> None:
-        if not OVERLAY_MODULES_OK or self._thread is not None:
+        if (not OVERLAY_MODULES_OK and not (grab_bgra and _winrt_ocr)) or self._thread is not None:
             return
         self._thread = threading.Thread(target=self._ocr_loop, name="cb-mining-ocr", daemon=True)
         self._thread.start()
@@ -465,17 +492,31 @@ class MiningOverlayBridge:
                 loc_hint = str(self.detected_location.get("place_name") or "")
             want_rock = bool(cfg.get("readSignature"))
             want_ref = bool(cfg.get("readRefinery"))
-            if (not want_rock and not want_ref) or not self._reader:
+            if not want_rock and not want_ref:
                 time.sleep(0.35)
                 continue
+            # Clear stale rock_scan verdict after 10s without a fresh parse
+            now = time.time()
+            with self._lock:
+                if self.rock_scan.get("ts", 0) > 0 and (now - float(self.rock_scan.get("ts", 0))) > 10.0:
+                    self.rock_scan = {
+                        "mass": 0.0,
+                        "resistance": 0.0,
+                        "instability": 0.0,
+                        "composition": [],
+                        "verdict": {"code": "UNKNOWN", "label": "WAITING FOR SCAN", "tone": "demo"},
+                        "hold_used_scu": None,
+                        "hold_cap_scu": None,
+                        "ts": 0.0,
+                    }
+                    self._last_verdict_sig = ""
             # Only run OCR while Star Citizen is the active foreground window (privacy & perf)
             if not _is_sc_foreground():
                 time.sleep(0.5)
                 continue
             try:
-                mon = _primary_monitor_rect()
-                now = time.time()
-                if want_rock:
+                mon = _sc_monitor_rect()
+                if want_rock and self._reader:
                     self._reader.update(self.db, cfg, mon, exclude=(), hidden=False)
                     reading = self._reader.reading()
                     if self._chime and cfg.get("scanChime"):
@@ -488,26 +529,26 @@ class MiningOverlayBridge:
                                     self._chime.maybe_play(reading, cfg)
                                 except Exception:
                                     pass
-                    # T2-B: Periodic SCAN RESULTS + HOLD OCR (every 1.4s while focused in SC)
-                    if (now - self._last_panel_ocr_ts) >= 1.4:
-                        self._last_panel_ocr_ts = now
-                        regions = cfg.get("ocrRegions") or {}
-                        scan_txt = self._ocr_region_text(mon, regions.get("scan_panel", [0.64, 0.22, 0.34, 0.52]))
-                        hold_txt = self._ocr_region_text(mon, regions.get("hold_panel", [0.02, 0.62, 0.28, 0.32]))
-                        parsed = parse_scan_panel_text(f"{scan_txt}\n{hold_txt}")
-                        if parsed.get("mass", 0) > 0 or parsed.get("composition") or parsed.get("hold_cap_scu"):
-                            with self._lock:
-                                self.rock_scan = parsed
-                            v_code = (parsed.get("verdict") or {}).get("code", "UNKNOWN")
-                            v_sig = f"{int(parsed.get('mass', 0))}:{v_code}"
-                            if parsed.get("mass", 0) > 0 and v_code != "UNKNOWN" and v_sig != self._last_verdict_sig:
-                                self._last_verdict_sig = v_sig
-                                if callable(self.on_mining_verdict):
-                                    try:
-                                        self.on_mining_verdict(parsed)
-                                    except Exception:
-                                        pass
-                # T2-C: Refinery Terminal OCR when on foot (every 2.5s while focused in SC)
+                # T2-B: Periodic SCAN RESULTS + HOLD OCR (every 1.4s while focused in SC)
+                if want_rock and (now - self._last_panel_ocr_ts) >= 1.4:
+                    self._last_panel_ocr_ts = now
+                    regions = cfg.get("ocrRegions") or {}
+                    scan_txt = self._ocr_region_text(mon, regions.get("scan_panel", [0.64, 0.22, 0.34, 0.52]))
+                    hold_txt = self._ocr_region_text(mon, regions.get("hold_panel", [0.02, 0.62, 0.28, 0.32]))
+                    parsed = parse_scan_panel_text(f"{scan_txt}\n{hold_txt}")
+                    if parsed.get("mass", 0) > 0 or parsed.get("composition") or parsed.get("hold_cap_scu"):
+                        with self._lock:
+                            self.rock_scan = parsed
+                        v_code = (parsed.get("verdict") or {}).get("code", "UNKNOWN")
+                        v_sig = f"{int(parsed.get('mass', 0))}:{v_code}"
+                        if parsed.get("mass", 0) > 0 and v_code != "UNKNOWN" and v_sig != self._last_verdict_sig:
+                            self._last_verdict_sig = v_sig
+                            if callable(self.on_mining_verdict):
+                                try:
+                                    self.on_mining_verdict(parsed)
+                                except Exception:
+                                    pass
+                # T2-C: Refinery Terminal OCR when on foot (runs independently of self._reader!)
                 if want_ref and ctx_mode == "onfoot" and (now - self._last_ref_ocr_ts) >= 2.5:
                     self._last_ref_ocr_ts = now
                     regions = cfg.get("ocrRegions") or {}
@@ -520,6 +561,7 @@ class MiningOverlayBridge:
                             ore_summary=job["ore_summary"],
                             scu=job["scu"],
                             duration_minutes=job["duration_minutes"],
+                            line_idx=job.get("line_idx"),
                         )
                     if jobs:
                         self.refinery_ocr_status = f"SYNCED {len(jobs)} ORDER(S)"

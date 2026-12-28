@@ -756,6 +756,7 @@ class SCGrpcTelemetryClient:
                 "ram_committed_gb": round(_as_float(vram.get("2"), 0.0) / 1024.0, 2) if "2" in vram else None,
                 "shard_id": str(dbg.get("10") or dbg.get("11") or "").strip() or None,
                 "universe_time": uni_str or None,
+                "universe_time_unix_s": (uni_ms / 1000.0) if uni_ms > 0 else None,
             }
 
         mfr = str(v_state.get("3") or "").strip()

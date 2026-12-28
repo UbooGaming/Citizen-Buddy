@@ -264,7 +264,7 @@ export function mountFlight(container, api) {
           <div>
             <div class="kv-label" style="margin-bottom:3px;">Startup &amp; Core Systems</div>
             <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:5px;">
-              <button class="mfd-btn danger" data-action="flight_ready" data-sys="flight_ready" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger qb-dup" data-action="flight_ready" data-sys="flight_ready" style="min-height:52px; padding:10px 5px 6px;">
                 <span>FLIGHT READY</span><span class="mfd-sub" id="sys-fr">OFF • R</span>
               </button>
               <button class="mfd-btn danger" data-action="toggle_power" data-sys="power_on" style="min-height:52px; padding:10px 5px 6px;">
@@ -288,13 +288,13 @@ export function mountFlight(container, api) {
           <div>
             <div class="kv-label" style="margin-bottom:3px;">Landing, Lights &amp; Access</div>
             <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:5px;">
-              <button class="mfd-btn danger" data-action="toggle_landing_gear" data-sys="landing_gear" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger qb-dup" data-action="toggle_landing_gear" data-sys="landing_gear" style="min-height:52px; padding:10px 5px 6px;">
                 <span>GEAR</span><span class="mfd-sub" id="sys-gear">UP</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_vtol" data-sys="vtol" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger qb-dup" data-action="toggle_vtol" data-sys="vtol" style="min-height:52px; padding:10px 5px 6px;">
                 <span>VTOL</span><span class="mfd-sub" id="sys-vtol">OFF</span>
               </button>
-              <button class="mfd-btn" data-action="request_landing" style="min-height:52px; padding:10px 5px 6px;">
+              <button class="mfd-btn qb-dup" data-action="request_landing" style="min-height:52px; padding:10px 5px 6px;">
                 <span>ATC LAND</span><span class="mfd-sub" id="sys-atc">ALT+N</span>
               </button>
               <button class="mfd-btn danger" data-action="toggle_lights" data-sys="lights" style="min-height:52px; padding:10px 5px 6px;">
@@ -321,7 +321,7 @@ export function mountFlight(container, api) {
               <button class="mfd-btn danger" data-action="toggle_quantum" data-sys="quantum_spooled" style="min-height:52px; padding:10px 5px 6px;">
                 <span>QUANTUM</span><span class="mfd-sub" id="sys-qt">STBY</span>
               </button>
-              <button class="mfd-btn" data-action="ping_scan" data-hold-ms="1500" style="min-height:52px; padding:10px 5px 6px;" title="Native 1.5s charged radar ping">
+              <button class="mfd-btn qb-dup" data-action="ping_scan" data-hold-ms="1500" style="min-height:52px; padding:10px 5px 6px;" title="Native 1.5s charged radar ping">
                 <span>PING SCAN</span><span class="mfd-sub" id="sys-ping">TAB • 1.5s</span>
               </button>
               <button class="mfd-btn" data-action="scan_mode" style="min-height:52px; padding:10px 5px 6px;">
@@ -357,7 +357,7 @@ export function mountFlight(container, api) {
         </div>
 
         <div class="grid-2" style="gap:6px; margin-top:6px;">
-          <button class="btn" data-action="launch_decoy" style="padding:8px;">LAUNCH DECOY</button>
+          <button class="btn qb-dup" data-action="launch_decoy" style="padding:8px;">LAUNCH DECOY</button>
           <button class="btn" data-action="launch_noise" style="padding:8px;">LAUNCH NOISE</button>
         </div>
       </div>

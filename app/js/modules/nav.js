@@ -32,6 +32,15 @@ const QT_DRIVES = [
   { label: "S3 Capital / Heavy (TS-2 • ~0.28 Mkm/s)", speed: 0.28 },
 ];
 
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function fmtTime(sec) {
   const s = Math.max(0, Math.round(sec));
   const m = Math.floor(s / 60);
@@ -369,17 +378,40 @@ export function mountNav(container, api) {
   [qtFrom, qtTo, qtDrive].forEach((el) => el?.addEventListener("change", calcQt));
   calcQt();
 
-  // T3-B: On-demand /showlocation fallback (never auto-repeating)
+  // T3-B / P0-3: On-demand /showlocation fallback (never auto-repeating; reads XYZ back from clipboard)
   container.querySelector("#nav-showloc-btn")?.addEventListener("click", async () => {
     if (api.getSettings?.().cockpit_lock) {
       api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
       return;
     }
-    if (!confirm("Send /showlocation once in Star Citizen chat?\n\nNote: This posts in your active Star Citizen chat channel (Global Chat if open) and copies your coordinates to the clipboard.")) {
+    if (!confirm("Send /showlocation once in Star Citizen chat?\n\nNote: This posts in your active Star Citizen chat channel (Global Chat if open) and reads the coordinates Star Citizen copies to your clipboard.")) {
       return;
     }
-    const res = await fetch("/api/nav/showlocation", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
-    api.toast(res.message || res.error || "Sent /showlocation");
+    const btn = container.querySelector("#nav-showloc-btn");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Reading..."; }
+    try {
+      const res = await fetch("/api/nav/showlocation", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
+      if (res.found && typeof res.x === "number") {
+        container._livePos = { x: res.x, y: res.y, z: res.z, zone: container._lastLiveLoc || "" };
+        const xEl = container.querySelector("#nav-wp-x");
+        const yEl = container.querySelector("#nav-wp-y");
+        const zEl = container.querySelector("#nav-wp-z");
+        const lEl = container.querySelector("#nav-wp-loc");
+        if (xEl) xEl.value = res.x;
+        if (yEl) yEl.value = res.y;
+        if (zEl) zEl.value = res.z;
+        if (lEl && !lEl.value) lEl.value = container._lastLiveLoc || "";
+        const liveEl = container.querySelector("#nav-live-xyz");
+        if (liveEl) {
+          liveEl.textContent = `Snapshot (/showlocation): X ${Math.round(res.x).toLocaleString()} • Y ${Math.round(res.y).toLocaleString()} • Z ${Math.round(res.z).toLocaleString()} m`;
+        }
+        api.toast(`📍 ${res.message} — ready to Save Spot!`);
+      } else {
+        api.toast(res.message || res.error || "No coordinates received");
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "📍 /showlocation"; }
+    }
   });
 
   // T3-A: 2D System Map switcher
@@ -788,22 +820,23 @@ export function updateNav(container, state) {
               const accBadge = isDeath
                 ? `<span class="badge ${hasXYZ ? "badge-live" : "badge-demo"}" style="font-size:0.62rem; margin-left:6px;">${hasXYZ ? "✓ EXACT SPOT" : "⚠ NAMED PLACE ONLY"}</span>`
                 : "";
+              const wid = escHtml(w.id);
               return `
               <div class="list-item ${isDeath || w.kind === "medical" ? "combat" : w.kind === "mining" ? "ship" : ""}" style="padding:8px 10px;${isDeath ? " border-color:var(--danger); background:rgba(255,77,109,0.09);" : ""}">
                 <div class="kv-row">
                   <div>
                     <span class="badge ${isDeath ? "badge-off" : "badge-demo"}" style="font-size:0.65rem; margin-right:6px;">${kindTag[w.kind] || "SPOT"}</span>
-                    <strong>${w.title}</strong>${accBadge}
+                    <strong>${escHtml(w.title)}</strong>${accBadge}
                   </div>
                   <div class="row" style="gap:5px;">
-                    ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-nav-go="${w.id}">🧭 NAVIGATE</button>` : ""}
-                    <button class="mini-btn" data-nav-share="${w.id}" title="Copy shareable spot code">📋 CODE</button>
-                    <button class="mini-btn" data-nav-del="${w.id}">✕</button>
+                    ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-nav-go="${wid}">🧭 NAVIGATE</button>` : ""}
+                    <button class="mini-btn" data-nav-share="${wid}" title="Copy shareable spot code">📋 CODE</button>
+                    <button class="mini-btn" data-nav-del="${wid}">✕</button>
                   </div>
                 </div>
-                ${w.location ? `<div class="mono" style="font-size:0.74rem; color:var(--accent); margin-top:3px;">${w.location}</div>` : ""}
+                ${w.location ? `<div class="mono" style="font-size:0.74rem; color:var(--accent); margin-top:3px;">${escHtml(w.location)}</div>` : ""}
                 ${hasXYZ ? `<div class="mono muted" style="font-size:0.72rem;">XYZ: ${Math.round(w.x).toLocaleString()}, ${Math.round(w.y).toLocaleString()}, ${Math.round(w.z).toLocaleString()} m</div>` : ""}
-                ${w.notes ? `<div class="muted" style="font-size:0.75rem; margin-top:2px;">${w.notes}</div>` : ""}
+                ${w.notes ? `<div class="muted" style="font-size:0.75rem; margin-top:2px;">${escHtml(w.notes)}</div>` : ""}
               </div>`;
             })
             .join("")

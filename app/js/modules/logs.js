@@ -190,14 +190,14 @@ export function updateLogs(container, state) {
                 <div class="list-item ${cls}">
                   <div class="kv-row" style="gap:6px;">
                     ${badge}
-                    <span class="mono muted" style="font-size:0.72rem;">${k.time}</span>
+                    <span class="mono muted" style="font-size:0.72rem;">${escHtml(k.time)}</span>
                   </div>
                   <div style="margin-top:4px; font-size:0.84rem;">
-                    <strong style="color:var(--accent);">${k.killer}</strong>
+                    <strong style="color:var(--accent);">${escHtml(k.killer)}</strong>
                     <span class="muted"> ▸ </span>
-                    <strong>${k.victim}</strong>
+                    <strong>${escHtml(k.victim)}</strong>
                   </div>
-                  <div class="muted" style="font-size:0.73rem; margin-top:2px;">${k.weapon} • ${k.zone}</div>
+                  <div class="muted" style="font-size:0.73rem; margin-top:2px;">${escHtml(k.weapon)} • ${escHtml(k.zone)}</div>
                 </div>
               `;
             })
@@ -220,12 +220,12 @@ export function updateLogs(container, state) {
         ? filtered
             .map(
               (ev) => `
-              <div class="list-item ${ev.kind}">
+              <div class="list-item ${escHtml(ev.kind)}">
                 <div class="kv-row">
-                  <strong>${ev.title}</strong>
-                  <span class="mono muted" style="font-size:0.72rem;">${ev.time}</span>
+                  <strong>${escHtml(ev.title)}</strong>
+                  <span class="mono muted" style="font-size:0.72rem;">${escHtml(ev.time)}</span>
                 </div>
-                ${ev.detail ? `<div class="muted" style="font-size:0.76rem; margin-top:2px;">${ev.detail}</div>` : ""}
+                ${ev.detail ? `<div class="muted" style="font-size:0.76rem; margin-top:2px;">${escHtml(ev.detail)}</div>` : ""}
               </div>`
             )
             .join("")

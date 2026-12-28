@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import threading
@@ -290,6 +291,35 @@ def _offline_telemetry() -> Dict[str, Any]:
     }
 
 
+def _parse_universe_time_s(ndbg: Dict[str, Any]) -> Optional[float]:
+    """Safely extract numeric Unix seconds from native_debug without ever crashing on formatted strings."""
+    if not isinstance(ndbg, dict):
+        return None
+    for key in ("universe_time_unix_s", "universe_time_ms"):
+        raw = ndbg.get(key)
+        if isinstance(raw, (int, float)) and raw > 0:
+            return float(raw) / 1000.0 if float(raw) > 1e12 else float(raw)
+    raw_txt = ndbg.get("universe_time")
+    if isinstance(raw_txt, (int, float)) and raw_txt > 0:
+        return float(raw_txt) / 1000.0 if float(raw_txt) > 1e12 else float(raw_txt)
+    if isinstance(raw_txt, str) and raw_txt.strip():
+        txt = raw_txt.strip()
+        try:
+            v = float(txt)
+            if v > 0:
+                return v / 1000.0 if v > 1e12 else v
+        except ValueError:
+            pass
+        from datetime import datetime, timezone
+        for fmt in ("%Y-%m-%d %H:%M UTC", "%Y-%m-%d %H:%M:%S UTC", "%a %b %d %H:%M:%S %Y"):
+            try:
+                dt = datetime.strptime(txt, fmt).replace(tzinfo=timezone.utc)
+                return dt.timestamp()
+            except ValueError:
+                continue
+    return None
+
+
 def build_state_payload() -> Dict[str, Any]:
     use_live = grpc_client.connected and bool(grpc_client.latest_normalized)
 
@@ -323,12 +353,10 @@ def build_state_payload() -> Dict[str, Any]:
         or ""
     )
     ndbg = telemetry.get("native_debug") or {}
-    u_time = ndbg.get("universe_time") or ndbg.get("universe_time_unix_s") or None
-    if u_time and float(u_time) > 1e12:
-        u_time = float(u_time) / 1000.0
+    u_time = _parse_universe_time_s(ndbg)
     astro_snap = compute_local_solar_time(
         loc_for_astro,
-        universe_unix_s=float(u_time) if u_time else None,
+        universe_unix_s=u_time,
         pos_x=srv_metrics.get("pos_x"),
         pos_y=srv_metrics.get("pos_y"),
     )
@@ -504,49 +532,52 @@ def _maybe_auto_switch_profile(telem: Dict[str, Any]) -> None:
 
 async def broadcast_loop() -> None:
     while True:
-        state_obj = build_state_payload()
-        # Automatically switch Elgato Stream Deck profile when Flight / On-Foot / Ground changes
-        telem = state_obj.get("telemetry") or {}
-        _maybe_auto_switch_profile(telem)
-        ctx = telem.get("context_mode")
-        if ctx:
-            mining_bridge.current_context_mode = str(ctx)
-            await streamdeck_mgr.maybe_auto_switch(ctx)
-        # Automatically sync Mining tab + transparent overlay to current Star Citizen location
-        loc_text = (telem.get("character") or {}).get("location") or (state_obj.get("log") or {}).get("last_zone") or ""
-        if loc_text:
-            mining_bridge.sync_from_telemetry(loc_text)
-        # T2-D: Trigger click-through banners on incoming missile lock & newly completed refinery orders
-        ann = ((telem.get("ship") or {}).get("annunciators") or {})
-        if telem.get("source") == "LIVE" and ann.get("misl") not in (None, "", "off", "nominal"):
-            alert_overlay.show_banner("⚠ INCOMING MISSILE / RADAR LOCK", "Deploy decoy flares or break lock!", tone="danger", category="missile_lock")
-        global _refinery_banner_seeded
-        now_s = time.time()
-        for ord_item in state_obj.get("refinery_orders") or []:
-            oid = str(ord_item.get("id") or "")
-            ready_at = float(ord_item.get("ready_at") or 0)
-            if oid and ready_at > 0 and now_s >= ready_at:
-                if not _refinery_banner_seeded:
-                    _notified_refinery_banners.add(oid)
-                elif oid not in _notified_refinery_banners:
-                    _notified_refinery_banners.add(oid)
-                    alert_overlay.show_banner(
-                        "⛏ REFINERY ORDER READY",
-                        f"{ord_item.get('station', 'Station')} — {ord_item.get('ore_summary', 'Ore')}",
-                        tone="ok",
-                        category="refinery_ready",
-                    )
-        _refinery_banner_seeded = True
-        if ws_clients:
-            payload = json.dumps(state_obj)
-            dead: List[WebSocket] = []
-            for ws in list(ws_clients):
-                try:
-                    await ws.send_text(payload)
-                except Exception:
-                    dead.append(ws)
-            for ws in dead:
-                ws_clients.discard(ws)
+        try:
+            state_obj = build_state_payload()
+            # Automatically switch Elgato Stream Deck profile when Flight / On-Foot / Ground changes
+            telem = state_obj.get("telemetry") or {}
+            _maybe_auto_switch_profile(telem)
+            ctx = telem.get("context_mode")
+            if ctx:
+                mining_bridge.current_context_mode = str(ctx)
+                await streamdeck_mgr.maybe_auto_switch(ctx)
+            # Automatically sync Mining tab + transparent overlay to current Star Citizen location
+            loc_text = (telem.get("character") or {}).get("location") or (state_obj.get("log") or {}).get("last_zone") or ""
+            if loc_text:
+                mining_bridge.sync_from_telemetry(loc_text)
+            # T2-D: Trigger click-through banners on incoming missile lock & newly completed refinery orders
+            ann = ((telem.get("ship") or {}).get("annunciators") or {})
+            if telem.get("source") == "LIVE" and ann.get("misl") not in (None, "", "off", "nominal"):
+                alert_overlay.show_banner("⚠ INCOMING MISSILE / RADAR LOCK", "Deploy decoy flares or break lock!", tone="danger", category="missile_lock")
+            global _refinery_banner_seeded
+            now_s = time.time()
+            for ord_item in state_obj.get("refinery_orders") or []:
+                oid = str(ord_item.get("id") or "")
+                ready_at = float(ord_item.get("ready_at") or 0)
+                if oid and ready_at > 0 and now_s >= ready_at:
+                    if not _refinery_banner_seeded:
+                        _notified_refinery_banners.add(oid)
+                    elif oid not in _notified_refinery_banners:
+                        _notified_refinery_banners.add(oid)
+                        alert_overlay.show_banner(
+                            "⛏ REFINERY ORDER READY",
+                            f"{ord_item.get('station', 'Station')} — {ord_item.get('ore_summary', 'Ore')}",
+                            tone="ok",
+                            category="refinery_ready",
+                        )
+            _refinery_banner_seeded = True
+            if ws_clients:
+                payload = json.dumps(state_obj)
+                dead: List[WebSocket] = []
+                for ws in list(ws_clients):
+                    try:
+                        await ws.send_text(payload)
+                    except Exception:
+                        dead.append(ws)
+                for ws in dead:
+                    ws_clients.discard(ws)
+        except Exception as exc:
+            logger.exception("broadcast_loop iteration error (continuing): %s", exc)
         await asyncio.sleep(0.12)  # ~8-10 Hz smooth cockpit refresh
 
 
@@ -1560,13 +1591,77 @@ async def api_alert_banner_test() -> Dict[str, Any]:
     return {"ok": True, "message": "Sent test click-through banner!"}
 
 
+def _read_clipboard_text() -> str:
+    """Read-only Windows clipboard text reader via ctypes (no hooks, no external deps)."""
+    if os.name != "nt":
+        return ""
+    import ctypes
+    CF_UNICODETEXT = 13
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    if not user32.OpenClipboard(0):
+        return ""
+    try:
+        handle = user32.GetClipboardData(CF_UNICODETEXT)
+        if not handle:
+            return ""
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        ptr = kernel32.GlobalLock(handle)
+        if not ptr:
+            return ""
+        try:
+            return ctypes.wstring_at(ptr)
+        finally:
+            kernel32.GlobalUnlock(handle)
+    except Exception:
+        return ""
+    finally:
+        user32.CloseClipboard()
+
+
+_SHOWLOC_RE = re.compile(
+    r"x\s*:\s*([-+]?\d+(?:\.\d+)?)\s*,?\s*y\s*:\s*([-+]?\d+(?:\.\d+)?)\s*,?\s*z\s*:\s*([-+]?\d+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+
+
+def _run_showlocation_and_poll() -> Dict[str, Any]:
+    before = _read_clipboard_text()
+    send_res = send_chat_command("/showlocation")
+    if not send_res.get("ok", True):
+        return {"ok": False, "found": False, "error": send_res.get("error") or "Could not send /showlocation"}
+    deadline = time.time() + 3.2
+    while time.time() < deadline:
+        time.sleep(0.15)
+        clip = _read_clipboard_text()
+        if not clip or clip == before:
+            continue
+        m = _SHOWLOC_RE.search(clip)
+        if m:
+            x, y, z = round(float(m.group(1)), 2), round(float(m.group(2)), 2), round(float(m.group(3)), 2)
+            _last_known_xyz.update({"x": x, "y": y, "z": z, "ts": time.time()})
+            return {
+                "ok": True,
+                "found": True,
+                "x": x,
+                "y": y,
+                "z": z,
+                "raw": clip.strip()[:160],
+                "message": f"Got coordinates: X {x:,.0f}, Y {y:,.0f}, Z {z:,.0f} m",
+            }
+    return {
+        "ok": True,
+        "found": False,
+        "message": "Sent /showlocation — no coordinates received in clipboard within 3s. Make sure Star Citizen is focused.",
+    }
+
+
 @app.post("/api/nav/showlocation")
 async def api_nav_showlocation() -> Dict[str, Any]:
-    """T3-B: On-demand /showlocation fallback (never auto-repeating; warns user it posts in Global Chat)."""
+    """T3-B / P0-3: On-demand /showlocation fallback (never auto-repeating; reads coordinates back from clipboard)."""
     if settings_state.get("cockpit_lock"):
         return {"ok": False, "error": "Cockpit is LOCKED"}
-    res = await asyncio.to_thread(send_chat_command, "/showlocation")
-    return {"ok": bool(res.get("ok", True)), "message": "Sent /showlocation in Star Citizen chat (your coordinates are copied to clipboard by SC)."}
+    return await asyncio.to_thread(_run_showlocation_and_poll)
 
 
 @app.get("/overlay/sticks")

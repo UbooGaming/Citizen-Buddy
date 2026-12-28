@@ -308,6 +308,8 @@ function splitKbBind(norm) {
   return { mod, key };
 }
 
+const heldRightMods = new Set();
+
 function browserEventToNorm(e) {
   const code = e.code || "";
   const key = (e.key || "").toLowerCase();
@@ -335,9 +337,11 @@ function browserEventToNorm(e) {
   }
   if (!base) return null;
   let mod = "";
-  if (e.getModifierState && e.getModifierState("AltGraph")) mod = "ralt";
+  if ((e.getModifierState && e.getModifierState("AltGraph")) || (e.altKey && heldRightMods.has("AltRight"))) mod = "ralt";
   else if (e.altKey) mod = "lalt";
+  else if (e.ctrlKey && heldRightMods.has("ControlRight")) mod = "rctrl";
   else if (e.ctrlKey) mod = "lctrl";
+  else if (e.shiftKey && heldRightMods.has("ShiftRight")) mod = "rshift";
   else if (e.shiftKey) mod = "lshift";
   return mod ? `${mod}+${base}` : base;
 }
@@ -815,10 +819,16 @@ function renderTableAndBackupsView() {
     if (customOnly && !a.kb_is_custom && !a[leftDev] && !a[rightDev]) return false;
     if (exactTok) {
       const kbVal = (getEffectiveValue(a, "kb") || "").trim().toLowerCase();
-      if (exactTok.startsWith("button")) {
-        const btnRe = new RegExp(`(?:^|_)${exactTok}$`);
-        const jsHit = ["js1", "js2", "js3", "js4"].some((dev) => btnRe.test((getEffectiveValue(a, dev) || "").trim().toLowerCase()));
-        return jsHit;
+      const jsMatch = exactTok.match(/^(js[1-4])_(.+)$/);
+      if (jsMatch) {
+        const [, dev, suf] = jsMatch;
+        const val = (getEffectiveValue(a, dev) || "").trim().toLowerCase();
+        return val === exactTok || val === suf;
+      }
+      if (exactTok.startsWith("mo1_")) {
+        const suf = exactTok.slice(4);
+        const moVal = (getEffectiveValue(a, "mouse") || getEffectiveValue(a, "mo1") || kbVal).trim().toLowerCase();
+        return moVal === exactTok || moVal === suf;
       }
       return kbVal === exactTok;
     }
@@ -970,9 +980,9 @@ function renderCaptureOverlay() {
       <div class="kb-capture-modal" id="kb-capture-modal">
         <div class="kb-capture-card">
           <span class="badge badge-live">🔍 PRESS TO FIND (READ-ONLY)</span>
-          <h3 style="margin:10px 0 4px;">Press Any Key or Stick Button</h3>
+          <h3 style="margin:10px 0 4px;">Press Any Key, Mouse Button, or Stick Button</h3>
           <p class="muted" style="font-size:0.82rem; margin-bottom:14px;">
-            Press any keyboard key/combo (e.g. RAlt + K, F3, N) or any button on your connected USB joystick to filter the table to every Star Citizen action bound to it.
+            Press any keyboard key/combo (including R-Ctrl / R-Shift / R-Alt), mouse button, or connected USB joystick button to filter the table to every Star Citizen action bound to it.
             <br/>Nothing will be modified. Press <strong>ESC</strong> to cancel.
           </p>
           <div class="row" style="gap:8px; justify-content:center;">
@@ -1342,8 +1352,37 @@ function wireEvents() {
   });
 }
 
-// Global keyboard listener for keybind capture modal & PRESS TO FIND (T2-E)
+// Track right-side modifiers so R-Ctrl / R-Shift / R-Alt distinguish cleanly from Left
+function onGlobalKeyUp(e) {
+  if (e.code === "ControlRight" || e.code === "ShiftRight" || e.code === "AltRight") {
+    heldRightMods.delete(e.code);
+  }
+}
+
+// Mouse button listener for PRESS TO FIND (active ONLY while findMode && KEYBINDS tab is active)
+function onGlobalMouseDown(e) {
+  if (!findMode || !containerEl || !containerEl.classList.contains("active")) return;
+  if (e.target && e.target.closest && e.target.closest("#kb-find-cancel")) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const mapBtn = { 0: "mouse1", 1: "mouse3", 2: "mouse2", 3: "mouse4", 4: "mouse5" };
+  const mTok = mapBtn[e.button];
+  if (!mTok) return;
+  findMode = false;
+  subView = "table";
+  activeCat = "all";
+  customOnly = false;
+  searchText = `mo1_${mTok}`;
+  findTokenExact = `mo1_${mTok}`;
+  renderAll();
+  ctxRef?.toast(`🔍 Showing exact binds for "${mTok.toUpperCase()}"`);
+}
+
+// Global keyboard listener for keybind capture modal & PRESS TO FIND (T2-E / P0-6)
 function onGlobalKeyDown(e) {
+  if (e.code === "ControlRight" || e.code === "ShiftRight" || e.code === "AltRight") {
+    heldRightMods.add(e.code);
+  }
   if (!containerEl || !containerEl.classList.contains("active")) {
     if (findMode || captureTarget) {
       findMode = false;
@@ -1403,8 +1442,8 @@ function pollGamepads() {
             subView = "table";
             activeCat = "all";
             customOnly = false;
-            searchText = `button${bIdx + 1}`;
-            findTokenExact = `button${bIdx + 1}`;
+            searchText = token;
+            findTokenExact = token;
             renderAll();
             ctxRef?.toast(`🔍 Showing exact binds for "${token}"`);
           } else if (captureTarget && captureTarget.device !== "kb") {
@@ -1436,6 +1475,8 @@ export function mountKeybinds(container, ctx) {
   containerEl = container;
   ctxRef = ctx;
   window.addEventListener("keydown", onGlobalKeyDown, true);
+  window.addEventListener("keyup", onGlobalKeyUp, true);
+  window.addEventListener("mousedown", onGlobalMouseDown, true);
   if (!liveGamepadRaf) liveGamepadRaf = requestAnimationFrame(pollGamepads);
   fetchChannelData("LIVE");
 }

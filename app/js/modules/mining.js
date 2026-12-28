@@ -742,9 +742,10 @@ export function updateMining(container, state) {
       : "Mass: — • Resist: — • Instability: — (only scans while Star Citizen is focused)";
   }
   if (cpEl) {
+    const escM = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const rows = rs.composition || [];
     cpEl.innerHTML = rows.length
-      ? rows.map((r) => `<div class="kv-row"><span>${r.ore} <span class="muted">(${r.quality})</span></span><span class="mono">${r.pct}% • ${r.scu} SCU</span></div>`).join("")
+      ? rows.map((r) => `<div class="kv-row"><span>${escM(r.ore)} <span class="muted">(${escM(r.quality)})</span></span><span class="mono">${Number(r.pct) || 0}% • ${Number(r.scu) || 0} SCU</span></div>`).join("")
       : "";
   }
   if (hdEl) {
@@ -835,16 +836,17 @@ export function updateMining(container, state) {
     return;
   }
 
+  const escRef = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   listEl.innerHTML = orders
     .map((o) => {
       const ready = o.ready_at <= Date.now() / 1000;
       return `
         <div class="list-item ${ready ? "contract" : ""}">
           <div class="kv-row">
-            <strong>${o.station} • ${o.scu} SCU</strong>
-            <button class="btn btn-sm btn-danger" data-del-order="${o.id}">✕</button>
+            <strong>${escRef(o.station)} • ${Number(o.scu) || 0} SCU</strong>
+            <button class="btn btn-sm btn-danger" data-del-order="${escRef(o.id)}">✕</button>
           </div>
-          <div class="muted" style="font-size:0.75rem;">${o.ore_summary} (${o.method})</div>
+          <div class="muted" style="font-size:0.75rem;">${escRef(o.ore_summary)} (${escRef(o.method)})</div>
           <div class="mono" style="margin-top:4px; color:${ready ? "var(--ok)" : "var(--accent)"}; font-weight:700;">
             ${fmtCountdown(o.ready_at)}
           </div>

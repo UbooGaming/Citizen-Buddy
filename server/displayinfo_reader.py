@@ -46,9 +46,27 @@ def _enable_dpi_awareness() -> None:
 
 
 def _primary_monitor() -> tuple[int, int, int, int]:
+    """Return (x, y, w, h) of the monitor hosting the foreground window (multi-monitor safe)."""
     _enable_dpi_awareness()
     try:
+        class RECT(ctypes.Structure):
+            _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", RECT), ("rcWork", RECT), ("dwFlags", ctypes.c_ulong)]
+
         u32 = ctypes.windll.user32
+        hwnd = u32.GetForegroundWindow()
+        if hwnd:
+            hmon = u32.MonitorFromWindow(hwnd, 2)
+            if hmon:
+                mi = MONITORINFO()
+                mi.cbSize = ctypes.sizeof(MONITORINFO)
+                if u32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+                    r = mi.rcMonitor
+                    w, h = int(r.right - r.left), int(r.bottom - r.top)
+                    if w >= 640 and h >= 480:
+                        return (int(r.left), int(r.top), w, h)
         w = int(u32.GetSystemMetrics(0))
         h = int(u32.GetSystemMetrics(1))
         if w >= 640 and h >= 480:
