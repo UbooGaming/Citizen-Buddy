@@ -47,7 +47,7 @@ export function initCommandPalette(api) {
       items.push({ group: "EMOTES", label: `${e.label} (${e.cmd})`, emote: e.cmd, hint: "Emote" });
     });
     (st.waypoints || []).forEach((w) => {
-      items.push({ group: "NAV SPOTS", label: `📍 ${w.name}`, tab: "nav", hint: w.kind || "Spot" });
+      items.push({ group: "NAV SPOTS", label: `📍 ${w.title || w.name || "Saved Spot"}`, tab: "nav", hint: w.kind || "Spot" });
     });
     return items;
   }
@@ -65,6 +65,10 @@ export function initCommandPalette(api) {
       return;
     }
     if (item.photo) {
+      if (api.getSettings().cockpit_lock) {
+        api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
+        return;
+      }
       const r = await fetch("/api/photo/capture", { method: "POST" }).then((x) => x.json()).catch(() => ({}));
       api.toast(r.message || r.error || "Captured PNG");
       return;
@@ -74,6 +78,10 @@ export function initCommandPalette(api) {
       return;
     }
     if (item.keybind) {
+      if (api.getSettings().cockpit_lock) {
+        api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
+        return;
+      }
       const r = await fetch("/api/action", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -83,6 +91,10 @@ export function initCommandPalette(api) {
       return;
     }
     if (item.emote) {
+      if (api.getSettings().cockpit_lock) {
+        api.toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
+        return;
+      }
       const r = await fetch("/api/emotes/trigger", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

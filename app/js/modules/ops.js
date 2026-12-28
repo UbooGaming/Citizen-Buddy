@@ -115,8 +115,14 @@ export function mountOps(container, api) {
   container.addEventListener("click", async (e) => {
     const delCg = e.target.closest("[data-del-cargo]");
     if (delCg) {
-      await fetch(`/api/cargo/${encodeURIComponent(delCg.dataset.delCargo)}`, { method: "DELETE" });
-      api.toast("Trade run removed");
+      const rid = delCg.dataset.delCargo;
+      const card = delCg.closest(".list-item");
+      if (card) card.style.display = "none";
+      api.undoToast(
+        "Trade run removed",
+        () => fetch(`/api/cargo/${encodeURIComponent(rid)}`, { method: "DELETE" }),
+        () => { if (card) card.style.display = ""; }
+      );
     }
   });
 }

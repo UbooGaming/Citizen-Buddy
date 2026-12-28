@@ -210,16 +210,16 @@ export function mountFlight(container, api) {
         </div>
 
         <div class="mfd-grid" id="fl-pwr-presets" style="grid-template-columns: repeat(4, 1fr); gap:6px;">
-          <button class="mfd-btn" data-action="power_weapons" data-pwr-preset="WEAPONS" style="min-height:46px; padding:10px 4px 6px;">
+          <button class="mfd-btn" data-action="power_weapons" data-pwr-preset="WEAPONS" style="min-height:52px; padding:10px 4px 6px;">
             <span>MAX WEP</span><span class="mfd-sub" id="sys-pw-w">F5</span>
           </button>
-          <button class="mfd-btn" data-action="power_engines" data-pwr-preset="ENGINES" style="min-height:46px; padding:10px 4px 6px;">
+          <button class="mfd-btn" data-action="power_engines" data-pwr-preset="ENGINES" style="min-height:52px; padding:10px 4px 6px;">
             <span>MAX ENG</span><span class="mfd-sub" id="sys-pw-e">F6</span>
           </button>
-          <button class="mfd-btn" data-action="power_shields" data-pwr-preset="SHIELDS" style="min-height:46px; padding:10px 4px 6px;">
+          <button class="mfd-btn" data-action="power_shields" data-pwr-preset="SHIELDS" style="min-height:52px; padding:10px 4px 6px;">
             <span>MAX SHD</span><span class="mfd-sub" id="sys-pw-s">F7</span>
           </button>
-          <button class="mfd-btn active" data-action="power_reset" data-pwr-preset="BALANCED" style="min-height:46px; padding:10px 4px 6px;">
+          <button class="mfd-btn active" data-action="power_reset" data-pwr-preset="BALANCED" style="min-height:52px; padding:10px 4px 6px;">
             <span>BALANCED</span><span class="mfd-sub" id="sys-pw-r">F8</span>
           </button>
         </div>
@@ -264,22 +264,22 @@ export function mountFlight(container, api) {
           <div>
             <div class="kv-label" style="margin-bottom:3px;">Startup &amp; Core Systems</div>
             <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:5px;">
-              <button class="mfd-btn danger" data-action="flight_ready" data-sys="flight_ready" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="flight_ready" data-sys="flight_ready" style="min-height:52px; padding:10px 5px 6px;">
                 <span>FLIGHT READY</span><span class="mfd-sub" id="sys-fr">OFF • R</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_power" data-sys="power_on" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_power" data-sys="power_on" style="min-height:52px; padding:10px 5px 6px;">
                 <span>POWER</span><span class="mfd-sub" id="sys-pwr">U</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_engines" data-sys="engines_on" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_engines" data-sys="engines_on" style="min-height:52px; padding:10px 5px 6px;">
                 <span>ENGINES</span><span class="mfd-sub" id="sys-eng">I</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_shields" data-sys="shields_on" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_shields" data-sys="shields_on" style="min-height:52px; padding:10px 5px 6px;">
                 <span>SHIELDS</span><span class="mfd-sub" id="sys-shd">O</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_weapons" data-sys="weapons_on" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_weapons" data-sys="weapons_on" style="min-height:52px; padding:10px 5px 6px;">
                 <span>WEAPONS</span><span class="mfd-sub" id="sys-wep">P</span>
               </button>
-              <button class="mfd-btn" data-action="toggle_master_mode" data-sys="master_mode" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="toggle_master_mode" data-sys="master_mode" style="min-height:52px; padding:10px 5px 6px;">
                 <span>MASTER MODE</span><span class="mfd-sub" id="sys-mm">SCM ↔ NAV</span>
               </button>
             </div>
@@ -288,22 +288,22 @@ export function mountFlight(container, api) {
           <div>
             <div class="kv-label" style="margin-bottom:3px;">Landing, Lights &amp; Access</div>
             <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:5px;">
-              <button class="mfd-btn danger" data-action="toggle_landing_gear" data-sys="landing_gear" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_landing_gear" data-sys="landing_gear" style="min-height:52px; padding:10px 5px 6px;">
                 <span>GEAR</span><span class="mfd-sub" id="sys-gear">UP</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_vtol" data-sys="vtol" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_vtol" data-sys="vtol" style="min-height:52px; padding:10px 5px 6px;">
                 <span>VTOL</span><span class="mfd-sub" id="sys-vtol">OFF</span>
               </button>
-              <button class="mfd-btn" data-action="request_landing" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="request_landing" style="min-height:52px; padding:10px 5px 6px;">
                 <span>ATC LAND</span><span class="mfd-sub" id="sys-atc">ALT+N</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_lights" data-sys="lights" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_lights" data-sys="lights" style="min-height:52px; padding:10px 5px 6px;">
                 <span>LIGHTS</span><span class="mfd-sub" id="sys-lights">OFF</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_doors" data-sys="doors_open" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_doors" data-sys="doors_open" style="min-height:52px; padding:10px 5px 6px;">
                 <span>EXT DOORS</span><span class="mfd-sub" id="sys-doors">CLOSED</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_locks" data-sys="ports_locked" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_locks" data-sys="ports_locked" style="min-height:52px; padding:10px 5px 6px;">
                 <span>PORT LOCKS</span><span class="mfd-sub" id="sys-locks">OPEN</span>
               </button>
             </div>
@@ -312,28 +312,28 @@ export function mountFlight(container, api) {
           <div>
             <div class="kv-label" style="margin-bottom:3px;">Flight, Scan &amp; Targeting</div>
             <div class="mfd-grid" style="grid-template-columns: repeat(3, 1fr); gap:5px;">
-              <button class="mfd-btn danger" data-action="toggle_coupled" data-sys="coupled" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_coupled" data-sys="coupled" style="min-height:52px; padding:10px 5px 6px;">
                 <span>COUPLED</span><span class="mfd-sub" id="sys-coupled">ON</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_cruise" data-sys="cruise" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_cruise" data-sys="cruise" style="min-height:52px; padding:10px 5px 6px;">
                 <span>CRUISE</span><span class="mfd-sub" id="sys-cruise">OFF</span>
               </button>
-              <button class="mfd-btn danger" data-action="toggle_quantum" data-sys="quantum_spooled" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn danger" data-action="toggle_quantum" data-sys="quantum_spooled" style="min-height:52px; padding:10px 5px 6px;">
                 <span>QUANTUM</span><span class="mfd-sub" id="sys-qt">STBY</span>
               </button>
-              <button class="mfd-btn" data-action="ping_scan" data-hold-ms="1500" style="min-height:46px; padding:10px 5px 6px;" title="Native 1.5s charged radar ping">
+              <button class="mfd-btn" data-action="ping_scan" data-hold-ms="1500" style="min-height:52px; padding:10px 5px 6px;" title="Native 1.5s charged radar ping">
                 <span>PING SCAN</span><span class="mfd-sub" id="sys-ping">TAB • 1.5s</span>
               </button>
-              <button class="mfd-btn" data-action="scan_mode" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="scan_mode" style="min-height:52px; padding:10px 5px 6px;">
                 <span>SCAN MODE</span><span class="mfd-sub" id="sys-scan">V</span>
               </button>
-              <button class="mfd-btn" data-action="target_reticle" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="target_reticle" style="min-height:52px; padding:10px 5px 6px;">
                 <span>TARGET</span><span class="mfd-sub" id="sys-tgt">T</span>
               </button>
-              <button class="mfd-btn" data-action="cycle_hostiles" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="cycle_hostiles" style="min-height:52px; padding:10px 5px 6px;">
                 <span>HOSTILES</span><span class="mfd-sub" id="sys-hos">5</span>
               </button>
-              <button class="mfd-btn" data-action="exit_seat" style="min-height:46px; padding:10px 5px 6px;">
+              <button class="mfd-btn" data-action="exit_seat" style="min-height:52px; padding:10px 5px 6px;">
                 <span>EXIT SEAT</span><span class="mfd-sub" id="sys-exit">Y</span>
               </button>
             </div>
@@ -425,7 +425,7 @@ export function mountFlight(container, api) {
         const hasLive = container._liveMfdFlags && (it.id in container._liveMfdFlags);
         const isOn = hasLive ? !!container._liveMfdFlags[it.id] : !!cfgStates[it.id];
         return `
-          <div class="mfd-btn ${isOn ? "active" : "danger"}" data-mfd-cfg-id="${it.id}" style="position:relative; min-height:48px; padding:10px 6px 6px;">
+          <div class="mfd-btn ${isOn ? "active" : ""}" data-mfd-cfg-id="${it.id}" style="position:relative; min-height:52px; padding:10px 6px 6px;">
             <button data-mfd-cfg-edit="${it.id}" title="Set Star Citizen keybind for ${it.label}"
               style="position:absolute; top:2px; right:3px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.7rem; padding:2px 4px;">✎</button>
             <span>${it.label}</span>
@@ -757,7 +757,7 @@ export function updateFlight(container, state) {
   }
   const k = (id, fb) => kb[id] || fb;
 
-  // Update quick deck toggle states (clear GREEN when ON, RED when OFF!)
+  // Update quick deck toggle states (RED OFF reserved for critical core systems; neutral/amber for optional toggles — N7)
   const isFlightReady = !!(sys.power_on && sys.engines_on);
   const isNav = s.master_mode === "NAV";
   const deckState = [
@@ -767,14 +767,14 @@ export function updateFlight(container, state) {
     ["shields_on", sys.shields_on ? "active" : "danger", "sys-shd", `${sys.shields_on ? "UP" : "OFF"} • ${k("toggle_shields", "O")}`],
     ["weapons_on", sys.weapons_on ? "active" : "danger", "sys-wep", `${sys.weapons_on ? "ARMED" : "OFF"} • ${k("toggle_weapons", "P")}`],
     ["master_mode", isNav ? "warn" : "active", "sys-mm", `${isNav ? "NAV ↔ SCM" : "SCM ↔ NAV"} • ${k("toggle_master_mode", "B")}`],
-    ["landing_gear", sys.landing_gear ? "active" : "danger", "sys-gear", `${sys.landing_gear ? "DOWN" : "UP"} • ${k("toggle_landing_gear", "N")}`],
-    ["vtol", sys.vtol ? "active" : "danger", "sys-vtol", `${sys.vtol ? "ON" : "OFF"} • ${k("toggle_vtol", "K")}`],
-    ["coupled", sys.coupled ? "active" : "danger", "sys-coupled", `${sys.coupled ? "ON" : "DECPL"} • ${k("toggle_coupled", "C")}`],
-    ["cruise", sys.cruise ? "active" : "danger", "sys-cruise", `${sys.cruise ? "ON" : "OFF"} • ${k("toggle_cruise", "ALT+C")}`],
-    ["lights", sys.lights ? "active" : "danger", "sys-lights", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
-    ["quantum_spooled", sys.quantum_spooled ? "active" : "danger", "sys-qt", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
-    ["doors_open", sys.doors_open ? "active" : "danger", "sys-doors", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
-    ["ports_locked", sys.ports_locked ? "active" : "danger", "sys-locks", `${sys.ports_locked ? "LOCKED" : "OPEN"} • ${k("toggle_locks", "RALT+L")}`],
+    ["landing_gear", sys.landing_gear ? "active" : "", "sys-gear", `${sys.landing_gear ? "DOWN" : "UP"} • ${k("toggle_landing_gear", "N")}`],
+    ["vtol", sys.vtol ? "active" : "", "sys-vtol", `${sys.vtol ? "ON" : "OFF"} • ${k("toggle_vtol", "K")}`],
+    ["coupled", sys.coupled ? "active" : "warn", "sys-coupled", `${sys.coupled ? "ON" : "DECPL"} • ${k("toggle_coupled", "C")}`],
+    ["cruise", sys.cruise ? "active" : "", "sys-cruise", `${sys.cruise ? "ON" : "OFF"} • ${k("toggle_cruise", "ALT+C")}`],
+    ["lights", sys.lights ? "active" : "", "sys-lights", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
+    ["quantum_spooled", sys.quantum_spooled ? "active" : "", "sys-qt", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
+    ["doors_open", sys.doors_open ? "warn" : "", "sys-doors", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
+    ["ports_locked", sys.ports_locked ? "active" : "warn", "sys-locks", `${sys.ports_locked ? "LOCKED" : "OPEN"} • ${k("toggle_locks", "RALT+L")}`],
   ];
   setText("sys-atc", k("request_landing", "ALT+N"));
   setText("sys-ping", k("ping_scan", "TAB"));

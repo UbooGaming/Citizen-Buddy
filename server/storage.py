@@ -136,6 +136,17 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
 }
 
 
+def _migrate_combat_macro(macros: Any) -> bool:
+    """One-time migration: upgrade legacy default Combat Mode 'C' -> 'ALT+G, ALT+V, ALT+P, C'."""
+    changed = False
+    if isinstance(macros, list):
+        for m in macros:
+            if isinstance(m, dict) and m.get("id") == "combat" and str(m.get("keybind") or "").strip().upper() == "C":
+                m["keybind"] = "ALT+G, ALT+V, ALT+P, C"
+                changed = True
+    return changed
+
+
 def load_settings() -> Dict[str, Any]:
     merged = dict(DEFAULT_SETTINGS)
     if SETTINGS_FILE.exists():
@@ -143,6 +154,11 @@ def load_settings() -> Dict[str, Any]:
             saved = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
             if isinstance(saved, dict):
                 merged.update(saved)
+                if _migrate_combat_macro(merged.get("mode_macros")):
+                    try:
+                        SETTINGS_FILE.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+                    except OSError:
+                        pass
         except (OSError, json.JSONDecodeError):
             pass
     return merged

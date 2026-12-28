@@ -104,6 +104,7 @@ class NativeVoiceListener:
         self._lock = threading.Lock()
         self._proc: Optional[subprocess.Popen] = None
         self._thread: Optional[threading.Thread] = None
+        self._ready_event = threading.Event()
         self.listening = False
         self.wake_word = ""
         self.engine_name = ""
@@ -147,11 +148,20 @@ class NativeVoiceListener:
             self._proc = proc
             self.listening = True
             self.wake_word = ww
+            self.engine_name = ""
             self.last_error = ""
+            self._ready_event.clear()
 
         self._thread = threading.Thread(target=self._read_loop, args=(proc, ww), daemon=True)
         self._thread.start()
-        return {"ok": True, "listening": True, "message": "Windows Native Voice Control ON"}
+
+        # Wait briefly for READY: or early process exit so failures report ok: False cleanly (N4)
+        self._ready_event.wait(timeout=3.5)
+        if not self.listening or not self.engine_name:
+            err = self.last_error or "Windows Speech engine failed to initialize"
+            self.stop()
+            return {"ok": False, "listening": False, "error": err}
+        return {"ok": True, "listening": True, "engine": self.engine_name, "message": f"Windows Native Voice Control ON ({self.engine_name})"}
 
     def stop(self) -> Dict[str, Any]:
         with self._lock:
@@ -178,6 +188,7 @@ class NativeVoiceListener:
                     continue
                 if line.startswith("READY:"):
                     self.engine_name = line[6:].strip()
+                    self._ready_event.set()
                     logger.info("Native Voice Control ready (%s)", self.engine_name)
                 elif line.startswith("HEARD:"):
                     payload = line[6:]
@@ -224,6 +235,7 @@ class NativeVoiceListener:
                 if self._proc is proc:
                     self._proc = None
                     self.listening = False
+            self._ready_event.set()
 
     def snapshot(self) -> Dict[str, Any]:
         return {

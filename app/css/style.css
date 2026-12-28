@@ -277,8 +277,7 @@ body.popout #btn-popout {
 .ship-pill {
   font-size: 0.82rem;
   color: var(--muted);
-  width: 210px;
-  max-width: 210px;
+  width: clamp(180px, 18vw, 340px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -361,13 +360,21 @@ body.popout #btn-popout {
   flex-wrap: wrap;
 }
 
-/* Floating Warning Pill — NEVER pushes cockpit windows or buttons down! */
-.warning-strip {
+/* Floating Warning Stack — NEVER pushes cockpit windows down or overlaps! */
+.floating-alert-stack {
   position: fixed;
   bottom: 36px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 950;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  max-width: 92vw;
+}
+.warning-strip {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -384,7 +391,6 @@ body.popout #btn-popout {
   letter-spacing: 1px;
   flex-wrap: wrap;
   pointer-events: none;
-  max-width: 92vw;
 }
 .hidden { display: none !important; }
 
@@ -1844,16 +1850,25 @@ input:focus-visible {
 }
 
 
-/* Uniform Cockpit Lock Dimming across ALL action controls (H8) */
+/* Uniform Cockpit Lock Dimming across ALL action controls including Mini HUD (H8) */
 body.cockpit-locked [data-action],
 body.cockpit-locked [data-custom-keybind],
 body.cockpit-locked [data-mfd-cfg-id],
 body.cockpit-locked [data-photo-keybind],
 body.cockpit-locked [data-loop-macro],
 body.cockpit-locked [data-emote-cmd],
-body.cockpit-locked [data-combat-toggle] {
+body.cockpit-locked [data-combat-toggle],
+body.cockpit-locked [data-mh-action],
+body.cockpit-locked [data-mh-photo] {
   opacity: 0.45;
   filter: saturate(0.45);
+}
+
+/* Comfortable touch hit areas on mini buttons (M1) */
+.mini-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
 }
 
 /* WebSocket Disconnected Dimming (H7) */

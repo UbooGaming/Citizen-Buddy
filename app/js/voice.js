@@ -313,16 +313,19 @@ export function setVoiceCallbacks({ onHeard, onStatus } = {}) {
 export function syncNativeVoiceState(vc, settings, toastFn) {
   if (!vc || typeof vc !== "object") return;
   const listening = !!vc.listening;
-  if (nativeVoiceActive || listening) {
+  // Always sync across all open windows & tablets when native voice turns ON or OFF (N5)
+  if (nativeVoiceActive !== listening || (listening && !voiceListening)) {
     nativeVoiceActive = listening;
-    voiceListening = listening;
-    if (onVoiceStatusCb) {
-      onVoiceStatusCb(listening, listening ? `Listening (${vc.engine || "Windows Native Speech"})` : (vc.last_error || "Off"));
-    }
-    const pill = document.getElementById("btn-voice-pill");
-    if (pill) {
-      pill.classList.toggle("on", listening);
-      pill.textContent = listening ? "🎙 Listening" : "🎙 Voice";
+    if (!recognition) {
+      voiceListening = listening;
+      if (onVoiceStatusCb) {
+        onVoiceStatusCb(listening, listening ? `Listening (${vc.engine || "Windows Native Speech"})` : (vc.last_error || "Off"));
+      }
+      const pill = document.getElementById("btn-voice-pill");
+      if (pill) {
+        pill.classList.toggle("on", listening);
+        pill.textContent = listening ? "🎙 Listening" : "🎙 Voice";
+      }
     }
   }
   if (vc.last_ts && vc.last_ts !== lastNativeVoiceTs) {

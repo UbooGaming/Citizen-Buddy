@@ -353,11 +353,19 @@ export function mountNav(container, api) {
     }
     const delBtn = e.target.closest("[data-nav-del]");
     if (delBtn) {
-      if (container._navTarget && container._navTarget.id === delBtn.dataset.navDel) {
-        container.querySelector("#nav-stop-btn")?.click();
-      }
-      await fetch(`/api/waypoints/${encodeURIComponent(delBtn.dataset.navDel)}`, { method: "DELETE" });
-      api.toast("Spot removed");
+      const wid = delBtn.dataset.navDel;
+      const card = delBtn.closest(".list-item");
+      if (card) card.style.display = "none";
+      api.undoToast(
+        "Saved spot removed",
+        async () => {
+          if (container._navTarget && container._navTarget.id === wid) {
+            container.querySelector("#nav-stop-btn")?.click();
+          }
+          await fetch(`/api/waypoints/${encodeURIComponent(wid)}`, { method: "DELETE" });
+        },
+        () => { if (card) card.style.display = ""; }
+      );
     }
   });
 }

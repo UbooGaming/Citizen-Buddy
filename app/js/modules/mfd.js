@@ -957,12 +957,20 @@ export function mountMfd(container, api) {
     const delSoundBtn = e.target.closest("[data-del-sound]");
     if (delSoundBtn) {
       e.stopPropagation();
-      const res = await fetch(`/api/sounds/${encodeURIComponent(delSoundBtn.dataset.delSound)}`, { method: "DELETE" }).then((r) => r.json());
-      if (res.ok) {
-        container._lastSoundsSig = JSON.stringify(res.sounds);
-        renderSounds(res.sounds);
-        api.toast("Sound clip removed");
-      }
+      const sid = delSoundBtn.dataset.delSound;
+      const card = delSoundBtn.closest(".mfd-btn");
+      if (card) card.style.display = "none";
+      api.undoToast(
+        "Sound clip removed",
+        async () => {
+          const res = await fetch(`/api/sounds/${encodeURIComponent(sid)}`, { method: "DELETE" }).then((r) => r.json());
+          if (res.ok) {
+            container._lastSoundsSig = JSON.stringify(res.sounds);
+            renderSounds(res.sounds);
+          }
+        },
+        () => { if (card) card.style.display = ""; }
+      );
       return;
     }
 
@@ -1003,12 +1011,20 @@ export function mountMfd(container, api) {
     const delEmoteBtn = e.target.closest("[data-del-emote]");
     if (delEmoteBtn) {
       e.stopPropagation();
-      const res = await fetch(`/api/emotes/${encodeURIComponent(delEmoteBtn.dataset.delEmote)}`, { method: "DELETE" }).then((r) => r.json());
-      if (res.ok && res.emotes) {
-        container._lastEmotesSig = JSON.stringify(res.emotes);
-        renderEmotes(res.emotes);
-      }
-      api.toast("Emote removed");
+      const eid = delEmoteBtn.dataset.delEmote;
+      const card = delEmoteBtn.closest(".emote-tile");
+      if (card) card.style.display = "none";
+      api.undoToast(
+        "Emote removed",
+        async () => {
+          const res = await fetch(`/api/emotes/${encodeURIComponent(eid)}`, { method: "DELETE" }).then((r) => r.json());
+          if (res.ok && res.emotes) {
+            container._lastEmotesSig = JSON.stringify(res.emotes);
+            renderEmotes(res.emotes);
+          }
+        },
+        () => { if (card) card.style.display = ""; }
+      );
       return;
     }
 
@@ -1031,8 +1047,14 @@ export function mountMfd(container, api) {
     const delBtn = e.target.closest("[data-del-custom]");
     if (delBtn) {
       e.stopPropagation();
-      await fetch(`/api/mfd/custom/${encodeURIComponent(delBtn.dataset.delCustom)}`, { method: "DELETE" });
-      api.toast("Custom button removed");
+      const cid = delBtn.dataset.delCustom;
+      const card = delBtn.closest(".mfd-btn");
+      if (card) card.style.display = "none";
+      api.undoToast(
+        "Custom button removed",
+        () => fetch(`/api/mfd/custom/${encodeURIComponent(cid)}`, { method: "DELETE" }),
+        () => { if (card) card.style.display = ""; }
+      );
       return;
     }
 
@@ -1104,7 +1126,7 @@ export function mountMfd(container, api) {
         return;
       }
       const btnText = (customBtn.textContent || "").toUpperCase();
-      if (/SELF DESTRUCT|\bEJECT\b/.test(btnText)) {
+      if (/SELF DESTRUCT|\bEJECT\b(?!\s+BUFFER)/.test(btnText)) {
         if (!confirm(`Confirm dangerous action: ${customBtn.querySelector("span")?.textContent || "Self Destruct"}?`)) {
           return;
         }
@@ -1249,14 +1271,14 @@ export function updateMfd(container, state) {
     shields_on: [sys.shields_on ? "active" : "danger", `${sys.shields_on ? "UP" : "OFF"} • ${k("toggle_shields", "O")}`],
     weapons_on: [sys.weapons_on ? "active" : "danger", `${sys.weapons_on ? "ARMED" : "OFF"} • ${k("toggle_weapons", "P")}`],
     master_mode: [s.master_mode === "NAV" ? "warn" : "active", `${s.master_mode} • ${k("toggle_master_mode", "B")}`],
-    landing_gear: [sys.landing_gear ? "active" : "danger", `${sys.landing_gear ? "DOWN" : "UP"} • ${k("toggle_landing_gear", "N")}`],
-    vtol: [sys.vtol ? "active" : "danger", `${sys.vtol ? "ON" : "OFF"} • ${k("toggle_vtol", "K")}`],
-    coupled: [sys.coupled ? "active" : "danger", `${sys.coupled ? "ON" : "DECPL"} • ${k("toggle_coupled", "C")}`],
-    cruise: [sys.cruise ? "active" : "danger", `${sys.cruise ? "ON" : "OFF"} • ${k("toggle_cruise", "ALT+C")}`],
-    quantum_spooled: [sys.quantum_spooled ? "active" : "danger", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
-    lights: [sys.lights ? "active" : "danger", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
-    doors_open: [sys.doors_open ? "active" : "danger", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
-    ports_locked: [sys.ports_locked ? "active" : "danger", `${sys.ports_locked ? "LOCKED" : "OPEN"} • ${k("toggle_locks", "RALT+L")}`],
+    landing_gear: [sys.landing_gear ? "active" : "", `${sys.landing_gear ? "DOWN" : "UP"} • ${k("toggle_landing_gear", "N")}`],
+    vtol: [sys.vtol ? "active" : "", `${sys.vtol ? "ON" : "OFF"} • ${k("toggle_vtol", "K")}`],
+    coupled: [sys.coupled ? "active" : "warn", `${sys.coupled ? "ON" : "DECPL"} • ${k("toggle_coupled", "C")}`],
+    cruise: [sys.cruise ? "active" : "", `${sys.cruise ? "ON" : "OFF"} • ${k("toggle_cruise", "ALT+C")}`],
+    quantum_spooled: [sys.quantum_spooled ? "active" : "", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
+    lights: [sys.lights ? "active" : "", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
+    doors_open: [sys.doors_open ? "warn" : "", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
+    ports_locked: [sys.ports_locked ? "active" : "warn", `${sys.ports_locked ? "LOCKED" : "OPEN"} • ${k("toggle_locks", "RALT+L")}`],
     decoy_cnt: [cm.decoy <= 5 ? "danger" : "", `DEC ${cm.decoy} • ${k("launch_decoy", "H")}`],
     noise_cnt: [cm.noise <= 1 ? "danger" : "", `NOI ${cm.noise} • ${k("launch_noise", "J")}`],
   };
@@ -1269,6 +1291,26 @@ export function updateMfd(container, state) {
     const sub = btn.querySelector(".sd-tile-sub, .mfd-sub");
     if (sub) sub.textContent = label;
   }
+
+  // Sync keybind labels on Turret, On Foot, Mining & Salvage tiles from actionmaps.xml (H4)
+  const tileKbAliases = {
+    "TURRET POWER": "toggle_power", "TURRET LIGHTS": "toggle_lights", "EXIT TURRET": "exit_seat",
+    "TARGET UNDER RETICLE": "target_reticle", "CYCLE HOSTILES": "cycle_hostiles", "CYCLE ATTACKERS": "cycle_attackers",
+    "PIN TARGET 1": "pin_target", "PING SCAN": "ping_scan", "SCAN MODE": "scan_mode",
+    "EXIT SEAT": "exit_seat", "EXTERIOR LIGHTS": "toggle_lights", "VTOL THRUSTERS": "toggle_vtol",
+    "LANDING GEAR": "toggle_landing_gear", "REQUEST ATC": "request_landing",
+    "OPEN / CLOSE DOORS": "toggle_doors", "LOCK / UNLOCK PORTS": "toggle_locks",
+    "POWER TO SHIELDS": "power_shields", "RESET POWER": "power_reset",
+  };
+  container.querySelectorAll(".sd-tile[data-custom-keybind]").forEach((tile) => {
+    const lbl = (tile.querySelector(".sd-tile-lbl")?.textContent || "").trim().toUpperCase();
+    const aid = tileKbAliases[lbl];
+    if (aid && skb[aid]) {
+      tile.dataset.customKeybind = skb[aid];
+      const sub = tile.querySelector(".sd-tile-sub");
+      if (sub) sub.textContent = skb[aid];
+    }
+  });
 
   const macros = state.mode_macros;
   if (macros && macros.length) {

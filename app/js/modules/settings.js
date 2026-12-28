@@ -132,6 +132,7 @@ export function mountSettings(container, api, bootstrap) {
                 <select class="select" id="set-audio-in" style="margin-top:4px;">
                   <option value="">System Default Microphone</option>
                 </select>
+                <div class="muted" style="font-size:0.68rem; margin-top:3px;">Windows Native Voice listens to your <strong>Windows Default Recording Device</strong>.</div>
               </div>
               <div>
                 <div class="kv-label">Speakers / Headset (Audio Output)</div>

@@ -636,8 +636,14 @@ export function mountMining(container, api, bootstrap) {
   container.querySelector("#ref-list").addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-del-order]");
     if (!btn) return;
-    await fetch(`/api/refinery/${encodeURIComponent(btn.dataset.delOrder)}`, { method: "DELETE" });
-    api.toast("Refinery order removed");
+    const oid = btn.dataset.delOrder;
+    const card = btn.closest(".list-item");
+    if (card) card.style.display = "none";
+    api.undoToast(
+      "Refinery order removed",
+      () => fetch(`/api/refinery/${encodeURIComponent(oid)}`, { method: "DELETE" }),
+      () => { if (card) card.style.display = ""; }
+    );
   });
 
   // Initial renders

@@ -137,9 +137,11 @@
       </div>
     </div>
 
-    <!-- Live Warning / Toast Banner -->
-    <div class="warning-strip hidden" id="ws-disconnect-banner">⚠ Lost connection to Citizen Buddy server — reconnecting automatically...</div>
-    <div class="warning-strip hidden" id="warning-strip"></div>
+    <!-- Floating Alert Stack (never pushes cockpit windows down or overlaps!) -->
+    <div class="floating-alert-stack">
+      <div class="warning-strip hidden" id="ws-disconnect-banner">⚠ Lost connection to Citizen Buddy server — reconnecting automatically...</div>
+      <div class="warning-strip hidden" id="warning-strip"></div>
+    </div>
 
     <!-- Dismissible App Update Available Notification Banner -->
     <div class="quickstart-strip hidden" id="update-banner" style="border-bottom-color:var(--ok); background:rgba(16, 48, 32, 0.92);">
