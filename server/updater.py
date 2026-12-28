@@ -2,7 +2,7 @@
 Citizen Buddy — 1-Click GitHub Release Checker & Auto-Updater.
 Checks https://api.github.com/repos/UbooGaming/Citizen-Buddy/releases/latest,
 downloads the official release .zip, safely extracts over app/server/tools
-(preserving all user data/profiles and .venv), installs any new Python deps,
+(preserving all user data/profiles and the per-machine venv), installs any new Python deps,
 and relaunches cleanly via Start Citizen Buddy.vbs.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
 TMP_DIR = DATA_DIR / "_update_tmp"
 
-# Only these paths are updated — user `data/` and `.venv/` are NEVER touched
+# Only these paths are updated — user `data/` and venv are NEVER touched
 ALLOWED_TOP_DIRS = ("app", "server", "tools")
 ALLOWED_TOP_FILES = ("Start Citizen Buddy.cmd", "requirements.txt", "README.md")
 
@@ -231,8 +231,14 @@ class AppUpdater:
             new_req_hash = _sha256_file(ROOT_DIR / "requirements.txt")
             if new_req_hash and new_req_hash != old_req_hash:
                 self.status = "Updating Python packages..."
-                py_exe = ROOT_DIR / ".venv" / "Scripts" / "python.exe"
-                if py_exe.exists():
+                local_app_data = os.environ.get("LOCALAPPDATA", "")
+                candidates = []
+                if local_app_data:
+                    candidates.append(Path(local_app_data) / "CitizenBuddy" / "venv" / "Scripts" / "python.exe")
+                candidates.append(ROOT_DIR / ".venv" / "Scripts" / "python.exe")
+                candidates.append(Path(sys.executable))
+                py_exe = next((p for p in candidates if p.is_file()), None)
+                if py_exe is not None:
                     subprocess.run(
                         [str(py_exe), "-m", "pip", "install", "-r", str(ROOT_DIR / "requirements.txt"), "--quiet"],
                         cwd=str(ROOT_DIR),

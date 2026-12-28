@@ -14,7 +14,7 @@ echo    Zero-EXE / Local gRPC Telemetry / PC, Ultrawide, Tablet
 echo  ============================================================
 echo.
 
-:: 1. Locate Python (prefer bundled signed runtime, else system Python)
+:: 1. Locate Python (prefer bundled signed runtime, else working system Python)
 set "PY_CMD="
 if exist "%ROOT%\runtime\python.exe" (
     set "PY_CMD=%ROOT%\runtime\python.exe"
@@ -22,13 +22,19 @@ if exist "%ROOT%\runtime\python.exe" (
 )
 where python >nul 2>&1
 if %errorlevel% equ 0 (
-    set "PY_CMD=python"
-    goto :found_python
+    python -c "import sys" >nul 2>&1
+    if %errorlevel% equ 0 (
+        set "PY_CMD=python"
+        goto :found_python
+    )
 )
 where py >nul 2>&1
 if %errorlevel% equ 0 (
-    set "PY_CMD=py -3"
-    goto :found_python
+    py -3 -c "import sys" >nul 2>&1
+    if %errorlevel% equ 0 (
+        set "PY_CMD=py -3"
+        goto :found_python
+    )
 )
 
 echo [INFO] Python 3.10+ was not found on this PC.
@@ -56,12 +62,25 @@ pause
 exit /b 1
 
 :found_python
-:: 2. Auto-create isolated virtual environment and install deps on first launch
-set "VENV_PY=%ROOT%\.venv\Scripts\python.exe"
-if exist "%VENV_PY%" goto :launch_app
+:: 2. Auto-create per-machine virtual environment in %LOCALAPPDATA%\CitizenBuddy\venv (outside OneDrive)
+set "VENV_BASE=%LOCALAPPDATA%\CitizenBuddy"
+set "VENV_DIR=%VENV_BASE%\venv"
+set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
+set "VENV_PYW=%VENV_DIR%\Scripts\pythonw.exe"
 
-echo [SETUP] First-time setup: creating local Python environment...
-%PY_CMD% -m venv "%ROOT%\.venv"
+if exist "%VENV_PY%" if exist "%VENV_PYW%" (
+    "%VENV_PY%" -c "import fastapi, uvicorn, grpc" >nul 2>&1
+    if %errorlevel% equ 0 goto :launch_app
+)
+
+if exist "%VENV_DIR%" (
+    echo [SETUP] Existing environment is missing or broken; rebuilding per-machine venv...
+    rmdir /s /q "%VENV_DIR%"
+)
+if not exist "%VENV_BASE%" mkdir "%VENV_BASE%"
+
+echo [SETUP] First-time setup: creating per-machine Python environment at "%VENV_DIR%"...
+%PY_CMD% -m venv "%VENV_DIR%"
 if %errorlevel% neq 0 goto :venv_fail
 
 echo [SETUP] Installing dependencies: FastAPI, Uvicorn, gRPC...
@@ -85,7 +104,6 @@ exit /b 1
 
 :launch_app
 set "URL=http://127.0.0.1:%PORT%"
-set "VENV_PYW=%ROOT%\.venv\Scripts\pythonw.exe"
 if not exist "%VENV_PYW%" set "VENV_PYW=%VENV_PY%"
 
 echo [INFO] Closing any previous Citizen Buddy session...

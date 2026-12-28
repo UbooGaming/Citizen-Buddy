@@ -9,6 +9,8 @@ Applies:
 from __future__ import annotations
 
 import ctypes
+import os
+import sys
 from ctypes import wintypes
 from pathlib import Path
 from typing import List
@@ -202,9 +204,14 @@ def set_startup_enabled(enabled: bool, port: int = 8765) -> dict:
             pass
 
     root = Path(__file__).resolve().parent.parent
-    venv_pyw = root / ".venv" / "Scripts" / "pythonw.exe"
-    if not venv_pyw.is_file():
-        venv_pyw = root / ".venv" / "Scripts" / "python.exe"
+    local_app_data = os.environ.get("LOCALAPPDATA", "")
+    candidates = []
+    if local_app_data:
+        la_venv = Path(local_app_data) / "CitizenBuddy" / "venv" / "Scripts"
+        candidates.extend([la_venv / "pythonw.exe", la_venv / "python.exe"])
+    legacy_venv = root / ".venv" / "Scripts"
+    candidates.extend([legacy_venv / "pythonw.exe", legacy_venv / "python.exe", Path(sys.executable)])
+    venv_pyw = next((c for c in candidates if c.is_file()), Path(sys.executable))
 
     if not enabled:
         if p.is_file():

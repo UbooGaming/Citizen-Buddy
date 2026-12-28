@@ -3,9 +3,20 @@ setlocal
 cd /d "%~dp0"
 set "ROOT=%CD%"
 set "PORT=8765"
-set "PYW=%ROOT%\.venv\Scripts\pythonw.exe"
+set "VENV_DIR=%LOCALAPPDATA%\CitizenBuddy\venv"
+set "PY=%VENV_DIR%\Scripts\python.exe"
+set "PYW=%VENV_DIR%\Scripts\pythonw.exe"
 
 if not exist "%PYW%" (
+    call "%ROOT%\tools\first_time_setup.cmd"
+    exit /b %ERRORLEVEL%
+)
+if not exist "%PY%" (
+    call "%ROOT%\tools\first_time_setup.cmd"
+    exit /b %ERRORLEVEL%
+)
+"%PY%" -c "import sys" >nul 2>&1
+if %ERRORLEVEL% neq 0 (
     call "%ROOT%\tools\first_time_setup.cmd"
     exit /b %ERRORLEVEL%
 )

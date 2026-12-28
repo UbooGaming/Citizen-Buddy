@@ -23,7 +23,7 @@ $d="$HOME\Documents\Citizen Buddy"; $r=Invoke-RestMethod "https://api.github.com
 1. Download the latest **`Citizen-Buddy-*.zip`** from the [Releases](https://github.com/UbooGaming/Citizen-Buddy/releases) page.
 2. **Windows 11 Smart App Control step (2 seconds):** Before unzipping, **right-click the `.zip` → Properties → check ☑ Unblock → Apply → OK**, then unzip it anywhere writable (e.g. `Documents\Citizen Buddy`). *(If you already unzipped it, right-click `Start Citizen Buddy.cmd` and `tools\first_time_setup.cmd` → Properties → ☑ Unblock.)*
 3. Double-click **`Start Citizen Buddy.cmd`**.
-   - On first run, it automatically sets up a local `.venv` (and offers a 1-click `winget` Python 3.12 install if Python isn't installed yet).
+   - On first run, it automatically sets up a per-machine Python environment in `%LOCALAPPDATA%\CitizenBuddy\venv` (and offers a 1-click `winget` Python 3.12 install if Python isn't installed yet).
    - Launches cleanly with **no lingering console window** in a dark-themed desktop cockpit window (zero `.exe` and zero `.vbs` files).
 4. **Star Citizen Alpha 5.0+**: In Star Citizen, open **`Options → Comms, FOIP & Head Tracking`**, turn **Telemetry ON**, copy your **Telemetry Passphrase**, and paste it into Citizen Buddy's Setup Wizard (or **SETUP → Game Connection**).
 5. *(Optional)* Open **SETUP → Tablet & Phone**, click **1-CLICK ALLOW TABLET ACCESS**, and scan the QR code on your iPad, Android tablet, or phone — then tap **Share → Add to Home Screen** for a full-screen wireless touch MFD!
