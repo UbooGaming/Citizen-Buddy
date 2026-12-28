@@ -89,6 +89,13 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "niche_stall_haptics": True,
     "niche_event_toasts": True,
     "niche_native_action_picker": True,
+    "mining_setup": {
+        "ship_preset": "Prospector",
+        "laser_name": "Helix I (S1)",
+        "laser_count": 1,
+        "gadget_name": "None",
+        "module_power_bonus_pct": 0.0,
+    },
     "alert_banner_cfg": {
         "enabled": False,
         "position": "top-center",
@@ -261,6 +268,32 @@ def upsert_refinery_order(
                 break
         save_refinery_orders(orders)
     return item
+
+
+def update_refinery_order(
+    order_id: str,
+    station: str,
+    method: str,
+    ore_summary: str,
+    scu: float,
+    duration_minutes: float | None = None,
+    notes: str = "",
+) -> Dict[str, Any] | None:
+    """P1-5: Edit an existing refinery order in place."""
+    orders = load_refinery_orders()
+    now = time.time()
+    for o in orders:
+        if o.get("id") == order_id:
+            o["station"] = (station or o.get("station") or "CRU-L1").strip()
+            o["method"] = (method or o.get("method") or "Dinyx Solventation").strip()
+            o["ore_summary"] = (ore_summary or o.get("ore_summary") or "Ore").strip()
+            o["scu"] = round(float(scu or 0.0), 1)
+            o["notes"] = (notes or "").strip()[:120]
+            if duration_minutes is not None:
+                o["ready_at"] = now + max(0.0, float(duration_minutes)) * 60.0
+            save_refinery_orders(orders)
+            return o
+    return None
 
 
 def delete_refinery_order(order_id: str) -> List[Dict[str, Any]]:

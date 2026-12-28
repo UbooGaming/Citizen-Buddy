@@ -106,6 +106,7 @@ from .storage import (
     save_sound_clip,
     set_blueprint_owned,
     toggle_location_bookmark,
+    update_refinery_order,
     upsert_death_marker,
 )
 
@@ -138,6 +139,8 @@ log_watcher = GameLogWatcher()
 demo_sim = DemoSimulator()
 displayinfo_reader = DisplayInfoReader()
 mining_bridge = MiningOverlayBridge()
+if isinstance(settings_state.get("mining_setup"), dict):
+    mining_bridge.mining_setup.update(settings_state["mining_setup"])
 streamdeck_mgr = StreamDeckManager()
 macro_runner = MacroRunner()
 app_updater = AppUpdater()
@@ -1534,6 +1537,36 @@ async def api_keybinds_open_backups_folder() -> Dict[str, Any]:
         return {"ok": True, "path": str(keybind_mapper.backups_dir)}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+@app.put("/api/refinery/{order_id}")
+async def api_update_refinery(order_id: str, req: Dict[str, Any]) -> Dict[str, Any]:
+    updated = update_refinery_order(
+        order_id=order_id,
+        station=str(req.get("station") or ""),
+        method=str(req.get("method") or ""),
+        ore_summary=str(req.get("ore_summary") or ""),
+        scu=float(req.get("scu") or 0.0),
+        duration_minutes=float(req["duration_minutes"]) if req.get("duration_minutes") is not None else None,
+        notes=str(req.get("notes") or ""),
+    )
+    if not updated:
+        return {"ok": False, "error": "Order not found"}
+    return {"ok": True, "order": updated, "orders": load_refinery_orders()}
+
+
+@app.post("/api/mining/setup")
+async def api_mining_setup(req: Dict[str, Any]) -> Dict[str, Any]:
+    setup = {
+        "ship_preset": str((req or {}).get("ship_preset") or "Prospector")[:32],
+        "laser_name": str((req or {}).get("laser_name") or "Helix I (S1)")[:48],
+        "laser_count": max(1, min(3, int((req or {}).get("laser_count") or 1))),
+        "gadget_name": str((req or {}).get("gadget_name") or "None")[:48],
+        "module_power_bonus_pct": float((req or {}).get("module_power_bonus_pct") or 0.0),
+    }
+    mining_bridge.mining_setup = setup
+    settings_state.update(save_settings({"mining_setup": setup}))
+    return {"ok": True, "mining_setup": setup}
 
 
 @app.get("/api/locations/db")

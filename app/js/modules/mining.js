@@ -122,38 +122,44 @@ export function mountMining(container, api, bootstrap) {
             <div class="scroll-list" id="mn-ore-list" style="max-height:310px;"></div>
           </div>
 
-          <!-- Column 2: Exact 4.10.3 Scan-Mass Keypad -->
+          <!-- Column 2: Exact Scan-Mass Keypad ↔ Rock + Hold View Switcher (P1-4) -->
           <div class="panel">
-            <div class="panel-head">
-              <span class="panel-title">Scan Mass Identifier</span>
-              <span class="panel-sub">EXACT SCAN MASSES</span>
+            <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
+              <span class="panel-title">Scanner &amp; Rock Detail</span>
+              <div class="row" style="gap:4px;">
+                <button class="mini-btn active" data-mn-col2="rs" style="min-height:36px;">RS NUMBER</button>
+                <button class="mini-btn" data-mn-col2="rock" style="min-height:36px;">ROCK + HOLD</button>
+              </div>
             </div>
 
-            <div class="row">
-              <input class="input" id="mn-rs-input" type="number" placeholder="e.g. 6340 (Quant ×2), 21350 (Iron ×5)" />
-              <button class="btn" id="mn-rs-go">MATCH</button>
+            <div id="mn-col2-rs">
+              <div class="row">
+                <input class="input" id="mn-rs-input" type="number" placeholder="e.g. 6340 (Quant ×2), 21350 (Iron ×5)" />
+                <button class="btn" id="mn-rs-go">MATCH</button>
+              </div>
+
+              <div class="keypad" id="mn-keypad">
+                ${["7","8","9","4","5","6","1","2","3","CLR","0","⌫"].map((k) => `<button class="key-btn" data-key="${k}">${k}</button>`).join("")}
+              </div>
+
+              <div id="mn-rs-result" class="list-item">
+                <div class="kv-label">Match Result</div>
+                <div class="kv-val">Type a rock scan mass (e.g. 6340 = Quantainium ×2) or turn on Auto-Read OCR above.</div>
+              </div>
             </div>
 
-            <div class="keypad" id="mn-keypad">
-              ${["7","8","9","4","5","6","1","2","3","CLR","0","⌫"].map((k) => `<button class="key-btn" data-key="${k}">${k}</button>`).join("")}
-            </div>
-
-            <div id="mn-rs-result" class="list-item">
-              <div class="kv-label">Match Result</div>
-              <div class="kv-val">Type a rock scan mass (e.g. 6340 = Quantainium ×2) or turn on Auto-Read OCR above.</div>
-            </div>
-
-            <!-- T2-B: Live Rock Composition, Break Verdict & Ship Hold -->
-            <div class="list-item ship" id="mn-rock-hold-card" style="margin-top:8px; padding:8px 10px;">
+            <!-- T2-B / P1-4: Live Rock Composition, Break Verdict & Ship Hold -->
+            <div class="list-item ship hidden" id="mn-rock-hold-card" style="padding:10px 12px;">
               <div class="kv-row">
                 <span class="kv-label">ROCK + HOLD (LIVE OCR)</span>
                 <span class="badge badge-demo" id="mn-rock-verdict">WAITING FOR SCAN</span>
               </div>
-              <div class="mono muted" id="mn-rock-stats" style="font-size:0.74rem; margin-top:4px;">
+              <div class="mono muted" id="mn-rock-stats" style="font-size:0.78rem; margin-top:6px;">
                 Mass: — • Resist: — • Instability: —
               </div>
-              <div id="mn-rock-comp" style="margin-top:4px; font-size:0.76rem;"></div>
-              <div class="mono muted" id="mn-hold-bar" style="font-size:0.72rem; margin-top:4px;">Hold: —</div>
+              <div id="mn-rock-comp" style="margin-top:8px; font-size:0.8rem;"></div>
+              <div class="mono muted" id="mn-hold-bar" style="font-size:0.76rem; margin-top:8px; padding-top:6px; border-top:1px solid var(--panel-border);">Hold: —</div>
+              <div class="muted" id="mn-hold-ores" style="font-size:0.74rem; margin-top:4px;"></div>
             </div>
           </div>
 
@@ -223,9 +229,15 @@ export function mountMining(container, api, bootstrap) {
       <div id="mn-sub-tools" class="hidden">
         <div class="grid-2">
           <div class="panel">
-            <div class="panel-head">
-              <span class="panel-title">Rock Break Physics Solver</span>
-              <span class="panel-sub">LASER + GADGET</span>
+            <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
+              <span class="panel-title">Rock Break Physics Solver (Live OCR Rig)</span>
+              <select class="select" id="brk-ship-preset" style="width:140px; font-size:0.76rem;" title="Mining ship/rig preset">
+                <option value="Prospector">Prospector (1× S1)</option>
+                <option value="MOLE">ARGO MOLE (3× S2)</option>
+                <option value="Golem">Golem (1× S1)</option>
+                <option value="ROC">Greycat ROC</option>
+                <option value="Hand">FPS Hand Tool</option>
+              </select>
             </div>
 
             <div class="grid-2" style="gap:8px;">
@@ -285,7 +297,11 @@ export function mountMining(container, api, bootstrap) {
                 <input class="input" id="ref-mins" type="number" placeholder="Mins" value="180" />
               </div>
             </div>
-            <button class="btn btn-ok" id="ref-add">+ ADD REFINERY ORDER</button>
+            <input class="input" id="ref-notes" placeholder="Optional note (e.g. haul to Area18 TDD)" style="margin-top:6px;" />
+            <div class="row" style="gap:6px; margin-top:6px;">
+              <button class="btn btn-ok" id="ref-add" style="flex:1;">+ ADD REFINERY ORDER</button>
+              <button class="btn btn-sm hidden" id="ref-edit-cancel">CANCEL EDIT</button>
+            </div>
 
             <div class="scroll-list" id="ref-list" style="max-height:300px;"></div>
           </div>
@@ -629,9 +645,59 @@ export function mountMining(container, api, bootstrap) {
       <div class="kv-row"><span class="kv-label">Power Margin</span><span class="kv-val">${res.power_margin_pct >= 0 ? "+" : ""}${res.power_margin_pct}%</span></div>
     `;
   }
-  container.querySelector("#brk-calc").addEventListener("click", calcBreak);
+  // P1-4: RS NUMBER ↔ ROCK + HOLD view switcher
+  container.querySelectorAll("[data-mn-col2]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.mnCol2;
+      container.querySelectorAll("[data-mn-col2]").forEach((b) => b.classList.toggle("active", b === btn));
+      container.querySelector("#mn-col2-rs")?.classList.toggle("hidden", mode !== "rs");
+      container.querySelector("#mn-rock-hold-card")?.classList.toggle("hidden", mode !== "rock");
+    });
+  });
 
-  // Refinery Orders
+  // P1-3: Persist mining laser setup so live OCR verdicts & banners use the player's real rig
+  const savedSetup = (bootstrap.settings && bootstrap.settings.mining_setup) || {};
+  if (savedSetup.ship_preset && container.querySelector("#brk-ship-preset")) container.querySelector("#brk-ship-preset").value = savedSetup.ship_preset;
+  if (savedSetup.laser_name && container.querySelector("#brk-laser")) container.querySelector("#brk-laser").value = savedSetup.laser_name;
+  if (savedSetup.laser_count && container.querySelector("#brk-count")) container.querySelector("#brk-count").value = String(savedSetup.laser_count);
+  if (savedSetup.gadget_name && container.querySelector("#brk-gadget")) container.querySelector("#brk-gadget").value = savedSetup.gadget_name;
+  if (savedSetup.module_power_bonus_pct !== undefined && container.querySelector("#brk-mod")) container.querySelector("#brk-mod").value = String(savedSetup.module_power_bonus_pct);
+
+  const saveMiningSetup = async () => {
+    await fetch("/api/mining/setup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ship_preset: container.querySelector("#brk-ship-preset")?.value || "Prospector",
+        laser_name: container.querySelector("#brk-laser")?.value || "Helix I (S1)",
+        laser_count: parseInt(container.querySelector("#brk-count")?.value, 10) || 1,
+        gadget_name: container.querySelector("#brk-gadget")?.value || "None",
+        module_power_bonus_pct: parseFloat(container.querySelector("#brk-mod")?.value) || 0,
+      }),
+    }).catch(() => {});
+  };
+  container.querySelector("#brk-ship-preset")?.addEventListener("change", (e) => {
+    const p = e.target.value;
+    if (p === "MOLE") container.querySelector("#brk-count").value = "3";
+    else container.querySelector("#brk-count").value = "1";
+    saveMiningSetup();
+    calcBreak();
+  });
+  ["#brk-laser", "#brk-count", "#brk-gadget", "#brk-mod"].forEach((id) => {
+    container.querySelector(id)?.addEventListener("change", () => { saveMiningSetup(); calcBreak(); });
+  });
+  container.querySelector("#brk-calc").addEventListener("click", () => { saveMiningSetup(); calcBreak(); });
+
+  // P1-5: Refinery Orders (Add + Inline Edit + READY until Clear)
+  let editingOrderId = null;
+  const resetRefForm = () => {
+    editingOrderId = null;
+    const addBtn = container.querySelector("#ref-add");
+    if (addBtn) addBtn.textContent = "+ ADD REFINERY ORDER";
+    container.querySelector("#ref-edit-cancel")?.classList.add("hidden");
+  };
+  container.querySelector("#ref-edit-cancel")?.addEventListener("click", resetRefForm);
+
   container.querySelector("#ref-add").addEventListener("click", async () => {
     const body = {
       station: container.querySelector("#ref-station").value,
@@ -639,23 +705,53 @@ export function mountMining(container, api, bootstrap) {
       ore_summary: container.querySelector("#ref-ore").value,
       scu: parseFloat(container.querySelector("#ref-scu").value) || 1,
       duration_minutes: parseFloat(container.querySelector("#ref-mins").value) || 30,
+      notes: (container.querySelector("#ref-notes")?.value || "").trim(),
     };
-    await fetch("/api/refinery", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    api.toast("Refinery order timer added");
+    if (editingOrderId) {
+      await fetch(`/api/refinery/${encodeURIComponent(editingOrderId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      resetRefForm();
+      api.toast("Refinery order updated!");
+    } else {
+      await fetch("/api/refinery", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      api.toast("Refinery order timer added");
+    }
   });
 
   container.querySelector("#ref-list").addEventListener("click", async (e) => {
+    const editBtn = e.target.closest("[data-edit-order]");
+    if (editBtn) {
+      const oid = editBtn.dataset.editOrder;
+      const ord = (container._lastOrders || []).find((o) => o.id === oid);
+      if (ord) {
+        editingOrderId = oid;
+        container.querySelector("#ref-station").value = ord.station || "";
+        container.querySelector("#ref-method").value = ord.method || "";
+        container.querySelector("#ref-ore").value = ord.ore_summary || "";
+        container.querySelector("#ref-scu").value = ord.scu ?? 1;
+        const remMins = Math.max(0, Math.round((Number(ord.ready_at || 0) - Date.now() / 1000) / 60));
+        container.querySelector("#ref-mins").value = remMins;
+        if (container.querySelector("#ref-notes")) container.querySelector("#ref-notes").value = ord.notes || "";
+        const addBtn = container.querySelector("#ref-add");
+        if (addBtn) addBtn.textContent = "💾 SAVE ORDER EDIT";
+        container.querySelector("#ref-edit-cancel")?.classList.remove("hidden");
+      }
+      return;
+    }
     const btn = e.target.closest("[data-del-order]");
     if (!btn) return;
     const oid = btn.dataset.delOrder;
     const card = btn.closest(".list-item");
     if (card) card.style.display = "none";
     api.undoToast(
-      "Refinery order removed",
+      "Refinery order cleared",
       () => fetch(`/api/refinery/${encodeURIComponent(oid)}`, { method: "DELETE", keepalive: true }),
       () => { if (card) card.style.display = ""; }
     );
@@ -732,8 +828,10 @@ export function updateMining(container, state) {
   const stEl = container.querySelector("#mn-rock-stats");
   const cpEl = container.querySelector("#mn-rock-comp");
   const hdEl = container.querySelector("#mn-hold-bar");
+  const hoEl = container.querySelector("#mn-hold-ores");
   if (rvEl && rs.verdict) {
-    rvEl.textContent = rs.verdict.label || "WAITING FOR SCAN";
+    const thrTxt = rs.verdict.throttle_pct ? ` • ${rs.verdict.throttle_pct}% THR` : "";
+    rvEl.textContent = `${rs.verdict.label || "WAITING FOR SCAN"}${thrTxt}`;
     rvEl.className = `badge ${rs.verdict.tone === "ok" ? "badge-live" : rs.verdict.tone === "danger" ? "badge-off" : "badge-demo"}`;
   }
   if (stEl) {
@@ -745,13 +843,23 @@ export function updateMining(container, state) {
     const escM = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const rows = rs.composition || [];
     cpEl.innerHTML = rows.length
-      ? rows.map((r) => `<div class="kv-row"><span>${escM(r.ore)} <span class="muted">(${escM(r.quality)})</span></span><span class="mono">${Number(r.pct) || 0}% • ${Number(r.scu) || 0} SCU</span></div>`).join("")
+      ? rows.map((r) => `<div class="kv-row"><span>${escM(r.ore)} <span class="muted">(Q: ${escM(r.quality || "—")})</span></span><span class="mono">${Number(r.pct) || 0}% • ${Number(r.scu) || 0} SCU</span></div>`).join("")
       : "";
   }
   if (hdEl) {
-    hdEl.textContent = rs.hold_cap_scu
-      ? `Hold: ${rs.hold_used_scu ?? 0} / ${rs.hold_cap_scu} SCU (${Math.round(((rs.hold_used_scu || 0) / rs.hold_cap_scu) * 100)}%)`
-      : "Hold: —";
+    if (rs.hold_cap_scu) {
+      const used = Number(rs.hold_used_scu ?? 0);
+      const cap = Number(rs.hold_cap_scu);
+      const free = rs.hold_free_scu !== undefined && rs.hold_free_scu !== null ? Number(rs.hold_free_scu) : Math.max(0, cap - used);
+      hdEl.textContent = `Hold: ${used} / ${cap} SCU • Room Left: ${free.toFixed(1)} SCU (${Math.round((used / cap) * 100)}%)`;
+    } else {
+      hdEl.textContent = "Hold: —";
+    }
+  }
+  if (hoEl) {
+    const escM = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const ho = rs.hold_ores || [];
+    hoEl.textContent = ho.length ? `In Hold: ${ho.map((x) => `${x.ore} ${x.pct}%`).join(" • ")}` : "";
   }
   const chimeBtn = container.querySelector("#mn-btn-chime");
   if (chimeBtn) {
@@ -824,13 +932,19 @@ export function updateMining(container, state) {
     }
   }
 
-  // Update Refinery countdowns
+  // Update Refinery countdowns (P1-5: Edit + READY until Clear + sub-tab badge)
   const orders = state.refinery_orders || [];
+  container._lastOrders = orders;
+  const readyCnt = orders.filter((o) => Number(o.ready_at || 0) <= Date.now() / 1000).length;
+  const toolsSubBtn = container.querySelector('[data-mn-sub="tools"]');
+  if (toolsSubBtn) {
+    toolsSubBtn.textContent = readyCnt > 0 ? `BREAK SOLVER & REFINERY (${readyCnt} READY)` : "BREAK SOLVER & REFINERY";
+  }
   const countEl = container.querySelector("#ref-count");
   const listEl = container.querySelector("#ref-list");
   if (!listEl || !countEl) return;
 
-  countEl.textContent = `${orders.length} active`;
+  countEl.textContent = readyCnt > 0 ? `${orders.length} active • ${readyCnt} READY` : `${orders.length} active`;
   if (!orders.length) {
     listEl.innerHTML = `<div class="muted" style="font-size:0.8rem;">No refinery orders tracked yet. Add one above to track completion timers.</div>`;
     return;
@@ -841,14 +955,21 @@ export function updateMining(container, state) {
     .map((o) => {
       const ready = o.ready_at <= Date.now() / 1000;
       return `
-        <div class="list-item ${ready ? "contract" : ""}">
+        <div class="list-item ${ready ? "contract" : ""}" style="${ready ? "border-color:var(--ok); background:rgba(57,217,138,0.08);" : ""}">
           <div class="kv-row">
-            <strong>${escRef(o.station)} • ${Number(o.scu) || 0} SCU</strong>
-            <button class="btn btn-sm btn-danger" data-del-order="${escRef(o.id)}">✕</button>
+            <div>
+              <strong>${escRef(o.station)} • ${Number(o.scu) || 0} SCU</strong>
+              ${ready ? `<span class="badge badge-live" style="margin-left:6px;">✓ READY</span>` : ""}
+            </div>
+            <div class="row" style="gap:4px;">
+              <button class="mini-btn" data-edit-order="${escRef(o.id)}" title="Edit order">✎</button>
+              <button class="btn btn-sm ${ready ? "btn-ok" : "btn-danger"}" data-del-order="${escRef(o.id)}">${ready ? "CLEAR" : "✕"}</button>
+            </div>
           </div>
           <div class="muted" style="font-size:0.75rem;">${escRef(o.ore_summary)} (${escRef(o.method)})</div>
+          ${o.notes ? `<div class="muted" style="font-size:0.72rem; margin-top:2px;">📝 ${escRef(o.notes)}</div>` : ""}
           <div class="mono" style="margin-top:4px; color:${ready ? "var(--ok)" : "var(--accent)"}; font-weight:700;">
-            ${fmtCountdown(o.ready_at)}
+            ${ready ? "READY TO COLLECT" : fmtCountdown(o.ready_at)}
           </div>
         </div>
       `;

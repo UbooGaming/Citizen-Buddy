@@ -168,28 +168,39 @@ def _is_sc_foreground() -> bool:
         return False
 
 
-def _verdict_label(mass: float, res_pct: float, instab: float) -> Dict[str, Any]:
-    """Map rock break calculation to clear pilot verdicts (T2-B)."""
+def _verdict_label(mass: float, res_pct: float, instab: float, mining_setup: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Map rock break calculation using the player's real laser setup (P1-3)."""
     if mass <= 0:
-        return {"code": "UNKNOWN", "label": "WAITING FOR SCAN", "tone": "demo"}
-    calc = calculate_rock_break(mass=mass, resistance_pct=res_pct, instability=instab, laser_name="Helix I (S1)")
+        return {"code": "UNKNOWN", "label": "WAITING FOR SCAN", "tone": "demo", "throttle_pct": 0}
+    ms = mining_setup or {}
+    calc = calculate_rock_break(
+        mass=mass,
+        resistance_pct=res_pct,
+        instability=instab,
+        laser_name=str(ms.get("laser_name") or "Helix I (S1)"),
+        laser_count=int(ms.get("laser_count") or 1),
+        gadget_name=str(ms.get("gadget_name") or "None"),
+        module_power_bonus_pct=float(ms.get("module_power_bonus_pct") or 0.0),
+    )
     ratio = float(calc.get("power_ratio") or 0.0)
+    thr = int(round(float(calc.get("recommended_throttle_pct") or 0)))
     if instab >= 45.0 and ratio >= 0.75:
-        return {"code": "SHORT_BURSTS", "label": "SHORT BURSTS", "tone": "warn", "detail": f"High instability ({instab:.1f}) — feather laser"}
+        return {"code": "SHORT_BURSTS", "label": "SHORT BURSTS", "tone": "warn", "throttle_pct": thr, "detail": f"Start {thr}% throttle • High instability ({instab:.1f})"}
     v = str(calc.get("verdict") or "CAN BREAK").upper()
     code = v.replace(" ", "_").replace("'", "")
-    return {"code": code, "label": v, "tone": calc.get("tone", "ok"), "detail": calc.get("advice", "")}
+    return {"code": code, "label": v, "tone": calc.get("tone", "ok"), "throttle_pct": thr, "detail": f"Start {thr}% throttle • {calc.get('advice', '')}"}
 
 
 _COMP_ROW_RE = re.compile(
-    r"\b(Quantainium|Quantanium|Bexalite|Taranite|Gold|Laranite|Agricium|Beryl|Borase|Hephaestanite|Titanium|Tungsten|Copper|Corundum|Quartz|Iron|Stileron|Riccite|Savrilium|Lindinium|Ouratite|Inert)\b[^\n]{0,28}?(\d{1,3}(?:\.\d)?)\s*%",
+    r"\b(Quantainium|Quantanium|Bexalite|Taranite|Gold|Laranite|Agricium|Beryl|Borase|Hephaestanite|Titanium|Tungsten|Copper|Corundum|Quartz|Iron|Stileron|Riccite|Savrilium|Lindinium|Ouratite|Inert)\b([^\n]{0,42}?(\d{1,3}(?:\.\d)?)\s*%([^\n]{0,24}))",
     re.IGNORECASE,
 )
+_QUALITY_RE = re.compile(r"(?:QUAL(?:ITY)?|Q)\s*[:\-]?\s*(\d{2,4})", re.IGNORECASE)
 _REF_TIMER_RE = re.compile(r"\b(\d{1,2})\s*[:hH]\s*(\d{2})(?:\s*[:mM]\s*(\d{2}))?\b")
 
 
-def parse_scan_panel_text(raw_text: str) -> Dict[str, Any]:
-    """Parse Star Citizen mining SCAN RESULTS + Ship Hold text (T2-B)."""
+def parse_scan_panel_text(raw_text: str, mining_setup: Optional[Dict[str, Any]] = None, hold_text: str = "") -> Dict[str, Any]:
+    """Parse Star Citizen mining SCAN RESULTS + Ship Hold text (T2-B / P1-3 / P1-4)."""
     txt = raw_text or ""
     mass = 0.0
     res_pct = 0.0
@@ -214,25 +225,43 @@ def parse_scan_panel_text(raw_text: str) -> Dict[str, Any]:
         if ore.lower() in seen:
             continue
         seen.add(ore.lower())
-        pct = float(m.group(2))
+        pct = float(m.group(3))
+        row_tail = (m.group(2) or "") + " " + (m.group(4) or "")
+        qm = _QUALITY_RE.search(row_tail)
+        # P1-4: Never guess quality from percentage — show "—" unless actually read
+        quality = qm.group(1) if qm else "—"
         est_scu = round((mass * (pct / 100.0)) / 50.0, 2) if mass > 0 else 0.0
-        comp.append({"ore": ore, "pct": pct, "quality": "High" if pct >= 25 else ("Med" if pct >= 10 else "Low"), "scu": est_scu})
+        comp.append({"ore": ore, "pct": pct, "quality": quality, "scu": est_scu})
 
+    hold_src = hold_text or txt
     hold_used = None
     hold_cap = None
-    m_hold = re.search(r"(?:CARGO|HOLD|ORE)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*SCU", txt, re.IGNORECASE)
+    hold_free = None
+    m_hold = re.search(r"(?:CARGO|HOLD|ORE)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*SCU", hold_src, re.IGNORECASE)
     if m_hold:
-        hold_used = float(m_hold.group(1))
-        hold_cap = float(m_hold.group(2))
+        hold_used = round(float(m_hold.group(1)), 2)
+        hold_cap = round(float(m_hold.group(2)), 2)
+        hold_free = round(max(0.0, hold_cap - hold_used), 2)
+
+    hold_ores: List[Dict[str, Any]] = []
+    if hold_text:
+        h_seen = set()
+        for hm in _COMP_ROW_RE.finditer(hold_text):
+            hore = hm.group(1).title()
+            if hore.lower() not in h_seen:
+                h_seen.add(hore.lower())
+                hold_ores.append({"ore": hore, "pct": float(hm.group(3))})
 
     return {
         "mass": round(mass, 1),
         "resistance": round(res_pct, 1),
         "instability": round(instab, 1),
         "composition": comp[:8],
-        "verdict": _verdict_label(mass, res_pct, instab),
+        "verdict": _verdict_label(mass, res_pct, instab, mining_setup=mining_setup),
         "hold_used_scu": hold_used,
         "hold_cap_scu": hold_cap,
+        "hold_free_scu": hold_free,
+        "hold_ores": hold_ores[:6],
         "ts": time.time(),
     }
 
@@ -297,6 +326,13 @@ class MiningOverlayBridge:
         }
         self.refinery_ocr_status: str = "OFF"
         self.current_context_mode: str = "flight"
+        self.mining_setup: Dict[str, Any] = {
+            "ship_preset": "Prospector",
+            "laser_name": "Helix I (S1)",
+            "laser_count": 1,
+            "gadget_name": "None",
+            "module_power_bonus_pct": 0.0,
+        }
         self.on_mining_verdict = None  # Optional callback(rock_scan_dict) for T2-D banners
         self._last_verdict_sig: str = ""
         self._last_panel_ocr_ts: float = 0.0
@@ -535,7 +571,7 @@ class MiningOverlayBridge:
                     regions = cfg.get("ocrRegions") or {}
                     scan_txt = self._ocr_region_text(mon, regions.get("scan_panel", [0.64, 0.22, 0.34, 0.52]))
                     hold_txt = self._ocr_region_text(mon, regions.get("hold_panel", [0.02, 0.62, 0.28, 0.32]))
-                    parsed = parse_scan_panel_text(f"{scan_txt}\n{hold_txt}")
+                    parsed = parse_scan_panel_text(scan_txt, mining_setup=self.mining_setup, hold_text=hold_txt)
                     if parsed.get("mass", 0) > 0 or parsed.get("composition") or parsed.get("hold_cap_scu"):
                         with self._lock:
                             self.rock_scan = parsed
