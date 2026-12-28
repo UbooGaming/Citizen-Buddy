@@ -31,7 +31,7 @@ ACTOR_DEAD_410_RE = re.compile(
     re.IGNORECASE,
 )
 SPAWN_RE = re.compile(r"<Spawn Flow>.*?player '([^']+)'", re.IGNORECASE)
-MISSION_RE = re.compile(r"(?:Mission|Contract)\s+(?:Accepted|Completed|Failed|Updated|Shared)[^\r\n]{0,120}", re.IGNORECASE)
+MISSION_RE = re.compile(r"(?:Mission|Contract)\s+(Accepted|Completed|Failed|Abandoned|Updated|Shared)([^\r\n]{0,120})", re.IGNORECASE)
 BLUEPRINT_AWARD_RE = re.compile(
     r"(?:Blueprint|Recipe)\s+(?:Awarded|Unlocked|Granted|Learned|Received)[:\s'\"]+([A-Za-z0-9_\-\s]{3,64})",
     re.IGNORECASE,
@@ -330,8 +330,19 @@ class GameLogWatcher:
         if "Mission" in line or "Contract" in line:
             mm = MISSION_RE.search(line)
             if mm:
+                status_word = mm.group(1).strip().upper()
+                tail = mm.group(2).strip(" :-\"'")
                 text = mm.group(0).strip()
                 self._push_event("contract", text[:72], text, ts_short)
+                if status_word in ("ACCEPTED", "COMPLETED", "FAILED", "ABANDONED"):
+                    pay_m = re.search(r"(\d[\d,]*\s*aUEC)", tail, re.IGNORECASE)
+                    self.contracts.insert(0, {
+                        "title": tail[:90] or text[:90],
+                        "status": status_word,
+                        "payout": pay_m.group(1) if pay_m else "",
+                        "time": ts_short,
+                    })
+                    self.contracts = self.contracts[:80]
                 return
 
         if "RequestLocationInventory" in line:
@@ -379,4 +390,5 @@ class GameLogWatcher:
             "kill_feed": list(self.kill_feed)[:60],
             "events": list(self.events)[:80],
             "awarded_blueprints": list(self.awarded_blueprints),
+            "contract_events": list(self.contracts)[:40],
         }

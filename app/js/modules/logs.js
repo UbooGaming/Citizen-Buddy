@@ -79,7 +79,7 @@ export function mountLogs(container, api) {
         <div class="scroll-list" id="lg-events" style="max-height:400px;"></div>
       </div>
 
-      <!-- Column 3: Active Contracts -->
+      <!-- Column 3: Active Contracts & Persistent Contract History (P1-7) -->
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">Active Contracts</span>
@@ -88,7 +88,13 @@ export function mountLogs(container, api) {
             <span class="panel-sub" id="ct-count">0 active</span>
           </div>
         </div>
-        <div class="scroll-list" id="ct-list" style="max-height:510px;"></div>
+        <div class="scroll-list" id="ct-list" style="max-height:290px;"></div>
+
+        <div class="panel-head" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--panel-border);">
+          <span class="panel-title" style="font-size:0.78rem;">Contract History (Persisted)</span>
+          <span class="panel-sub" id="ct-hist-count">0 logged</span>
+        </div>
+        <div class="scroll-list" id="ct-hist-list" style="max-height:185px;"></div>
       </div>
     </div>
   `;
@@ -269,15 +275,24 @@ export function updateLogs(container, state) {
                 ? c.steps
                 : (c.objectives || []).map((t) => ({ text: t, done: false }));
               const titleLow = `${c.title || ""} ${c.giver || ""} ${c.issuer || ""}`.toLowerCase();
-              const matchedRule = rewardRules.find((r) => r.match && titleLow.includes(String(r.match).toLowerCase()));
+              const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+              // P1-7: Whole-word / token matching so "Alert" never matches "ert"
+              const matchedRule = rewardRules.find((r) => r.match && new RegExp(`(?<![a-z0-9])${escRe(String(r.match).toLowerCase())}(?![a-z0-9])`).test(titleLow));
               const rewardHtml = matchedRule
                 ? `<div class="row" style="gap:5px; flex-wrap:wrap; margin:5px 0;">
                      ${matchedRule.rep_gain ? `<span class="badge badge-demo">🎖 REP +${Number(matchedRule.rep_gain)}</span>` : ""}
                      ${matchedRule.blueprint_possible ? `<span class="badge badge-live">🧬 BLUEPRINT POSSIBLE</span>` : ""}
-                     ${(matchedRule.reward_blueprints || [])
-                       .map((bid) => `<button class="mini-btn" data-open-bp="${escHtml(bid)}" style="font-size:0.72rem;">🧬 ${escHtml(bpById[bid] ? bpById[bid].name : bid)}</button>`)
-                       .join("")}
-                   </div>`
+                   </div>
+                   ${(matchedRule.reward_blueprints || []).length
+                     ? `<details style="margin:4px 0 6px;">
+                          <summary class="muted" style="cursor:pointer; font-size:0.74rem; font-weight:700;">▸ POSSIBLE REWARDS (${matchedRule.reward_blueprints.length})</summary>
+                          <div class="row" style="gap:5px; flex-wrap:wrap; margin-top:5px;">
+                            ${matchedRule.reward_blueprints
+                              .map((bid) => `<button class="mini-btn" data-open-bp="${escHtml(bid)}" style="font-size:0.74rem;">🧬 ${escHtml(bpById[bid] ? bpById[bid].name : bid)}</button>`)
+                              .join("")}
+                          </div>
+                        </details>`
+                     : ""}`
                 : "";
               const cKey = escHtml(c.id || c.title || "");
               return `
@@ -303,6 +318,33 @@ export function updateLogs(container, state) {
             })
             .join("")
         : `<div class="muted" style="font-size:0.82rem;">No active contracts tracked yet.</div>`;
+    }
+  }
+
+  // P1-7: Persistent local Contract History (survives restarts)
+  const hist = state.contract_history || [];
+  const hSig = `${hist.length}:${hist[0] ? hist[0].id : ""}`;
+  if (container._lastHistSig !== hSig) {
+    container._lastHistSig = hSig;
+    setText("ct-hist-count", `${hist.length} logged`);
+    const hEl = container.querySelector("#ct-hist-list");
+    if (hEl) {
+      hEl.innerHTML = hist.length
+        ? hist
+            .map((h) => {
+              const cls = h.status === "COMPLETED" ? "contract" : (h.status === "FAILED" || h.status === "ABANDONED") ? "combat" : "ship";
+              return `
+                <div class="list-item ${cls}" style="padding:6px 8px;">
+                  <div class="kv-row" style="gap:6px;">
+                    <span class="badge ${h.status === "COMPLETED" ? "badge-live" : h.status === "ACCEPTED" ? "badge-demo" : "badge-off"}" style="font-size:0.62rem;">${escHtml(h.status)}</span>
+                    <span class="mono muted" style="font-size:0.7rem;">${escHtml(h.time)}${h.payout ? ` • ${escHtml(h.payout)}` : ""}</span>
+                  </div>
+                  <div style="font-size:0.78rem; margin-top:2px;">${escHtml(h.title)}</div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="muted" style="font-size:0.78rem;">Accepted, completed, and abandoned contracts from Game.log are saved here automatically.</div>`;
     }
   }
 }

@@ -766,6 +766,18 @@ export function mountMining(container, api, bootstrap) {
   container._localState = localState;
   container._renderPlaces = renderPlaces;
   container._renderOreListAndTags = renderOreListAndTags;
+  container._selectSpawnOre = (oreName) => {
+    const low = String(oreName || "").toLowerCase();
+    // Switch to scanner subtab where "Where It Spawns" lives
+    container.querySelector('[data-mn-sub="scanner"]')?.click();
+    const sel = container.querySelector("#mn-find-ore");
+    if (!sel || !low) return;
+    const opt = Array.from(sel.options).find((o) => o.textContent.toLowerCase().includes(low) || o.value.toLowerCase().includes(low));
+    if (opt) {
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event("change"));
+    }
+  };
 }
 
 export function updateMining(container, state) {

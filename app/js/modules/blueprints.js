@@ -21,6 +21,8 @@ let typeFilter = "ALL";
 let chipOpenToMe = false;
 let chipHideOwned = false;
 let chipMyBps = false;
+let chipNoMissionToo = true;
+let factionFilter = "";
 let focusBpId = "";
 
 async function persistUser(patch, api) {
@@ -97,10 +99,7 @@ function render(container, api) {
 
   const q = searchQ.trim().toLowerCase();
   const filtered = (db.blueprints || []).filter((bp) => {
-    if (typeFilter !== "ALL" && bp.type !== typeFilter) return false;
-    if (chipOpenToMe && !isOpenToMe(bp)) return false;
-    if (chipHideOwned && ownedSet.has(bp.id)) return false;
-    if (chipMyBps && !ownedSet.has(bp.id)) return false;
+    // P1-6: Search ignores chip filters (so typing any blueprint name always finds it!)
     if (q) {
       const hay = [
         bp.name,
@@ -111,8 +110,14 @@ function render(container, api) {
         ...(bp.missions || []),
         ...(bp.materials || []).map((m) => m.name),
       ].join(" ").toLowerCase();
-      if (!hay.includes(q)) return false;
+      return hay.includes(q);
     }
+    if (typeFilter !== "ALL" && bp.type !== typeFilter) return false;
+    if (factionFilter && (!bp.faction_req || bp.faction_req.faction !== factionFilter)) return false;
+    if (!chipNoMissionToo && !(bp.missions && bp.missions.length)) return false;
+    if (chipOpenToMe && !isOpenToMe(bp)) return false;
+    if (chipHideOwned && ownedSet.has(bp.id)) return false;
+    if (chipMyBps && !ownedSet.has(bp.id)) return false;
     return true;
   });
 
@@ -127,6 +132,8 @@ function render(container, api) {
           <button class="btn btn-sm ${chipOpenToMe ? "btn-ok" : ""}" id="bp-chip-open" style="min-height:48px;">✓ OPEN TO ME</button>
           <button class="btn btn-sm ${chipHideOwned ? "btn-ok" : ""}" id="bp-chip-hide-owned" style="min-height:48px;">HIDE WHAT I HAVE</button>
           <button class="btn btn-sm ${chipMyBps ? "btn-ok" : ""}" id="bp-chip-my" style="min-height:48px;">★ MY BLUEPRINTS (${ownedSet.size})</button>
+          <button class="btn btn-sm ${chipNoMissionToo ? "btn-ok" : ""}" id="bp-chip-nomiss" style="min-height:48px;">NO MISSION TOO</button>
+          ${factionFilter ? `<button class="btn btn-sm btn-warn" id="bp-clear-fac" style="min-height:48px;">✕ Faction: ${esc(factionsById[factionFilter]?.name || factionFilter)}</button>` : ""}
         </div>
         <div class="row" style="gap:6px; flex-wrap:wrap; margin-top:8px;">
           ${types.map((t) => `<button class="mini-btn ${typeFilter === t ? "active" : ""}" data-bp-type="${esc(t)}">${esc(t)}</button>`).join("")}
@@ -196,9 +203,12 @@ function render(container, api) {
                                  .map((m) => {
                                    const done = gath.has(m.name);
                                    return `
-                                     <button class="btn btn-sm ${done ? "btn-ok" : ""}" data-bp-mat-id="${esc(bp.id)}" data-bp-mat-name="${esc(m.name)}" style="min-height:42px; opacity:${done ? 0.72 : 1}; text-decoration:${done ? "line-through" : "none"};">
-                                       ${done ? "✓" : "☐"} ${esc(m.name)} ×${m.qty}${m.minable ? " ⛏" : ""}
-                                     </button>
+                                     <div class="row" style="gap:3px; align-items:center;">
+                                       <button class="btn btn-sm ${done ? "btn-ok" : ""}" data-bp-mat-id="${esc(bp.id)}" data-bp-mat-name="${esc(m.name)}" style="min-height:44px; opacity:${done ? 0.72 : 1}; text-decoration:${done ? "line-through" : "none"};">
+                                         ${done ? "✓" : "☐"} ${esc(m.name)} ×${m.qty}
+                                       </button>
+                                       ${m.minable ? `<button class="mini-btn" data-bp-mine-ore="${esc(m.name)}" style="min-height:44px; min-width:44px;" title="Open Mining → Where ${esc(m.name)} Spawns">⛏</button>` : ""}
+                                     </div>
                                    `;
                                  })
                                  .join("")}
@@ -214,11 +224,40 @@ function render(container, api) {
       </div>
     `;
   } else if (viewMode === "hunting") {
+    const bpById = Object.fromEntries((db.blueprints || []).map((b) => [b.id, b]));
+    const wkById = Object.fromEntries((db.wikelo_trades || []).map((w) => [w.id, w]));
+    const huntedItems = (user.hunting || []).map((id) => bpById[id] || wkById[id]).filter(Boolean);
     bodyHtml = `
+      <div class="panel" style="margin-bottom:10px;">
+        <div class="panel-head">
+          <span class="panel-title">🎯 HUNTED BLUEPRINTS &amp; TRADES (${huntedItems.length})</span>
+          <button class="btn btn-sm" id="bp-open-mining">⛏ OPEN MINING SPAWNS</button>
+        </div>
+        ${
+          huntedItems.length
+            ? `<div class="col" style="gap:6px;">
+                ${huntedItems
+                  .map((it, idx) => `
+                  <div class="list-item contract" style="padding:8px 10px;">
+                    <div class="kv-row" style="align-items:center; gap:8px;">
+                      <strong>${esc(it.name || it.receive || it.id)}</strong>
+                      <div class="row" style="gap:4px;">
+                        <button class="mini-btn" data-hunt-move="${idx}" data-hunt-dir="-1" style="min-height:44px; min-width:44px;" ${idx === 0 ? "disabled" : ""} title="Move up">▲</button>
+                        <button class="mini-btn" data-hunt-move="${idx}" data-hunt-dir="1" style="min-height:44px; min-width:44px;" ${idx === huntedItems.length - 1 ? "disabled" : ""} title="Move down">▼</button>
+                        <button class="mini-btn" data-bp-hunt="${esc(it.id)}" style="min-height:44px;" title="Remove from hunting">✕</button>
+                      </div>
+                    </div>
+                  </div>`)
+                  .join("")}
+              </div>`
+            : `<div class="muted" style="font-size:0.84rem;">No blueprints hunted yet — click <strong>+ HUNT</strong> on any blueprint or Wikelo trade!</div>`
+        }
+      </div>
+
       <div class="panel">
         <div class="panel-head">
-          <span class="panel-title">🎯 HUNTING SHOPPING LIST (${huntingSet.size} BLUEPRINTS)</span>
-          <button class="btn btn-sm" id="bp-open-mining">⛏ OPEN MINING SPAWNS</button>
+          <span class="panel-title">⛏ TOTAL REMAINING MATERIALS TO GATHER</span>
+          <span class="panel-sub">${huntTotals.length} MATERIALS</span>
         </div>
         <p class="muted" style="font-size:0.8rem; margin-bottom:10px;">
           Every minable material remaining on your Hunting list also appears as a clickable <strong>🎯 TARGETS</strong> chip at the top of <strong>MINING → Where It Spawns</strong>.
@@ -235,11 +274,12 @@ function render(container, api) {
                       <span class="badge badge-live">×${m.qty} NEEDED</span>
                     </div>
                     <div class="muted" style="font-size:0.72rem; margin-top:4px;">For: ${esc(m.bps.join(", "))}</div>
+                    ${m.minable ? `<button class="mini-btn" data-bp-mine-ore="${esc(m.name)}" style="margin-top:6px; min-height:44px;">⛏ FIND SPAWNS</button>` : ""}
                   </div>`
                   )
                   .join("")}
               </div>`
-            : `<div class="muted" style="font-size:0.84rem;">No remaining materials! Click <strong>+ HUNT</strong> on any blueprint in the Catalog to build your shopping list.</div>`
+            : `<div class="muted" style="font-size:0.84rem;">All hunted blueprint materials are gathered!</div>`
         }
       </div>
     `;
@@ -248,7 +288,7 @@ function render(container, api) {
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">🎖 FACTION REPUTATION RANKS</span>
-          <span class="panel-sub">POWERS "OPEN TO ME" FILTER</span>
+          <span class="panel-sub">TAP FACTION TO FILTER CATALOG</span>
         </div>
         <div class="grid-2" style="gap:10px;">
           ${(db.factions || [])
@@ -257,10 +297,10 @@ function render(container, api) {
               return `
                 <div class="list-item contract" style="padding:10px 12px;">
                   <div class="kv-row" style="align-items:center;">
-                    <div>
-                      <strong>${esc(f.name)}</strong>
+                    <button class="mini-btn" data-rep-filter="${esc(f.id)}" style="text-align:left; background:transparent; border:none; padding:4px 0; min-height:44px;">
+                      <strong style="color:var(--accent);">${esc(f.name)} ▸</strong>
                       <div class="muted mono" style="font-size:0.74rem;">Rank ${rank} / ${f.max_rank || 5}</div>
-                    </div>
+                    </button>
                     <div class="row" style="gap:6px;">
                       <button class="btn btn-sm" data-rep-fac="${esc(f.id)}" data-rep-delta="-1" style="min-width:48px; min-height:48px; font-size:1.1rem;">−</button>
                       <button class="btn btn-sm btn-ok" data-rep-fac="${esc(f.id)}" data-rep-delta="1" style="min-width:48px; min-height:48px; font-size:1.1rem;">+</button>
@@ -278,20 +318,36 @@ function render(container, api) {
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">👽 WIKELO EMPORIUM TRADES</span>
-          <span class="panel-sub">STANTON COLLECTOR KIOSKS</span>
+          <span class="panel-sub">CHECKLIST &amp; HUNTING ENABLED</span>
         </div>
         <div class="col" style="gap:8px;">
           ${(db.wikelo_trades || [])
-            .map(
-              (w) => `
+            .map((w) => {
+              const hunting = huntingSet.has(w.id);
+              const gath = new Set((user.gathered && user.gathered[w.id]) || []);
+              const parts = String(w.give || "").split("+").map((p) => p.trim()).filter(Boolean);
+              return `
               <div class="list-item ship" style="padding:10px 12px;">
-                <div class="kv-row">
-                  <strong style="color:var(--accent);">${esc(w.give)} → ${esc(w.receive)}</strong>
-                  <span class="badge badge-demo">${esc(w.location)}</span>
+                <div class="kv-row" style="align-items:center; gap:8px;">
+                  <div>
+                    <strong style="color:var(--accent);">${esc(w.give)} → ${esc(w.receive)}</strong>
+                    <div class="muted" style="font-size:0.74rem;">${esc(w.location)}</div>
+                  </div>
+                  <button class="btn btn-sm ${hunting ? "btn-warn" : ""}" data-bp-hunt="${esc(w.id)}" style="min-height:44px;">
+                    ${hunting ? "🎯 HUNTING" : "+ HUNT"}
+                  </button>
                 </div>
-                ${w.notes ? `<div class="muted" style="font-size:0.78rem; margin-top:4px;">${esc(w.notes)}</div>` : ""}
-              </div>`
-            )
+                <div class="row" style="gap:6px; flex-wrap:wrap; margin-top:8px;">
+                  ${parts
+                    .map((p) => {
+                      const done = gath.has(p);
+                      return `<button class="btn btn-sm ${done ? "btn-ok" : ""}" data-bp-mat-id="${esc(w.id)}" data-bp-mat-name="${esc(p)}" style="min-height:44px; opacity:${done ? 0.72 : 1}; text-decoration:${done ? "line-through" : "none"};">${done ? "✓" : "☐"} ${esc(p)}</button>`;
+                    })
+                    .join("")}
+                </div>
+                ${w.notes ? `<div class="muted" style="font-size:0.78rem; margin-top:6px;">${esc(w.notes)}</div>` : ""}
+              </div>`;
+            })
             .join("")}
         </div>
       </div>
@@ -343,8 +399,33 @@ function render(container, api) {
   container.querySelector("#bp-chip-open")?.addEventListener("click", () => { chipOpenToMe = !chipOpenToMe; render(container, api); });
   container.querySelector("#bp-chip-hide-owned")?.addEventListener("click", () => { chipHideOwned = !chipHideOwned; render(container, api); });
   container.querySelector("#bp-chip-my")?.addEventListener("click", () => { chipMyBps = !chipMyBps; render(container, api); });
+  container.querySelector("#bp-chip-nomiss")?.addEventListener("click", () => { chipNoMissionToo = !chipNoMissionToo; render(container, api); });
+  container.querySelector("#bp-clear-fac")?.addEventListener("click", () => { factionFilter = ""; render(container, api); });
   container.querySelectorAll("[data-bp-type]").forEach((b) => {
     b.addEventListener("click", () => { typeFilter = b.dataset.bpType; render(container, api); });
+  });
+  container.querySelectorAll("[data-bp-mine-ore]").forEach((b) => {
+    b.addEventListener("click", () => api?.openMiningOre?.(b.dataset.bpMineOre));
+  });
+  container.querySelectorAll("[data-rep-filter]").forEach((b) => {
+    b.addEventListener("click", () => {
+      factionFilter = b.dataset.repFilter;
+      viewMode = "catalog";
+      searchQ = "";
+      render(container, api);
+    });
+  });
+  container.querySelectorAll("[data-hunt-move]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      const idx = Number(b.dataset.huntMove);
+      const dir = Number(b.dataset.huntDir);
+      const arr = [...(user.hunting || [])];
+      const next = idx + dir;
+      if (next < 0 || next >= arr.length) return;
+      [arr[idx], arr[next]] = [arr[next], arr[idx]];
+      await persistUser({ hunting: arr }, api);
+      render(container, api);
+    });
   });
 
   container.querySelectorAll("[data-bp-own]").forEach((b) => {

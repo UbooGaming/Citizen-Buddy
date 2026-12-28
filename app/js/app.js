@@ -316,6 +316,10 @@ const api = {
     setActiveTab("blueprints");
     panes.blueprints._focusBlueprint?.(bpId);
   },
+  openMiningOre: (oreName) => {
+    setActiveTab("mining");
+    panes.mining._selectSpawnOre?.(oreName);
+  },
   triggerAction,
   runVoiceClientCmd,
   updateSettings: updateSettingsRemote,

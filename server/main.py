@@ -73,6 +73,7 @@ from .storage import (
     SOUNDS_DIR,
     activate_profile,
     add_cargo_run,
+    add_contract_history_entry,
     add_custom_button,
     add_emote,
     add_refinery_order,
@@ -88,6 +89,7 @@ from .storage import (
     load_blueprints_db,
     load_blueprints_user,
     load_cargo_runs,
+    load_contract_history,
     load_contract_rewards_db,
     load_custom_buttons,
     load_emotes,
@@ -396,6 +398,7 @@ def build_state_payload() -> Dict[str, Any]:
         "refinery_orders": load_refinery_orders(),
         "blueprints_user": load_blueprints_user(),
         "contract_rewards": load_contract_rewards_db().get("contracts", []),
+        "contract_history": load_contract_history()[:40],
         "alert_banner": alert_overlay.snapshot(),
         "server_time": time.time(),
     }
@@ -409,6 +412,7 @@ _last_known_xyz: Dict[str, Any] = {}
 _last_death_saved_ts: float = 0.0
 _last_log_deaths: int = -1
 _last_awarded_bp_count: int = 0
+_last_contract_ev_sig: str = ""
 _notified_refinery_banners: set[str] = set()
 _refinery_banner_seeded: bool = False
 
@@ -473,6 +477,22 @@ def _track_death_and_xyz(telem: Dict[str, Any], log_snap: Dict[str, Any], srv_me
                 if bid and bid not in owned_set and (rn == norm_fn(bid) or rn == norm_fn(bp.get("name", ""))):
                     set_blueprint_owned(bid, True)
                     owned_set.add(bid)
+
+    # P1-7: Persist newly detected Game.log contract history events
+    global _last_contract_ev_sig
+    c_evs = log_snap.get("contract_events") or []
+    if c_evs:
+        top = c_evs[0]
+        sig = f"{top.get('time')}:{top.get('status')}:{top.get('title')}"
+        if sig != _last_contract_ev_sig:
+            if _last_contract_ev_sig:
+                add_contract_history_entry(
+                    title=str(top.get("title") or "Contract"),
+                    status=str(top.get("status") or "UPDATED"),
+                    payout=str(top.get("payout") or ""),
+                    ts_str=str(top.get("time") or ""),
+                )
+            _last_contract_ev_sig = sig
 
 
 def _resolve_activity_context(telem: Dict[str, Any]) -> str:

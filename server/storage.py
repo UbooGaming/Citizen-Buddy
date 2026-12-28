@@ -680,6 +680,7 @@ def delete_sound_clip(sound_id: str) -> List[Dict[str, Any]]:
 
 BLUEPRINTS_USER_FILE = DATA_DIR / "blueprints_user.json"
 LOC_BOOKMARKS_FILE = DATA_DIR / "location_bookmarks.json"
+CONTRACT_HISTORY_FILE = DATA_DIR / "contract_history.json"
 SERVER_DATA_DIR = Path(__file__).resolve().parent / "data"
 BLUEPRINTS_DB_FILE = SERVER_DATA_DIR / "blueprints.json"
 CONTRACT_REWARDS_DB_FILE = SERVER_DATA_DIR / "contract_rewards.json"
@@ -789,3 +790,35 @@ def toggle_location_bookmark(loc_id: str) -> List[str]:
         cur.append(loc_id)
     LOC_BOOKMARKS_FILE.write_text(json.dumps(cur, indent=2), encoding="utf-8")
     return cur
+
+
+# --- Persistent Local Contract History (P1-7) ---
+
+def load_contract_history() -> List[Dict[str, Any]]:
+    if not CONTRACT_HISTORY_FILE.exists():
+        return []
+    try:
+        data = json.loads(CONTRACT_HISTORY_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def add_contract_history_entry(title: str, status: str, payout: str = "", ts_str: str = "") -> List[Dict[str, Any]]:
+    hist = load_contract_history()
+    clean_t = (title or "Contract").strip()[:100]
+    clean_s = (status or "UPDATED").strip().upper()[:20]
+    # Deduplicate consecutive identical entries within 15s
+    now = int(time.time())
+    if hist and hist[0].get("title") == clean_t and hist[0].get("status") == clean_s and (now - int(hist[0].get("ts") or 0)) < 15:
+        return hist
+    hist.insert(0, {
+        "id": f"ch_{str(uuid.uuid4())[:8]}",
+        "title": clean_t,
+        "status": clean_s,
+        "payout": (payout or "").strip()[:32],
+        "time": ts_str or time.strftime("%H:%M:%S"),
+        "ts": now,
+    })
+    CONTRACT_HISTORY_FILE.write_text(json.dumps(hist[:120], indent=2), encoding="utf-8")
+    return hist[:120]
