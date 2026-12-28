@@ -135,7 +135,7 @@ function render(container, api) {
           <button class="btn btn-sm ${chipNoMissionToo ? "btn-ok" : ""}" id="bp-chip-nomiss" style="min-height:48px;">NO MISSION TOO</button>
           ${factionFilter ? `<button class="btn btn-sm btn-warn" id="bp-clear-fac" style="min-height:48px;">✕ Faction: ${esc(factionsById[factionFilter]?.name || factionFilter)}</button>` : ""}
         </div>
-        <div class="row" style="gap:6px; flex-wrap:wrap; margin-top:8px;">
+        <div class="chip-bar" style="margin-top:8px;">
           ${types.map((t) => `<button class="mini-btn ${typeFilter === t ? "active" : ""}" data-bp-type="${esc(t)}">${esc(t)}</button>`).join("")}
         </div>
       </div>
@@ -153,7 +153,7 @@ function render(container, api) {
                 const reqOk = !req || myRank >= req.rank;
                 const mats = bp.materials || [];
                 return `
-                  <div class="panel" style="padding:12px; ${bp.id === focusBpId ? "border-color:var(--ok); box-shadow:0 0 0 1px var(--ok);" : ""}">
+                  <div class="panel ${bp.id === focusBpId ? "card-focus" : ""}" style="padding:12px;">
                     <div class="kv-row" style="align-items:flex-start; gap:8px;">
                       <div>
                         <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
@@ -203,11 +203,11 @@ function render(container, api) {
                                  .map((m) => {
                                    const done = gath.has(m.name);
                                    return `
-                                     <div class="row" style="gap:3px; align-items:center;">
-                                       <button class="btn btn-sm ${done ? "btn-ok" : ""}" data-bp-mat-id="${esc(bp.id)}" data-bp-mat-name="${esc(m.name)}" style="min-height:44px; opacity:${done ? 0.72 : 1}; text-decoration:${done ? "line-through" : "none"};">
+                                     <div class="row" style="gap:4px; align-items:center;">
+                                       <button class="btn btn-sm ${done ? "btn-ok" : ""}" data-bp-mat-id="${esc(bp.id)}" data-bp-mat-name="${esc(m.name)}" style="opacity:${done ? 0.72 : 1}; text-decoration:${done ? "line-through" : "none"};">
                                          ${done ? "✓" : "☐"} ${esc(m.name)} ×${m.qty}
                                        </button>
-                                       ${m.minable ? `<button class="mini-btn" data-bp-mine-ore="${esc(m.name)}" style="min-height:44px; min-width:44px;" title="Open Mining → Where ${esc(m.name)} Spawns">⛏</button>` : ""}
+                                       ${m.minable ? `<button class="mini-btn" data-bp-mine-ore="${esc(m.name)}" title="Open Mining → Where ${esc(m.name)} Spawns">⛏</button>` : ""}
                                      </div>
                                    `;
                                  })
@@ -242,9 +242,9 @@ function render(container, api) {
                     <div class="kv-row" style="align-items:center; gap:8px;">
                       <strong>${esc(it.name || it.receive || it.id)}</strong>
                       <div class="row" style="gap:4px;">
-                        <button class="mini-btn" data-hunt-move="${idx}" data-hunt-dir="-1" style="min-height:44px; min-width:44px;" ${idx === 0 ? "disabled" : ""} title="Move up">▲</button>
-                        <button class="mini-btn" data-hunt-move="${idx}" data-hunt-dir="1" style="min-height:44px; min-width:44px;" ${idx === huntedItems.length - 1 ? "disabled" : ""} title="Move down">▼</button>
-                        <button class="mini-btn" data-bp-hunt="${esc(it.id)}" style="min-height:44px;" title="Remove from hunting">✕</button>
+                        <button class="mini-btn" data-hunt-move="${idx}" data-hunt-dir="-1" ${idx === 0 ? "disabled" : ""} title="Move up">▲</button>
+                        <button class="mini-btn" data-hunt-move="${idx}" data-hunt-dir="1" ${idx === huntedItems.length - 1 ? "disabled" : ""} title="Move down">▼</button>
+                        <button class="mini-btn" data-bp-hunt="${esc(it.id)}" title="Remove from hunting">✕</button>
                       </div>
                     </div>
                   </div>`)
@@ -259,7 +259,7 @@ function render(container, api) {
           <span class="panel-title">⛏ TOTAL REMAINING MATERIALS TO GATHER</span>
           <span class="panel-sub">${huntTotals.length} MATERIALS</span>
         </div>
-        <p class="muted" style="font-size:0.8rem; margin-bottom:10px;">
+        <p class="section-note" style="margin-bottom:10px;">
           Every minable material remaining on your Hunting list also appears as a clickable <strong>🎯 TARGETS</strong> chip at the top of <strong>MINING → Where It Spawns</strong>.
         </p>
         ${
@@ -274,7 +274,7 @@ function render(container, api) {
                       <span class="badge badge-live">×${m.qty} NEEDED</span>
                     </div>
                     <div class="muted" style="font-size:0.72rem; margin-top:4px;">For: ${esc(m.bps.join(", "))}</div>
-                    ${m.minable ? `<button class="mini-btn" data-bp-mine-ore="${esc(m.name)}" style="margin-top:6px; min-height:44px;">⛏ FIND SPAWNS</button>` : ""}
+                    ${m.minable ? `<button class="mini-btn" data-bp-mine-ore="${esc(m.name)}" style="margin-top:6px;">⛏ FIND SPAWNS</button>` : ""}
                   </div>`
                   )
                   .join("")}
@@ -297,7 +297,7 @@ function render(container, api) {
               return `
                 <div class="list-item contract" style="padding:10px 12px;">
                   <div class="kv-row" style="align-items:center;">
-                    <button class="mini-btn" data-rep-filter="${esc(f.id)}" style="text-align:left; background:transparent; border:none; padding:4px 0; min-height:44px;">
+                    <button class="mini-btn" data-rep-filter="${esc(f.id)}" style="text-align:left; background:transparent; border:none; padding:4px 0;">
                       <strong style="color:var(--accent);">${esc(f.name)} ▸</strong>
                       <div class="muted mono" style="font-size:0.74rem;">Rank ${rank} / ${f.max_rank || 5}</div>
                     </button>
@@ -333,15 +333,15 @@ function render(container, api) {
                     <strong style="color:var(--accent);">${esc(w.give)} → ${esc(w.receive)}</strong>
                     <div class="muted" style="font-size:0.74rem;">${esc(w.location)}</div>
                   </div>
-                  <button class="btn btn-sm ${hunting ? "btn-warn" : ""}" data-bp-hunt="${esc(w.id)}" style="min-height:44px;">
+                  <button class="btn btn-sm ${hunting ? "btn-warn" : ""}" data-bp-hunt="${esc(w.id)}">
                     ${hunting ? "🎯 HUNTING" : "+ HUNT"}
                   </button>
                 </div>
-                <div class="row" style="gap:6px; flex-wrap:wrap; margin-top:8px;">
+                <div class="chip-bar" style="margin-top:8px;">
                   ${parts
                     .map((p) => {
                       const done = gath.has(p);
-                      return `<button class="btn btn-sm ${done ? "btn-ok" : ""}" data-bp-mat-id="${esc(w.id)}" data-bp-mat-name="${esc(p)}" style="min-height:44px; opacity:${done ? 0.72 : 1}; text-decoration:${done ? "line-through" : "none"};">${done ? "✓" : "☐"} ${esc(p)}</button>`;
+                      return `<button class="btn btn-sm ${done ? "btn-ok" : ""}" data-bp-mat-id="${esc(w.id)}" data-bp-mat-name="${esc(p)}" style="opacity:${done ? 0.72 : 1}; text-decoration:${done ? "line-through" : "none"};">${done ? "✓" : "☐"} ${esc(p)}</button>`;
                     })
                     .join("")}
                 </div>
@@ -358,7 +358,7 @@ function render(container, api) {
     <div class="col" style="gap:10px;">
       <div class="panel" style="padding:10px 14px;">
         <div class="row" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <div class="row" style="gap:6px; flex-wrap:wrap;">
+          <div class="subtab-bar">
             <button class="btn btn-sm ${viewMode === "catalog" ? "btn-ok" : ""}" data-bp-view="catalog" style="min-height:48px;">🧬 CATALOG (${(db.blueprints || []).length})</button>
             <button class="btn btn-sm ${viewMode === "hunting" ? "btn-ok" : ""}" data-bp-view="hunting" style="min-height:48px;">🎯 HUNTING (${huntingSet.size})</button>
             <button class="btn btn-sm ${viewMode === "rep" ? "btn-ok" : ""}" data-bp-view="rep" style="min-height:48px;">🎖 FACTION REP</button>

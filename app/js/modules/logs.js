@@ -285,7 +285,7 @@ export function updateLogs(container, state) {
                    </div>
                    ${(matchedRule.reward_blueprints || []).length
                      ? `<details style="margin:4px 0 6px;">
-                          <summary class="muted" style="cursor:pointer; font-size:0.74rem; font-weight:700;">▸ POSSIBLE REWARDS (${matchedRule.reward_blueprints.length})</summary>
+                          <summary>▸ POSSIBLE REWARDS (${matchedRule.reward_blueprints.length})</summary>
                           <div class="row" style="gap:5px; flex-wrap:wrap; margin-top:5px;">
                             ${matchedRule.reward_blueprints
                               .map((bid) => `<button class="mini-btn" data-open-bp="${escHtml(bid)}" style="font-size:0.74rem;">🧬 ${escHtml(bpById[bid] ? bpById[bid].name : bid)}</button>`)
@@ -336,7 +336,7 @@ export function updateLogs(container, state) {
               return `
                 <div class="list-item ${cls}" style="padding:6px 8px;">
                   <div class="kv-row" style="gap:6px;">
-                    <span class="badge ${h.status === "COMPLETED" ? "badge-live" : h.status === "ACCEPTED" ? "badge-demo" : "badge-off"}" style="font-size:0.62rem;">${escHtml(h.status)}</span>
+                    <span class="badge ${h.status === "COMPLETED" ? "badge-live" : h.status === "ACCEPTED" ? "badge-demo" : "badge-off"}">${escHtml(h.status)}</span>
                     <span class="mono muted" style="font-size:0.7rem;">${escHtml(h.time)}${h.payout ? ` • ${escHtml(h.payout)}` : ""}</span>
                   </div>
                   <div style="font-size:0.78rem; margin-top:2px;">${escHtml(h.title)}</div>

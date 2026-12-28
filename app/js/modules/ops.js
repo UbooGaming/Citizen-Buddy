@@ -27,20 +27,20 @@ export function mountOps(container, api) {
           <button class="mini-btn" id="ops-reset-session">RESET SESSION</button>
         </div>
         <div class="grid-3" style="gap:10px; margin-top:4px;">
-          <div class="list-item" style="padding:10px 12px;">
+          <div class="list-item metric-tile">
             <div class="kv-label">CURRENT WALLET</div>
-            <div class="mono" id="ops-wallet-cur" style="font-size:1.25rem; font-weight:800; color:var(--accent);">—</div>
+            <div class="metric-val metric-val-accent" id="ops-wallet-cur">—</div>
           </div>
-          <div class="list-item contract" style="padding:10px 12px;">
+          <div class="list-item contract metric-tile">
             <div class="kv-label">SESSION NET</div>
-            <div class="mono" id="ops-wallet-net" style="font-size:1.25rem; font-weight:800; color:var(--ok);">+0 aUEC</div>
+            <div class="metric-val metric-val-ok" id="ops-wallet-net">+0 aUEC</div>
           </div>
-          <div class="list-item ship" style="padding:10px 12px;">
+          <div class="list-item ship metric-tile">
             <div class="kv-label">EST. RATE / HR</div>
-            <div class="mono" id="ops-wallet-rate" style="font-size:1.25rem; font-weight:800;">0 aUEC/hr</div>
+            <div class="metric-val" id="ops-wallet-rate">0 aUEC/hr</div>
           </div>
         </div>
-        <div class="muted" style="font-size:0.75rem; margin-top:6px;">
+        <div class="section-note" style="margin-top:6px;">
           Automatically tracks your live wallet balance from Star Citizen telemetry while you play.
         </div>
       </div>
@@ -165,7 +165,7 @@ export function mountOps(container, api) {
           ? routes
               .map(
                 (r, idx) => `
-              <div class="list-item ship" style="padding:8px 10px; cursor:pointer;" data-uex-pick="${idx}" title="Tap to pre-fill Cargo Logger below">
+              <div class="list-item ship uex-route-card" data-uex-pick="${idx}" title="Tap to pre-fill Cargo Logger below">
                 <div class="kv-row">
                   <strong>${escHtml(r.commodity)} <span class="muted mono">(+${r.profit_per_scu.toLocaleString()}/SCU)</span></strong>
                   <span class="mono" style="color:var(--ok); font-weight:800;">+${fmtAuec(r.total_profit)}</span>

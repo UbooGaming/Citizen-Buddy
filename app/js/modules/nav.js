@@ -227,17 +227,17 @@ export function mountNav(container, api) {
               </div>
 
               <div class="grid-3" style="width:100%; gap:8px; margin-top:2px;">
-                <div class="list-item contract" style="padding:8px; text-align:center;">
+                <div class="list-item contract metric-tile">
                   <div class="kv-label">DISTANCE</div>
-                  <div class="mono" id="nav-dist-big" style="font-size:1.25rem; font-weight:800; color:var(--ok);">—</div>
+                  <div class="metric-val metric-val-ok" id="nav-dist-big">—</div>
                 </div>
-                <div class="list-item ship" style="padding:8px; text-align:center;">
+                <div class="list-item ship metric-tile">
                   <div class="kv-label">VERTICAL</div>
-                  <div class="mono" id="nav-vert-big" style="font-size:1.05rem; font-weight:800;">—</div>
+                  <div class="metric-val" id="nav-vert-big">—</div>
                 </div>
-                <div class="list-item" style="padding:8px; text-align:center;">
+                <div class="list-item metric-tile">
                   <div class="kv-label">BEARING</div>
-                  <div class="mono" id="nav-hdg-big" style="font-size:1.15rem; font-weight:800; color:var(--accent);">—</div>
+                  <div class="metric-val metric-val-accent" id="nav-hdg-big">—</div>
                 </div>
               </div>
 
@@ -255,39 +255,39 @@ export function mountNav(container, api) {
               <span class="badge badge-demo" id="nav-astro-phase">WAITING FOR BODY</span>
             </div>
             <div class="grid-3" style="gap:8px;">
-              <div class="list-item ship" style="padding:8px; text-align:center;">
+              <div class="list-item ship metric-tile">
                 <div class="kv-label" id="nav-astro-body">LOCAL TIME</div>
-                <div class="mono" id="nav-astro-time" style="font-size:1.25rem; font-weight:800; color:var(--accent);">—</div>
+                <div class="metric-val metric-val-accent" id="nav-astro-time">—</div>
               </div>
-              <div class="list-item contract" style="padding:8px; text-align:center;">
+              <div class="list-item contract metric-tile">
                 <div class="kv-label">SUNRISE IN</div>
-                <div class="mono" id="nav-astro-sunrise" style="font-size:1.05rem; font-weight:800; color:var(--ok);">—</div>
+                <div class="metric-val metric-val-ok" id="nav-astro-sunrise">—</div>
               </div>
-              <div class="list-item" style="padding:8px; text-align:center;">
+              <div class="list-item metric-tile">
                 <div class="kv-label">SUNSET IN</div>
-                <div class="mono" id="nav-astro-sunset" style="font-size:1.05rem; font-weight:800; color:var(--warn);">—</div>
+                <div class="metric-val metric-val-warn" id="nav-astro-sunset">—</div>
               </div>
             </div>
-            <div class="muted" id="nav-astro-note" style="font-size:0.72rem; margin-top:6px;">
+            <div class="section-note" id="nav-astro-note" style="margin-top:6px;">
               Land on or orbit a Stanton, Pyro, or Nyx planet/moon for live local time &amp; sunrise/sunset countdowns.
             </div>
           </div>
 
           <!-- T3-A: 2D Interactive System Map (Stanton / Pyro / Nyx) -->
           <div class="panel">
-            <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
+            <div class="panel-head">
               <span class="panel-title">🗺 2D System Map</span>
-              <div class="row" style="gap:4px;">
+              <div class="chip-bar">
                 <button class="mini-btn active" data-map-sys="Stanton">STANTON</button>
                 <button class="mini-btn" data-map-sys="Pyro">PYRO</button>
                 <button class="mini-btn" data-map-sys="Nyx">NYX</button>
               </div>
             </div>
-            <svg id="nav-sys-map" viewBox="0 0 360 210" style="width:100%; height:195px; border-radius:8px; background:radial-gradient(circle at 50% 50%, rgba(56,189,248,0.12), rgba(4,10,20,0.96)); border:1px solid var(--panel-border); cursor:pointer;"></svg>
-            <div class="muted" id="nav-map-legend" style="font-size:0.7rem; margin-top:4px;">
+            <svg id="nav-sys-map" viewBox="0 0 360 210" class="sys-map-svg"></svg>
+            <div class="section-note" id="nav-map-legend" style="margin-top:4px;">
               Tap any planet, moon, or station to inspect spots, services &amp; QT estimate • 🟢 Live • ☀/🌙 Daylight • ☠ Death • 📍 Spots
             </div>
-            <div id="nav-map-inspector" class="list-item ship hidden" style="margin-top:6px; padding:8px 10px; font-size:0.78rem;"></div>
+            <div id="nav-map-inspector" class="list-item ship hidden" style="margin-top:6px; font-size:0.78rem;"></div>
           </div>
 
           <!-- Quantum Route & Jump Estimator -->
@@ -365,7 +365,7 @@ export function mountNav(container, api) {
         <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
           <input class="input" id="nav-place-search" placeholder="Search place, moon, cave, wreck, or service (e.g. Daymar, Refinery, Cave, Grim HEX)..." style="flex:1; min-width:220px;" />
         </div>
-        <div class="row" style="gap:5px; flex-wrap:wrap; margin-top:6px;" id="nav-place-chips">
+        <div class="chip-bar" style="margin-top:6px;" id="nav-place-chips">
           ${[
             ["all", "ALL"],
             ["saved", "★ BOOKMARKS"],
@@ -376,7 +376,7 @@ export function mountNav(container, api) {
             ["cave", "CAVES"],
             ["wreck", "WRECKS"],
             ["poi", "POIs"],
-          ].map(([k, lbl], i) => `<button class="mini-btn ${i === 0 ? "active" : ""}" data-place-type="${k}" style="min-height:44px;">${lbl}</button>`).join("")}
+          ].map(([k, lbl], i) => `<button class="mini-btn ${i === 0 ? "active" : ""}" data-place-type="${k}">${lbl}</button>`).join("")}
         </div>
         <div class="grid-2" id="nav-places-list" style="gap:8px; margin-top:8px; max-height:320px; overflow-y:auto;"></div>
       </div>
@@ -478,21 +478,21 @@ export function mountNav(container, api) {
             const isBm = container._bookmarks.has(p.id);
             const links = (p.links || []).filter((u) => /^https?:\/\//i.test(u));
             return `
-              <div class="list-item ${p.type === "cave" || p.type === "wreck" ? "combat" : p.type === "lagrange" || p.type === "station" ? "ship" : "contract"}" style="padding:8px 10px;">
+              <div class="list-item ${p.type === "cave" || p.type === "wreck" ? "combat" : p.type === "lagrange" || p.type === "station" ? "ship" : "contract"}">
                 <div class="kv-row" style="gap:6px; align-items:flex-start;">
                   <div>
-                    <span class="badge badge-demo" style="font-size:0.62rem; margin-right:5px;">${escHtml((p.type || "poi").toUpperCase())}</span>
+                    <span class="badge badge-demo" style="margin-right:5px;">${escHtml((p.type || "poi").toUpperCase())}</span>
                     <strong>${escHtml(p.name)}</strong>
-                    <div class="muted" style="font-size:0.72rem;">${escHtml(p.body ? `${p.body} • ${p.system}` : p.system)}</div>
+                    <div class="muted" style="font-size:0.74rem; margin-top:2px;">${escHtml(p.body ? `${p.body} • ${p.system}` : p.system)}</div>
                   </div>
-                  <div class="row" style="gap:4px;">
-                    <button class="mini-btn ${isBm ? "active" : ""}" data-place-bm="${escHtml(p.id)}" style="min-height:44px; min-width:44px;" title="Bookmark place">${isBm ? "★" : "☆"}</button>
-                    ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-place-go="${escHtml(p.id)}" style="min-height:44px;">🧭 GUIDE ME</button>` : ""}
+                  <div class="row" style="gap:6px;">
+                    <button class="mini-btn ${isBm ? "active" : ""}" data-place-bm="${escHtml(p.id)}" title="Bookmark place">${isBm ? "★" : "☆"}</button>
+                    ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-place-go="${escHtml(p.id)}">🧭 GUIDE ME</button>` : ""}
                   </div>
                 </div>
-                ${(p.services || []).length ? `<div class="row" style="gap:4px; flex-wrap:wrap; margin-top:4px;">${p.services.map((sv) => `<span class="badge badge-off" style="font-size:0.64rem;">${escHtml(sv)}</span>`).join("")}</div>` : ""}
-                ${p.notes ? `<div class="muted" style="font-size:0.73rem; margin-top:4px;">${escHtml(p.notes)}</div>` : ""}
-                ${links.length ? `<div style="margin-top:4px;"><a href="${escHtml(links[0])}" target="_blank" rel="noopener noreferrer" style="font-size:0.72rem; color:var(--accent);">↗ Reference Guide</a></div>` : ""}
+                ${(p.services || []).length ? `<div class="chip-bar" style="margin-top:6px;">${p.services.map((sv) => `<span class="badge badge-info">${escHtml(sv)}</span>`).join("")}</div>` : ""}
+                ${p.notes ? `<div class="section-note" style="margin-top:6px;">${escHtml(p.notes)}</div>` : ""}
+                ${links.length ? `<div style="margin-top:5px;"><a href="${escHtml(links[0])}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; color:var(--accent);">↗ Reference Guide</a></div>` : ""}
               </div>
             `;
           })
@@ -622,7 +622,7 @@ export function mountNav(container, api) {
     insp.innerHTML = `
       <div class="kv-row" style="margin-bottom:4px;">
         <strong style="color:var(--accent);">🪐 ${escHtml(node.name)}</strong>
-        <button class="mini-btn" id="nav-map-insp-close" style="min-height:32px;">✕</button>
+        <button class="mini-btn" id="nav-map-insp-close">✕</button>
       </div>
       ${qtText ? `<div class="mono" style="font-size:0.74rem; color:var(--ok); margin-bottom:4px;">⚡ ${escHtml(qtText)}</div>` : ""}
       <div class="muted" style="font-size:0.74rem;">
@@ -1017,17 +1017,17 @@ export function updateNav(container, state) {
               const hasXYZ = typeof w.x === "number" && typeof w.y === "number" && typeof w.z === "number";
               const isDeath = w.kind === "death";
               const accBadge = isDeath
-                ? `<span class="badge ${hasXYZ ? "badge-live" : "badge-demo"}" style="font-size:0.62rem; margin-left:6px;">${hasXYZ ? "✓ EXACT SPOT" : "⚠ NAMED PLACE ONLY"}</span>`
+                ? `<span class="badge ${hasXYZ ? "badge-live" : "badge-demo"}" style="margin-left:6px;">${hasXYZ ? "✓ EXACT SPOT" : "⚠ NAMED PLACE ONLY"}</span>`
                 : "";
               const wid = escHtml(w.id);
               return `
-              <div class="list-item ${isDeath || w.kind === "medical" ? "combat" : w.kind === "mining" ? "ship" : ""}" style="padding:8px 10px;${isDeath ? " border-color:var(--danger); background:rgba(255,77,109,0.09);" : ""}">
-                <div class="kv-row">
+              <div class="list-item ${isDeath ? "card-death" : (w.kind === "medical" ? "combat" : w.kind === "mining" ? "ship" : "")}">
+                <div class="kv-row" style="gap:6px; flex-wrap:wrap;">
                   <div>
-                    <span class="badge ${isDeath ? "badge-off" : "badge-demo"}" style="font-size:0.65rem; margin-right:6px;">${kindTag[w.kind] || "SPOT"}</span>
+                    <span class="badge ${isDeath ? "badge-off" : "badge-demo"}" style="margin-right:6px;">${kindTag[w.kind] || "SPOT"}</span>
                     <strong>${escHtml(w.title)}</strong>${accBadge}
                   </div>
-                  <div class="row" style="gap:5px;">
+                  <div class="row" style="gap:6px;">
                     ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-nav-go="${wid}">🧭 NAVIGATE</button>` : ""}
                     <button class="mini-btn" data-nav-share="${wid}" title="Copy shareable spot code">📋 CODE</button>
                     <button class="mini-btn" data-nav-del="${wid}">✕</button>

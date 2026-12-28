@@ -58,13 +58,13 @@ export function mountMining(container, api, bootstrap) {
       <!-- Top Bar: Live OCR Status + Sub-tabs + 1-Click In-Game Transparent Overlay -->
       <div class="panel" style="padding:10px 14px;">
         <div class="row" style="justify-content:space-between; align-items:center; gap:10px;">
-          <div class="row" style="gap:6px;">
+          <div class="subtab-bar">
             <button class="tab-btn active" data-mn-sub="scanner">SCANNER &amp; ORES (${db.patch || "5.0"})</button>
             <button class="tab-btn" data-mn-sub="halo">AARON'S HALO</button>
             <button class="tab-btn" data-mn-sub="tools">BREAK SOLVER &amp; REFINERY</button>
           </div>
 
-          <div class="row" style="gap:8px; align-items:center;">
+          <div class="chip-bar">
             <div id="mn-ocr-pill" class="badge badge-demo">OCR OFF</div>
             <button class="btn btn-sm btn-ok" id="mn-btn-autoloc" title="Automatically follow your live Star Citizen location">AUTO-LOC: ON</button>
             <button class="btn btn-sm" id="mn-btn-ocr">AUTO-READ ROCK: OFF</button>
@@ -124,11 +124,11 @@ export function mountMining(container, api, bootstrap) {
 
           <!-- Column 2: Exact Scan-Mass Keypad ↔ Rock + Hold View Switcher (P1-4) -->
           <div class="panel">
-            <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
+            <div class="panel-head">
               <span class="panel-title">Scanner &amp; Rock Detail</span>
-              <div class="row" style="gap:4px;">
-                <button class="mini-btn active" data-mn-col2="rs" style="min-height:36px;">RS NUMBER</button>
-                <button class="mini-btn" data-mn-col2="rock" style="min-height:36px;">ROCK + HOLD</button>
+              <div class="chip-bar">
+                <button class="mini-btn active" data-mn-col2="rs">RS NUMBER</button>
+                <button class="mini-btn" data-mn-col2="rock">ROCK + HOLD</button>
               </div>
             </div>
 
@@ -967,7 +967,7 @@ export function updateMining(container, state) {
     .map((o) => {
       const ready = o.ready_at <= Date.now() / 1000;
       return `
-        <div class="list-item ${ready ? "contract" : ""}" style="${ready ? "border-color:var(--ok); background:rgba(57,217,138,0.08);" : ""}">
+        <div class="list-item ${ready ? "card-ready" : ""}">
           <div class="kv-row">
             <div>
               <strong>${escRef(o.station)} • ${Number(o.scu) || 0} SCU</strong>

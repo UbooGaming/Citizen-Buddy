@@ -54,7 +54,7 @@ export function mountSettings(container, api, bootstrap) {
         <div class="panel" style="padding:8px 12px;">
           <div class="row" style="gap:8px; align-items:center;">
             <span class="kv-label" style="white-space:nowrap;">🔍 FIND A SETTING</span>
-            <input class="input" id="set-find-input" placeholder="Filter settings (e.g. theme, voice, OBS, banner, firewall, stream deck, update)..." style="flex:1; padding:6px 10px; font-size:0.82rem;" />
+            <input class="input" id="set-find-input" placeholder="Filter settings (e.g. theme, voice, OBS, banner, firewall, stream deck, update)..." style="flex:1; padding:8px 12px; font-size:0.82rem;" />
             <button class="mini-btn hidden" id="set-find-clear">✕ CLEAR</button>
           </div>
         </div>
@@ -127,7 +127,7 @@ export function mountSettings(container, api, bootstrap) {
               </label>
               <div class="row" style="gap:6px; align-items:center;">
                 <span class="kv-label">Optional Wake Word</span>
-                <input class="input" id="set-wake-word" value="${s.voice_wake_word || ""}" placeholder="e.g. Buddy (blank = always)" style="width:170px; padding:4px 8px; font-size:0.76rem;" />
+                <input class="input" id="set-wake-word" value="${s.voice_wake_word || ""}" placeholder="e.g. Buddy (blank = always)" style="width:190px; font-size:0.78rem;" />
               </div>
             </div>
 
@@ -366,7 +366,7 @@ export function mountSettings(container, api, bootstrap) {
                 .map(([ck, clbl]) => `
                 <div class="list-item" style="padding:6px 8px;">
                   <div class="kv-label" style="margin-bottom:4px;">${clbl}</div>
-                  <select class="select" data-ctx-prof="${ck}" style="font-size:0.76rem; padding:4px 6px;">
+                  <select class="select" data-ctx-prof="${ck}" style="font-size:0.78rem;">
                     <option value="">— No auto-switch —</option>
                   </select>
                 </div>`)
