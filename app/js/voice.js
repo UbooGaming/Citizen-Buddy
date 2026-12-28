@@ -10,6 +10,7 @@ let refinerySeeded = false;
 
 let preferredOutputId = "";
 let recognition = null;
+let browserVoiceActive = false;
 let voiceListening = false;
 let nativeVoiceActive = false;
 let lastNativeVoiceTs = 0;
@@ -165,7 +166,9 @@ export function checkVoiceAndRefineryAlerts(state, settings, toastFn) {
   }
   const miningTabBtn = document.querySelector('#tab-bar .tab-btn[data-tab="mining"]');
   if (miningTabBtn) {
-    miningTabBtn.textContent = readyCount > 0 ? `⛏ MINING (${readyCount} READY)` : "⛏ MINING";
+    const tx = miningTabBtn.querySelector(".tab-tx");
+    if (tx) tx.textContent = readyCount > 0 ? `MINING (${readyCount})` : "MINING";
+    else miningTabBtn.textContent = readyCount > 0 ? `⛏ MINING (${readyCount} READY)` : "⛏ MINING";
   }
 
   // 2. Configurable Low-Vitals, Fuel & Hazard Alerts (LIVE only — visual + optional chime + optional voice!)
@@ -316,7 +319,7 @@ export function syncNativeVoiceState(vc, settings, toastFn) {
   // Always sync across all open windows & tablets when native voice turns ON or OFF (N5)
   if (nativeVoiceActive !== listening || (listening && !voiceListening)) {
     nativeVoiceActive = listening;
-    if (!recognition) {
+    if (!browserVoiceActive) {
       voiceListening = listening;
       if (onVoiceStatusCb) {
         onVoiceStatusCb(listening, listening ? `Listening (${vc.engine || "Windows Native Speech"})` : (vc.last_error || "Off"));
@@ -381,6 +384,7 @@ export async function startVoiceControl(api, getSettings) {
   }
 
   voiceListening = true;
+  browserVoiceActive = true;
   recognition = new SpeechRec();
   recognition.continuous = true;
   recognition.interimResults = true;
@@ -487,6 +491,7 @@ export async function startVoiceControl(api, getSettings) {
 
 export function stopVoiceControl(keepMic = false) {
   voiceListening = false;
+  browserVoiceActive = false;
   if (nativeVoiceActive) {
     nativeVoiceActive = false;
     fetch("/api/voice/toggle", {

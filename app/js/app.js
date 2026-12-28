@@ -56,6 +56,29 @@ const panes = {
   settings: document.getElementById("pane-settings"),
 };
 
+const pendingUndoCommits = new Set();
+
+function _evictOldestNonUndoToast(root) {
+  while (root.children.length >= 3) {
+    const victim = Array.from(root.children).find((c) => !c.dataset.hasUndo);
+    if (!victim) break; // Never evict an active UNDO toast
+    victim.remove();
+  }
+}
+
+window.addEventListener("beforeunload", () => {
+  for (const fn of Array.from(pendingUndoCommits)) {
+    try { fn(); } catch {}
+  }
+  pendingUndoCommits.clear();
+});
+window.addEventListener("pagehide", () => {
+  for (const fn of Array.from(pendingUndoCommits)) {
+    try { fn(); } catch {}
+  }
+  pendingUndoCommits.clear();
+});
+
 function toast(message) {
   const root = document.getElementById("toast-root");
   if (!root || !message) return;
@@ -68,7 +91,7 @@ function toast(message) {
     last.dataset.timerId = String(setTimeout(() => last.remove(), 3200));
     return;
   }
-  while (root.children.length >= 3) root.firstElementChild?.remove();
+  _evictOldestNonUndoToast(root);
   const el = document.createElement("div");
   el.className = "toast";
   el.dataset.rawMsg = message;
@@ -81,7 +104,7 @@ function toast(message) {
 function undoToast(message, onCommit, onUndo, delayMs = 5500) {
   const root = document.getElementById("toast-root");
   if (!root) { onCommit?.(); return; }
-  while (root.children.length >= 3) root.firstElementChild?.remove();
+  _evictOldestNonUndoToast(root);
   const el = document.createElement("div");
   el.className = "toast";
   el.dataset.hasUndo = "1";
@@ -100,16 +123,21 @@ function undoToast(message, onCommit, onUndo, delayMs = 5500) {
   root.appendChild(el);
 
   let settled = false;
-  const timer = setTimeout(() => {
+  const commitNow = () => {
     if (settled) return;
     settled = true;
+    pendingUndoCommits.delete(commitNow);
+    clearTimeout(timer);
     el.remove();
     onCommit?.();
-  }, delayMs);
+  };
+  if (onCommit) pendingUndoCommits.add(commitNow);
+  const timer = setTimeout(commitNow, delayMs);
 
   btn.addEventListener("click", () => {
     if (settled) return;
     settled = true;
+    pendingUndoCommits.delete(commitNow);
     clearTimeout(timer);
     el.remove();
     onUndo?.();
@@ -120,7 +148,7 @@ function undoToast(message, onCommit, onUndo, delayMs = 5500) {
 function setActiveTab(tab) {
   if (!panes[tab]) return;
   activeTab = tab;
-  document.querySelectorAll(".tab-btn").forEach((b) => {
+  document.querySelectorAll("#tab-bar .tab-btn[data-tab]").forEach((b) => {
     const isAct = b.dataset.tab === tab;
     b.classList.toggle("active", isAct);
     b.setAttribute("aria-selected", isAct ? "true" : "false");
@@ -128,6 +156,8 @@ function setActiveTab(tab) {
       b.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
     }
   });
+  const popSel = document.getElementById("popout-tab-select");
+  if (popSel && popSel.value !== tab) popSel.value = tab;
   Object.entries(panes).forEach(([k, el]) => {
     el.classList.toggle("active", k === tab);
   });
@@ -1007,7 +1037,79 @@ async function init() {
   });
 
   applySettingsVisuals();
-  initCommandPalette(api);
+  const cmdPalette = initCommandPalette(api);
+  document.getElementById("btn-cmd-palette")?.addEventListener("click", () => cmdPalette?.open());
+
+  // Desktop Collapsible Right Quick Bar (persisted in localStorage)
+  const syncQuickbarState = (collapsed) => {
+    document.body.classList.toggle("quickbar-collapsed", collapsed);
+    const tb = document.getElementById("btn-quickbar-toggle");
+    if (tb) tb.classList.toggle("on", !collapsed);
+  };
+  syncQuickbarState(localStorage.getItem("cb_quickbar_collapsed") === "1");
+  const toggleQuickbar = () => {
+    const next = !document.body.classList.contains("quickbar-collapsed");
+    localStorage.setItem("cb_quickbar_collapsed", next ? "1" : "0");
+    syncQuickbarState(next);
+  };
+  document.getElementById("btn-quickbar-toggle")?.addEventListener("click", toggleQuickbar);
+  document.getElementById("qb-collapse-btn")?.addEventListener("click", toggleQuickbar);
+
+  document.getElementById("quickbar")?.addEventListener("click", async (e) => {
+    const actBtn = e.target.closest("[data-action]");
+    if (actBtn) {
+      triggerAction(actBtn.dataset.action, Number(actBtn.dataset.holdMs || 0));
+      return;
+    }
+    const photoBtn = e.target.closest("[data-mh-photo]");
+    if (photoBtn) {
+      if (settings.cockpit_lock) {
+        toast("Cockpit is LOCKED — double-tap 🔒 Locked to unlock");
+        return;
+      }
+      const r = await fetch("/api/photo/capture", { method: "POST" }).then((x) => x.json()).catch(() => ({}));
+      toast(r.message || r.error || "Captured lossless PNG!");
+    }
+  });
+
+  // Tablet / Touch Bottom Sheet ("More Tabs")
+  const sheet = document.getElementById("mobile-more-sheet");
+  document.getElementById("btn-mobile-more")?.addEventListener("click", () => {
+    sheet?.classList.remove("hidden");
+  });
+  document.getElementById("mobile-sheet-close")?.addEventListener("click", () => {
+    sheet?.classList.add("hidden");
+  });
+  sheet?.addEventListener("click", (e) => {
+    if (e.target === sheet) {
+      sheet.classList.add("hidden");
+      return;
+    }
+    const btn = e.target.closest("[data-sheet-tab]");
+    if (btn) {
+      setActiveTab(btn.dataset.sheetTab);
+      sheet.classList.add("hidden");
+    }
+  });
+
+  // Pop-Out Window Tab Switcher
+  document.getElementById("popout-tab-select")?.addEventListener("change", (e) => {
+    setActiveTab(e.target.value);
+  });
+
+  // Keyboard Arrow-Key Navigation on #tab-bar (ARIA tablist)
+  document.getElementById("tab-bar")?.addEventListener("keydown", (e) => {
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    const tabs = Array.from(document.querySelectorAll("#tab-bar .tab-btn[data-tab]:not(.hidden)"));
+    const idx = tabs.indexOf(document.activeElement);
+    if (idx < 0 || !tabs.length) return;
+    e.preventDefault();
+    const delta = (e.key === "ArrowDown" || e.key === "ArrowRight") ? 1 : -1;
+    const next = tabs[(idx + delta + tabs.length) % tabs.length];
+    next.focus();
+    setActiveTab(next.dataset.tab);
+  });
+
   setActiveTab(initialTab);
   if (bootstrapData.state) {
     handleStateUpdate(bootstrapData.state);

@@ -311,6 +311,16 @@ def load_profiles() -> List[Dict[str, Any]]:
         try:
             data = json.loads(PROFILES_FILE.read_text(encoding="utf-8"))
             if isinstance(data, list) and data:
+                migrated = False
+                for p in data:
+                    if isinstance(p, dict) and isinstance(p.get("settings"), dict):
+                        if _migrate_combat_macro(p["settings"].get("mode_macros")):
+                            migrated = True
+                if migrated:
+                    try:
+                        _write_profiles(data)
+                    except OSError:
+                        pass
                 return data
         except (OSError, json.JSONDecodeError):
             pass
@@ -344,6 +354,7 @@ def activate_profile(profile_id: str) -> Dict[str, Any]:
         return {"ok": False, "error": "Profile not found"}
 
     prof_settings = target.get("settings") or {}
+    _migrate_combat_macro(prof_settings.get("mode_macros"))
     updates: Dict[str, Any] = {"active_profile": target["id"]}
     for k in PROFILE_SETTINGS_KEYS:
         if k in prof_settings:

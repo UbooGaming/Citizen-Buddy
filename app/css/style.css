@@ -1864,11 +1864,11 @@ body.cockpit-locked [data-mh-photo] {
   filter: saturate(0.45);
 }
 
-/* Comfortable touch hit areas on mini buttons (M1) */
+/* Comfortable touch hit areas on mini buttons (M1 — 40px target) */
 .mini-btn {
-  min-height: 30px;
-  padding: 4px 10px;
-  font-size: 0.72rem;
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 0.74rem;
 }
 
 /* WebSocket Disconnected Dimming (H7) */
@@ -2173,4 +2173,234 @@ body.ws-disconnected #viewport {
     min-height: 86px;
     padding: 10px 6px 8px;
   }
+}
+
+
+/* =========================================================
+   NEW COCKPIT SHELL: SINGLE-ROW TOPBAR + LEFT RAIL +
+   COLLAPSIBLE RIGHT QUICK BAR + TABLET BOTTOM BAR & SHEET
+   ========================================================= */
+.topbar {
+  flex-wrap: nowrap !important;
+  min-height: 52px;
+  padding: 6px 14px;
+}
+
+.popout-only {
+  display: none;
+}
+body.popout .popout-only {
+  display: inline-block;
+}
+body.popout .quickbar,
+body.popout #btn-quickbar-toggle {
+  display: none !important;
+}
+
+.app-body {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) 204px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+body.quickbar-collapsed .app-body,
+body.popout .app-body {
+  grid-template-columns: 90px minmax(0, 1fr);
+}
+body.popout .app-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+body.quickbar-collapsed .quickbar {
+  display: none;
+}
+
+/* Desktop Left Navigation Rail */
+.app-body > .tab-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 8px 6px;
+  background: rgba(6, 12, 20, 0.96);
+  border-right: 1px solid var(--panel-border);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.app-body > .tab-bar .tab-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  font-size: 0.65rem;
+  letter-spacing: 0.5px;
+  text-align: center;
+}
+.app-body > .tab-bar .tab-btn .tab-ic {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.app-body > .tab-bar .tab-btn .tab-tx {
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.app-body > .tab-bar .tab-btn.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+.rail-divider {
+  height: 1px;
+  background: var(--panel-border);
+  margin: 6px 8px;
+  flex-shrink: 0;
+}
+.mobile-more-btn {
+  display: none !important;
+}
+
+/* Collapsible Right Quick Bar */
+.quickbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 8px;
+  background: rgba(6, 12, 20, 0.94);
+  border-left: 1px solid var(--panel-border);
+  overflow-y: auto;
+}
+.quickbar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 6px;
+  border-bottom: 1px solid var(--panel-border);
+}
+.quickbar-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.qb-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  background: linear-gradient(180deg, rgba(16, 28, 44, 0.9), rgba(8, 15, 26, 0.96));
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.14s ease, transform 0.08s ease, box-shadow 0.14s ease;
+}
+.qb-btn span:first-child {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.qb-btn:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px var(--accent-soft);
+}
+.qb-btn:active {
+  transform: scale(0.96);
+}
+
+/* Tablet / Touch Mode (<= 1279px or coarse pointer): Fixed Bottom Thumb Bar + Sheet */
+@media (max-width: 1279px), (pointer: coarse) {
+  .desktop-only,
+  .quickbar,
+  .hide-sm {
+    display: none !important;
+  }
+  .app-body,
+  body.quickbar-collapsed .app-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 62px;
+  }
+  .app-body > .tab-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 800;
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: center;
+    height: 60px;
+    padding: 4px 6px;
+    border-right: none;
+    border-top: 1px solid var(--panel-border);
+    background: rgba(6, 12, 20, 0.98);
+    overflow: hidden;
+  }
+  .app-body > .tab-bar .rail-divider,
+  .app-body > .tab-bar .tab-btn:not([data-mobile-primary="1"]):not(.mobile-more-btn) {
+    display: none !important;
+  }
+  .app-body > .tab-bar .mobile-more-btn {
+    display: flex !important;
+  }
+  .app-body > .tab-bar .tab-btn {
+    flex: 1;
+    min-height: 52px;
+    padding: 4px 2px;
+    font-size: 0.68rem;
+  }
+  .app-body > .tab-bar .tab-btn.active::before {
+    left: 16%;
+    right: 16%;
+    top: 0;
+    bottom: auto;
+    width: auto;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+  }
+  .statusbar {
+    display: none;
+  }
+  .floating-alert-stack {
+    bottom: 68px;
+  }
+}
+
+/* Tablet Bottom Sheet Modal */
+.mobile-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 10, 18, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 9800;
+}
+.mobile-sheet-card {
+  width: min(560px, 100vw);
+  background: var(--panel);
+  border-top: 1.5px solid var(--accent);
+  border-radius: 16px 16px 0 0;
+  padding: 16px 16px 24px;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.7);
+}
+.mobile-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }

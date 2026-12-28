@@ -15,7 +15,7 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Top Cockpit Command Bar -->
+    <!-- Top Cockpit Command Bar (Single-Row Status + Global Actions Only) -->
     <header class="topbar" id="topbar">
       <div class="topbar-left">
         <div class="brand">
@@ -27,27 +27,27 @@
         <span class="ship-pill" id="top-ship-name">Launch Star Citizen...</span>
       </div>
 
-      <nav class="tab-bar" id="tab-bar" role="tablist">
-        <button class="tab-btn active" data-tab="flight" title="Live Ship Flight HUD &amp; Shields (Alt+1)">✈ FLIGHT</button>
-        <button class="tab-btn" data-tab="onfoot" title="On-Foot Vitals, Survival &amp; Wallet (Alt+2)">🚶 ON FOOT</button>
-        <button class="tab-btn" data-tab="mfd" title="Cockpit Controls, Combat Mode, Macros &amp; Emotes (Alt+3)">🎛 CONTROLS</button>
-        <button class="tab-btn" data-tab="keybinds" title="Visual Keyboard &amp; Joystick Mapper + Safe Backups (Alt+4)">⌨ KEYBINDS</button>
-        <button class="tab-btn" data-tab="mining" title="Mining Database, Rock Scanner &amp; Refinery Timers (Alt+5)">⛏ MINING</button>
-        <button class="tab-btn" data-tab="nav" title="3D Guidance Arrow, Saved Spots &amp; QT Estimator (Alt+6)">🧭 NAV</button>
-        <button class="tab-btn" data-tab="ops" title="Session aUEC/hr &amp; Cargo Trade Logger (Alt+7)">📦 OPS</button>
-        <button class="tab-btn" data-tab="photo" title="Lossless 4K PNG Studio &amp; Camera Controls (Alt+8)">📷 PHOTO</button>
-        <button class="tab-btn" data-tab="server" title="Live Server FPS, Ping, Bandwidth &amp; Shard Health (Alt+9)">📡 SERVER</button>
-        <button class="tab-btn" data-tab="logs" title="Live Kill Feed, Game.log &amp; Tracked Contracts">📜 LOGS</button>
-        <button class="tab-btn" data-tab="settings" title="Themes, Profiles, Voice, Telemetry &amp; Updates">⚙ SETUP</button>
-      </nav>
-
       <div class="topbar-right">
         <button class="btn btn-sm hidden" id="btn-reconnect-pill" style="border-color:var(--accent); color:var(--accent);" title="Force an immediate fresh reconnect to Star Citizen telemetry">🔄 Reconnect SC</button>
         <button class="btn btn-sm hidden" id="btn-pass-pill" style="border-color:var(--warn); color:var(--warn);" title="Star Citizen Alpha 5.0 requires your Telemetry Passphrase from Options → Comms, FOIP &amp; Head Tracking">🔑 Enter Passphrase</button>
         <button class="btn btn-sm hidden" id="btn-admin-pill" style="border-color:var(--warn); color:var(--warn);" title="Star Citizen is running as Administrator — click to restart Citizen Buddy as Admin so ship controls work!">🛡 Enable Controls</button>
         <button class="btn btn-ok btn-sm hidden" id="btn-update-pill" title="New Citizen Buddy version available on GitHub!">↑ UPDATE</button>
+        <select class="top-profile-select popout-only" id="popout-tab-select" title="Switch Tab in Pop-Out Window" aria-label="Switch tab">
+          <option value="flight">✈ Flight</option>
+          <option value="mfd">🎛 Controls</option>
+          <option value="onfoot">🚶 On Foot</option>
+          <option value="mining">⛏ Mining</option>
+          <option value="nav">🧭 Nav</option>
+          <option value="keybinds">⌨ Keybinds</option>
+          <option value="ops">📦 Ops</option>
+          <option value="photo">📷 Photo</option>
+          <option value="server">📡 Server</option>
+          <option value="logs">📜 Logs</option>
+          <option value="settings">⚙ Setup</option>
+        </select>
+        <button class="icon-btn" id="btn-cmd-palette" title="Command Palette — jump to any tab, action, emote, or spot (Ctrl+K)">🔍 <span class="hide-sm">Ctrl+K</span></button>
         <select class="top-profile-select" id="top-profile-select" title="Switch User Profile"></select>
-        <button class="icon-btn" id="btn-voice-pill" title="Toggle Hands-Free Voice Control (configure mic &amp; speakers in Setup)">
+        <button class="icon-btn" id="btn-voice-pill" title="Toggle Hands-Free Voice Control (configure in Setup)">
           🎙 Voice
         </button>
         <button class="icon-btn" id="btn-cockpit-lock" title="Lock cockpit buttons against accidental taps (double-tap to unlock)">
@@ -55,6 +55,9 @@
         </button>
         <button class="icon-btn" id="btn-fullscreen" title="Maximize to full screen (great for tablets)">
           ⛶ Fullscreen
+        </button>
+        <button class="icon-btn desktop-only" id="btn-quickbar-toggle" title="Show / Hide Right Quick Bar">
+          ◫ Bar
         </button>
         <div class="more-menu-wrap">
           <button class="icon-btn" id="btn-more-menu" title="Window, Mini-HUD &amp; Auto-Switch options">
@@ -156,20 +159,105 @@
       </div>
     </div>
 
-    <!-- Main Viewport -->
-    <main class="viewport" id="viewport">
-      <section class="tab-pane active" id="pane-flight"></section>
-      <section class="tab-pane" id="pane-mfd"></section>
-      <section class="tab-pane" id="pane-keybinds"></section>
-      <section class="tab-pane" id="pane-onfoot"></section>
-      <section class="tab-pane" id="pane-mining"></section>
-      <section class="tab-pane" id="pane-nav"></section>
-      <section class="tab-pane" id="pane-ops"></section>
-      <section class="tab-pane" id="pane-photo"></section>
-      <section class="tab-pane" id="pane-server"></section>
-      <section class="tab-pane" id="pane-logs"></section>
-      <section class="tab-pane" id="pane-settings"></section>
-    </main>
+    <!-- Main Cockpit Body: Left Nav Rail | Viewport | Collapsible Right Quick Bar -->
+    <div class="app-body" id="app-body">
+      <nav class="tab-bar" id="tab-bar" role="tablist" aria-label="Main Navigation">
+        <!-- Core Gameplay Group -->
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="flight" data-mobile-primary="1" title="Live Ship Flight HUD &amp; Shields (Alt+1)">
+          <span class="tab-ic">✈</span><span class="tab-tx">FLIGHT</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="mfd" data-mobile-primary="1" title="StarDeck Touch Controls, Macros &amp; Emotes (Alt+3)">
+          <span class="tab-ic">🎛</span><span class="tab-tx">CONTROLS</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="onfoot" title="On-Foot Vitals, Survival &amp; Wallet (Alt+2)">
+          <span class="tab-ic">🚶</span><span class="tab-tx">ON FOOT</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="mining" data-mobile-primary="1" title="Mining Database, Rock Scanner &amp; Refinery Timers (Alt+5)">
+          <span class="tab-ic">⛏</span><span class="tab-tx">MINING</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="nav" data-mobile-primary="1" title="3D Guidance Arrow, Saved Spots &amp; QT Estimator (Alt+6)">
+          <span class="tab-ic">🧭</span><span class="tab-tx">NAV</span>
+        </button>
+
+        <div class="rail-divider" aria-hidden="true"></div>
+
+        <!-- Utility Group -->
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="keybinds" title="Visual Keyboard &amp; Joystick Mapper + Safe Backups (Alt+4)">
+          <span class="tab-ic">⌨</span><span class="tab-tx">KEYBINDS</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="ops" title="Session aUEC/hr &amp; Cargo Trade Logger (Alt+7)">
+          <span class="tab-ic">📦</span><span class="tab-tx">OPS</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="photo" title="Lossless 4K PNG Studio &amp; Camera Controls (Alt+8)">
+          <span class="tab-ic">📷</span><span class="tab-tx">PHOTO</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="server" title="Live Server FPS, Ping, Bandwidth &amp; Shard Health (Alt+9)">
+          <span class="tab-ic">📡</span><span class="tab-tx">SERVER</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="logs" title="Live Kill Feed, Game.log &amp; Tracked Contracts (Alt+0)">
+          <span class="tab-ic">📜</span><span class="tab-tx">LOGS</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="settings" title="Themes, Profiles, Voice, Telemetry &amp; Updates (Ctrl+,)">
+          <span class="tab-ic">⚙</span><span class="tab-tx">SETUP</span>
+        </button>
+
+        <!-- Tablet / Touch More Button (opens bottom sheet for secondary tabs) -->
+        <button class="tab-btn mobile-more-btn" id="btn-mobile-more" type="button" aria-haspopup="dialog" title="More Tabs">
+          <span class="tab-ic">☰</span><span class="tab-tx">MORE</span>
+        </button>
+      </nav>
+
+      <main class="viewport" id="viewport">
+        <section class="tab-pane active" role="tabpanel" id="pane-flight"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-mfd"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-keybinds"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-onfoot"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-mining"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-nav"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-ops"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-photo"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-server"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-logs"></section>
+        <section class="tab-pane" role="tabpanel" id="pane-settings"></section>
+      </main>
+
+      <!-- Collapsible Right Quick Bar (Desktop >= 1280px) -->
+      <aside class="quickbar" id="quickbar" aria-label="Quick Actions Bar">
+        <div class="quickbar-head">
+          <span class="kv-label" style="font-weight:800; color:var(--accent);">QUICK BAR</span>
+          <button class="mini-btn" id="qb-collapse-btn" title="Collapse Quick Bar" style="min-height:28px; padding:2px 8px;">✕</button>
+        </div>
+        <div class="quickbar-grid">
+          <button class="qb-btn" data-action="flight_ready" title="Flight Ready (R)"><span>⚡</span><span>Flight Ready</span></button>
+          <button class="qb-btn" data-action="toggle_landing_gear" title="Landing Gear (N)"><span>🛬</span><span>Gear</span></button>
+          <button class="qb-btn" data-action="toggle_vtol" title="VTOL (K)"><span>🛫</span><span>VTOL</span></button>
+          <button class="qb-btn" data-action="request_landing" title="Request Landing / ATC"><span>📡</span><span>ATC Land</span></button>
+          <button class="qb-btn" data-action="launch_decoy" title="Launch Decoy Flare (H)"><span>🎇</span><span>Decoy</span></button>
+          <button class="qb-btn" data-mh-photo="1" title="Capture Lossless 4K PNG"><span>📷</span><span>4K PNG</span></button>
+          <button class="qb-btn" data-action="shield_reset" title="Balance Shields (NUM5)"><span>🛡</span><span>Bal Shields</span></button>
+          <button class="qb-btn" data-action="ping_scan" data-hold-ms="1500" title="1.5s Charged Radar Ping (TAB)"><span>🔊</span><span>Ping Scan</span></button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Tablet / Mobile Bottom Sheet for Secondary Tabs -->
+    <div class="mobile-sheet-backdrop hidden" id="mobile-more-sheet" role="dialog" aria-label="More Tabs">
+      <div class="mobile-sheet-card">
+        <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <span class="panel-title">MORE TABS</span>
+          <button class="mini-btn" id="mobile-sheet-close">✕ CLOSE</button>
+        </div>
+        <div class="mobile-sheet-grid">
+          <button class="qb-btn" data-sheet-tab="onfoot"><span>🚶</span><span>On Foot</span></button>
+          <button class="qb-btn" data-sheet-tab="keybinds"><span>⌨</span><span>Keybinds</span></button>
+          <button class="qb-btn" data-sheet-tab="ops"><span>📦</span><span>Ops &amp; Trade</span></button>
+          <button class="qb-btn" data-sheet-tab="photo"><span>📷</span><span>Photo Mode</span></button>
+          <button class="qb-btn" data-sheet-tab="server"><span>📡</span><span>Server</span></button>
+          <button class="qb-btn" data-sheet-tab="logs"><span>📜</span><span>Logs &amp; Contracts</span></button>
+          <button class="qb-btn" data-sheet-tab="settings"><span>⚙</span><span>Setup</span></button>
+        </div>
+      </div>
+    </div>
 
     <!-- Bottom Quick Status Bar (Demo switcher + LAN info + Clock) -->
     <footer class="statusbar" id="statusbar">
