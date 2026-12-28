@@ -167,7 +167,20 @@ def _on_mining_verdict_banner(scan: Dict[str, Any]) -> None:
     )
 
 
+def _on_mining_scan_banner(reading: Dict[str, Any]) -> None:
+    txt = str(reading.get("text") or "").strip()
+    det = str(reading.get("detail") or "").strip()
+    if txt:
+        alert_overlay.show_banner(
+            f"⛏ ORE SCAN: {txt}",
+            det or f"Signature mass {reading.get('mass', '')}",
+            tone="info",
+            category="mining_scan",
+        )
+
+
 mining_bridge.on_mining_verdict = _on_mining_verdict_banner
+mining_bridge.on_mining_scan = _on_mining_scan_banner
 _main_loop: Optional[asyncio.AbstractEventLoop] = None
 
 

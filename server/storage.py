@@ -99,10 +99,13 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "alert_banner_cfg": {
         "enabled": False,
         "position": "top-center",
+        "size": "medium",
         "opacity": 0.90,
         "hide_from_obs": False,
+        "refinery_sticky": False,
         "alerts": {
             "refinery_ready": True,
+            "mining_scan": True,
             "mining_verdict": True,
             "missile_lock": True,
             "death_saved": True,

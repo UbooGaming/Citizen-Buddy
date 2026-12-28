@@ -259,10 +259,18 @@ export function mountSettings(container, api, bootstrap) {
             <div class="row" style="gap:10px; margin-top:8px; flex-wrap:wrap; align-items:center;">
               <div>
                 <span class="kv-label">Position</span>
-                <select class="select" id="set-banner-pos" style="width:155px; margin-left:6px;">
+                <select class="select" id="set-banner-pos" style="width:145px; margin-left:6px;">
                   <option value="top-center" ${(s.alert_banner_cfg?.position || "top-center") === "top-center" ? "selected" : ""}>Top Center</option>
                   <option value="top-right" ${s.alert_banner_cfg?.position === "top-right" ? "selected" : ""}>Top Right</option>
                   <option value="bottom-center" ${s.alert_banner_cfg?.position === "bottom-center" ? "selected" : ""}>Bottom Center</option>
+                </select>
+              </div>
+              <div>
+                <span class="kv-label">Size</span>
+                <select class="select" id="set-banner-size" style="width:110px; margin-left:6px;">
+                  <option value="small" ${s.alert_banner_cfg?.size === "small" ? "selected" : ""}>Small</option>
+                  <option value="medium" ${(s.alert_banner_cfg?.size || "medium") === "medium" ? "selected" : ""}>Medium</option>
+                  <option value="large" ${s.alert_banner_cfg?.size === "large" ? "selected" : ""}>Large</option>
                 </select>
               </div>
               <div class="row" style="gap:6px; align-items:center;">
@@ -272,23 +280,45 @@ export function mountSettings(container, api, bootstrap) {
             </div>
             <div class="row" style="gap:10px; margin-top:8px; flex-wrap:wrap; font-size:0.78rem;">
               <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-ref" ${s.alert_banner_cfg?.alerts?.refinery_ready !== false ? "checked" : ""} /> Refinery Ready</label>
+              <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-ref-sticky" ${s.alert_banner_cfg?.refinery_sticky ? "checked" : ""} /> Longer Refinery Banner</label>
+              <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-scan" ${s.alert_banner_cfg?.alerts?.mining_scan !== false ? "checked" : ""} /> Mining Ore Scan</label>
               <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-min" ${s.alert_banner_cfg?.alerts?.mining_verdict !== false ? "checked" : ""} /> Mining Verdict</label>
               <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-mis" ${s.alert_banner_cfg?.alerts?.missile_lock !== false ? "checked" : ""} /> Missile / Radar Lock</label>
               <label class="row" style="gap:5px; cursor:pointer;"><input type="checkbox" id="set-bn-dth" ${s.alert_banner_cfg?.alerts?.death_saved !== false ? "checked" : ""} /> Last Known Death</label>
             </div>
           </div>
 
-          <!-- T3-C: OBS Stick-Input Overlay Browser Source -->
+          <!-- T3-C / P1-10: OBS Stick-Input Overlay Browser Source -->
           <div class="panel">
-            <div class="panel-head">
-              <span class="panel-title">🎥 OBS Stick-Input Overlay (Browser Source)</span>
-              <button class="btn btn-sm" id="set-obs-copy">📋 COPY OBS URL</button>
+            <div class="panel-head" style="flex-wrap:wrap; gap:6px;">
+              <span class="panel-title">🎥 OBS Stick-Input Overlay (Flight-Mapped)</span>
+              <div class="row" style="gap:6px;">
+                <button class="btn btn-sm" id="set-obs-cal" title="Re-center stick zero-point">🎯 CALIBRATE</button>
+                <button class="btn btn-sm btn-ok" id="set-obs-copy">📋 COPY OBS URL</button>
+              </div>
             </div>
             <div class="muted" style="font-size:0.78rem;">
-              Add this transparent URL as an <strong>OBS Browser Source</strong> (440×210) to display live dual-stick movement and pressed Star Citizen action labels from your <code>actionmaps.xml</code>:
+              Add as an <strong>OBS Browser Source</strong> (440×220) to display <strong>STRAFE</strong>, <strong>PITCH/YAW</strong>, <strong>ROLL</strong>, <strong>UP/DOWN</strong>, <strong>BOOST</strong>, and pressed Star Citizen actions from your <code>actionmaps.xml</code>:
+            </div>
+            <div class="row" style="gap:10px; margin-top:6px; flex-wrap:wrap; align-items:center;">
+              <div>
+                <span class="kv-label">Size</span>
+                <select class="select" id="set-obs-size" style="width:110px; margin-left:5px;">
+                  <option value="small">Small</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="large">Large</option>
+                </select>
+              </div>
+              <div>
+                <span class="kv-label">Background</span>
+                <select class="select" id="set-obs-bg" style="width:130px; margin-left:5px;">
+                  <option value="transparent" selected>Transparent</option>
+                  <option value="solid">Solid Dark</option>
+                </select>
+              </div>
             </div>
             <div class="mono" id="set-obs-url" style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(0,0,0,0.28); font-size:0.8rem; color:var(--accent);">
-              ${window.location.origin}/overlay/sticks
+              ${window.location.origin}/overlay/sticks?size=medium&amp;bg=transparent
             </div>
           </div>
         </section>
@@ -1203,15 +1233,18 @@ export function mountSettings(container, api, bootstrap) {
     applySettingsSearch();
   });
 
-  // T2-D: Click-Through Alert Banner Controls
+  // T2-D / P1-9: Click-Through Alert Banner Controls
   const saveBannerCfg = async () => {
     const payload = {
       enabled: !!container.querySelector("#set-banner-en")?.checked,
       hide_from_obs: !!container.querySelector("#set-banner-obs")?.checked,
       position: container.querySelector("#set-banner-pos")?.value || "top-center",
+      size: container.querySelector("#set-banner-size")?.value || "medium",
       opacity: Number(container.querySelector("#set-banner-op")?.value || 0.9),
+      refinery_sticky: !!container.querySelector("#set-bn-ref-sticky")?.checked,
       alerts: {
         refinery_ready: !!container.querySelector("#set-bn-ref")?.checked,
+        mining_scan: !!container.querySelector("#set-bn-scan")?.checked,
         mining_verdict: !!container.querySelector("#set-bn-min")?.checked,
         missile_lock: !!container.querySelector("#set-bn-mis")?.checked,
         death_saved: !!container.querySelector("#set-bn-dth")?.checked,
@@ -1224,7 +1257,7 @@ export function mountSettings(container, api, bootstrap) {
     }).then((r) => r.json()).catch(() => ({}));
     if (res.ok) api.toast(payload.enabled ? "On-Screen Alert Banners saved!" : "On-Screen Alert Banners disabled");
   };
-  ["#set-banner-en", "#set-banner-obs", "#set-banner-pos", "#set-banner-op", "#set-bn-ref", "#set-bn-min", "#set-bn-mis", "#set-bn-dth"].forEach((id) => {
+  ["#set-banner-en", "#set-banner-obs", "#set-banner-pos", "#set-banner-size", "#set-banner-op", "#set-bn-ref", "#set-bn-ref-sticky", "#set-bn-scan", "#set-bn-min", "#set-bn-mis", "#set-bn-dth"].forEach((id) => {
     container.querySelector(id)?.addEventListener("change", saveBannerCfg);
   });
   container.querySelector("#set-banner-test")?.addEventListener("click", async () => {
@@ -1232,9 +1265,22 @@ export function mountSettings(container, api, bootstrap) {
     api.toast(res.message || "Sent test banner!");
   });
 
-  // T3-C: Copy OBS Stick-Input Overlay URL
+  // T3-C / P1-10: OBS Stick-Input Overlay URL builder & Calibrate
+  const buildObsUrl = () => {
+    const sz = container.querySelector("#set-obs-size")?.value || "medium";
+    const bg = container.querySelector("#set-obs-bg")?.value || "transparent";
+    const url = `${window.location.origin}/overlay/sticks?size=${encodeURIComponent(sz)}&bg=${encodeURIComponent(bg)}`;
+    const el = container.querySelector("#set-obs-url");
+    if (el) el.textContent = url;
+    return url;
+  };
+  ["#set-obs-size", "#set-obs-bg"].forEach((id) => container.querySelector(id)?.addEventListener("change", buildObsUrl));
+  container.querySelector("#set-obs-cal")?.addEventListener("click", () => {
+    localStorage.setItem("cb_stick_cal_req", String(Date.now()));
+    api.toast("🎯 Sent re-center calibration to OBS Stick Overlay!");
+  });
   container.querySelector("#set-obs-copy")?.addEventListener("click", async () => {
-    const url = `${window.location.origin}/overlay/sticks`;
+    const url = buildObsUrl();
     try {
       await navigator.clipboard.writeText(url);
       api.toast("📋 Copied OBS Stick-Input Overlay URL!");

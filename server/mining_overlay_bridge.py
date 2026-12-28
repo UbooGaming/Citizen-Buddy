@@ -334,7 +334,9 @@ class MiningOverlayBridge:
             "module_power_bonus_pct": 0.0,
         }
         self.on_mining_verdict = None  # Optional callback(rock_scan_dict) for T2-D banners
+        self.on_mining_scan = None     # Optional callback(reading_dict) for P1-9 scan result banners
         self._last_verdict_sig: str = ""
+        self._last_scan_sig: str = ""
         self._last_panel_ocr_ts: float = 0.0
         self._last_ref_ocr_ts: float = 0.0
         self.detected_location: Dict[str, Any] = {
@@ -555,6 +557,15 @@ class MiningOverlayBridge:
                 if want_rock and self._reader:
                     self._reader.update(self.db, cfg, mon, exclude=(), hidden=False)
                     reading = self._reader.reading()
+                    if reading.get("status") == "match" and reading.get("text"):
+                        s_sig = f"{reading.get('mass')}:{reading.get('text')}"
+                        if s_sig != self._last_scan_sig:
+                            self._last_scan_sig = s_sig
+                            if callable(self.on_mining_scan):
+                                try:
+                                    self.on_mining_scan(reading)
+                                except Exception:
+                                    pass
                     if self._chime and cfg.get("scanChime"):
                         selected = set(cfg.get("selectedOres") or [])
                         if reading.get("status") == "match":

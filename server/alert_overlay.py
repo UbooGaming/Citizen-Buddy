@@ -35,6 +35,28 @@ TONE_COLORS = {
     "danger": ("#2e0b14", "#ff4d6d", "#ffe6eb"),
 }
 
+SIZE_FONTS = {
+    "small": (11, 8, 12, 7),
+    "medium": (13, 10, 18, 10),
+    "large": (17, 12, 24, 14),
+}
+
+
+def _is_sc_foreground() -> bool:
+    """Only show automatic banners while Star Citizen is in the foreground (TEST uses force=True)."""
+    if os.name != "nt":
+        return False
+    try:
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return False
+        buf = ctypes.create_unicode_buffer(256)
+        user32.GetWindowTextW(hwnd, buf, 256)
+        return "star citizen" in buf.value.lower()
+    except Exception:
+        return False
+
 
 class AlertBannerOverlay:
     """Runs a lightweight daemon tkinter thread displaying click-through HUD banners."""
@@ -47,10 +69,13 @@ class AlertBannerOverlay:
         self.config: Dict[str, Any] = {
             "enabled": False,
             "position": "top-center",  # top-center | top-right | bottom-center
+            "size": "medium",          # small | medium | large
             "opacity": 0.90,
             "hide_from_obs": False,
+            "refinery_sticky": False,
             "alerts": {
                 "refinery_ready": True,
+                "mining_scan": True,
                 "mining_verdict": True,
                 "missile_lock": True,
                 "death_saved": True,
@@ -60,7 +85,7 @@ class AlertBannerOverlay:
 
     def configure(self, patch: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
-            for k in ("enabled", "position", "opacity", "hide_from_obs"):
+            for k in ("enabled", "position", "size", "opacity", "hide_from_obs", "refinery_sticky"):
                 if k in patch:
                     self.config[k] = patch[k]
             if isinstance(patch.get("alerts"), dict):
@@ -98,6 +123,8 @@ class AlertBannerOverlay:
         if not force:
             if not cfg.get("enabled"):
                 return False
+            if not _is_sc_foreground():
+                return False
             if category and not (cfg.get("alerts") or {}).get(category, True):
                 return False
             now = time.time()
@@ -105,6 +132,8 @@ class AlertBannerOverlay:
                 return False
             if category:
                 self._last_banner_ts[category] = now
+        if category == "refinery_ready" and cfg.get("refinery_sticky"):
+            duration_ms = max(duration_ms, 11000)
         self._ensure_thread()
         self._queue.put({
             "cmd": "show",
@@ -177,9 +206,10 @@ class AlertBannerOverlay:
                     root.attributes("-alpha", max(0.35, min(1.0, float(cfg.get("opacity", 0.9)))))
                     if msg.get("cmd") == "show":
                         bg, border, fg = TONE_COLORS.get(msg.get("tone", "info"), TONE_COLORS["info"])
-                        frame.configure(bg=bg, highlightbackground=border)
-                        lbl_title.configure(text=msg.get("title", ""), bg=bg, fg=fg)
-                        lbl_sub.configure(text=msg.get("subtitle", ""), bg=bg, fg=fg)
+                        tf, sf, px, py = SIZE_FONTS.get(str(cfg.get("size", "medium")), SIZE_FONTS["medium"])
+                        frame.configure(bg=bg, highlightbackground=border, padx=px, pady=py)
+                        lbl_title.configure(text=msg.get("title", ""), bg=bg, fg=fg, font=("Segoe UI", tf, "bold"))
+                        lbl_sub.configure(text=msg.get("subtitle", ""), bg=bg, fg=fg, font=("Segoe UI", sf))
                         position_window(str(cfg.get("position", "top-center")))
                         root.deiconify()
                         if hide_after_id:

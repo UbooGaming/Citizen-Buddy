@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Citizen Buddy — OBS Stick-Input Overlay</title>
+  <title>Citizen Buddy — OBS Flight Stick-Input Overlay</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -12,18 +12,22 @@
       color: #e6f2ff;
       user-select: none;
     }
+    body.bg-solid { background: #070d16 !important; }
     .wrap {
       display: flex;
-      gap: 14px;
+      gap: 12px;
       padding: 10px;
       align-items: flex-start;
+      transform-origin: top left;
     }
+    body.sz-small .wrap { transform: scale(0.82); }
+    body.sz-large .wrap { transform: scale(1.22); }
     .stick-box {
-      background: rgba(7, 15, 28, 0.72);
+      background: rgba(7, 15, 28, 0.78);
       border: 1.5px solid rgba(56, 189, 248, 0.55);
       border-radius: 10px;
       padding: 10px 12px;
-      min-width: 190px;
+      min-width: 196px;
       backdrop-filter: blur(4px);
     }
     .hdr {
@@ -33,11 +37,13 @@
       color: #38bdf8;
       margin-bottom: 6px;
       text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
     }
     .pad-grid {
       position: relative;
-      width: 110px;
-      height: 110px;
+      width: 112px;
+      height: 112px;
       margin: 0 auto 8px;
       border: 1px solid rgba(56, 189, 248, 0.35);
       border-radius: 50%;
@@ -50,6 +56,17 @@
     }
     .pad-grid::before { left: 50%; top: 0; bottom: 0; width: 1px; }
     .pad-grid::after { top: 50%; left: 0; right: 0; height: 1px; }
+    .axis-lbl {
+      position: absolute;
+      font-size: 8px;
+      font-weight: 700;
+      color: rgba(186, 224, 255, 0.6);
+      letter-spacing: 0.06em;
+    }
+    .axis-lbl.top { top: 3px; left: 50%; transform: translateX(-50%); }
+    .axis-lbl.bot { bottom: 3px; left: 50%; transform: translateX(-50%); }
+    .axis-lbl.left { left: 4px; top: 50%; transform: translateY(-50%); }
+    .axis-lbl.right { right: 4px; top: 50%; transform: translateY(-50%); }
     .dot {
       position: absolute;
       width: 14px;
@@ -61,8 +78,16 @@
       left: 50%;
       top: 50%;
     }
+    .bar-lbl {
+      font-size: 9px;
+      color: #93c5fd;
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 2px;
+      font-weight: 700;
+    }
     .twist-bar {
-      height: 6px;
+      height: 7px;
       background: rgba(255,255,255,0.12);
       border-radius: 4px;
       position: relative;
@@ -78,11 +103,26 @@
       border-radius: 4px;
       left: calc(50% - 7px);
     }
+    .boost-pill {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,176,32,0.45);
+      color: rgba(255,176,32,0.55);
+    }
+    .boost-pill.on {
+      background: rgba(255,176,32,0.35);
+      border-color: #ffb020;
+      color: #fff7e6;
+      box-shadow: 0 0 8px rgba(255,176,32,0.65);
+    }
     .btns {
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
-      min-height: 24px;
+      min-height: 22px;
     }
     .pill {
       font-size: 10px;
@@ -94,20 +134,24 @@
       color: #e6fff2;
       white-space: nowrap;
     }
-    .empty {
-      font-size: 11px;
-      color: rgba(226, 241, 255, 0.65);
-    }
+    .empty { font-size: 11px; color: rgba(226, 241, 255, 0.65); }
   </style>
 </head>
 <body>
   <div class="wrap" id="root">
     <div class="stick-box">
-      <div class="hdr">OBS STICK-INPUT OVERLAY</div>
+      <div class="hdr"><span>OBS FLIGHT STICKS</span></div>
       <div class="empty">Move or press a button on your USB joystick/HOSAS...</div>
     </div>
   </div>
   <script>
+    const qs = new URLSearchParams(window.location.search);
+    const sz = (qs.get("size") || "medium").toLowerCase();
+    const bg = (qs.get("bg") || "transparent").toLowerCase();
+    if (sz === "small") document.body.classList.add("sz-small");
+    else if (sz === "large") document.body.classList.add("sz-large");
+    if (bg === "solid") document.body.classList.add("bg-solid");
+
     function esc(s) {
       return String(s ?? "")
         .replace(/&/g, "&amp;")
@@ -115,7 +159,24 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
     }
+
     let actionMap = {};
+    let boostTokens = new Set();
+    let calOffsets = {};
+    try { calOffsets = JSON.parse(localStorage.getItem("cb_stick_cal") || "{}"); } catch {}
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === "cb_stick_cal_req") {
+        const pads = (navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : []);
+        const next = {};
+        pads.forEach((p, idx) => {
+          next[`js${idx + 1}`] = Array.from(p.axes || []).slice(0, 6);
+        });
+        calOffsets = next;
+        try { localStorage.setItem("cb_stick_cal", JSON.stringify(next)); } catch {}
+      }
+    });
+
     fetch("/api/keybinds/load")
       .then((r) => r.json())
       .then((d) => {
@@ -123,7 +184,12 @@
         for (const a of d.actions) {
           for (const dev of ["js1", "js2", "js3", "js4"]) {
             const v = (a[dev] || "").toLowerCase().trim();
-            if (v) actionMap[v] = a.label;
+            if (v) {
+              actionMap[v] = a.label;
+              if (String(a.action || "").includes("afterburner") || String(a.action || "").includes("boost")) {
+                boostTokens.add(v);
+              }
+            }
           }
         }
       })
@@ -135,27 +201,43 @@
       if (pads.length) {
         root.innerHTML = pads.slice(0, 2).map((p, idx) => {
           const dev = `js${idx + 1}`;
+          const cal = calOffsets[dev] || [];
           const ax = p.axes || [];
-          const x = Math.max(-1, Math.min(1, ax[0] || 0));
-          const y = Math.max(-1, Math.min(1, ax[1] || 0));
-          const rz = Math.max(-1, Math.min(1, ax[2] ?? ax[5] ?? 0));
+          const x = Math.max(-1, Math.min(1, (ax[0] || 0) - (cal[0] || 0)));
+          const y = Math.max(-1, Math.min(1, (ax[1] || 0) - (cal[1] || 0)));
+          const rz = Math.max(-1, Math.min(1, (ax[2] ?? ax[5] ?? 0) - (cal[2] ?? cal[5] ?? 0)));
           const px = 50 + x * 42;
           const py = 50 + y * 42;
           const tx = 50 + rz * 44;
+          const isLeft = idx === 0 && pads.length > 1;
+          const title = isLeft ? "STRAFE (L)" : "PITCH / YAW (R)";
+          const zTitle = isLeft ? "UP / DOWN" : "ROLL";
           const active = [];
+          let boosting = false;
           (p.buttons || []).forEach((b, bi) => {
             if (b && b.pressed) {
               const tok = `${dev}_button${bi + 1}`;
+              if (boostTokens.has(tok)) boosting = true;
               active.push(actionMap[tok] || `BTN ${bi + 1}`);
             }
           });
           return `
             <div class="stick-box">
-              <div class="hdr">${esc(dev.toUpperCase())} • ${esc((p.id || "Stick").slice(0, 22))}</div>
-              <div class="pad-grid"><div class="dot" style="left:${px}%; top:${py}%;"></div></div>
+              <div class="hdr">
+                <span>${esc(title)}</span>
+                <span class="boost-pill ${boosting ? "on" : ""}">BOOST</span>
+              </div>
+              <div class="pad-grid">
+                <span class="axis-lbl top">${isLeft ? "FWD" : "PITCH"}</span>
+                <span class="axis-lbl bot">${isLeft ? "BACK" : "PITCH"}</span>
+                <span class="axis-lbl left">${isLeft ? "L" : "YAW"}</span>
+                <span class="axis-lbl right">${isLeft ? "R" : "YAW"}</span>
+                <div class="dot" style="left:${px}%; top:${py}%;"></div>
+              </div>
+              <div class="bar-lbl"><span>${esc(zTitle)}</span><span>${Math.round(rz * 100)}%</span></div>
               <div class="twist-bar"><div class="twist-fill" style="left:calc(${tx}% - 7px);"></div></div>
               <div class="btns">
-                ${active.length ? active.map((lbl) => `<span class="pill">${esc(lbl)}</span>`).join("") : `<span class="empty">Idle</span>`}
+                ${active.length ? active.map((lbl) => `<span class="pill">${esc(lbl)}</span>`).join("") : `<span class="empty">${esc((p.id || dev).slice(0, 22))}</span>`}
               </div>
             </div>
           `;
