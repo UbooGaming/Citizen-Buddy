@@ -812,11 +812,12 @@ function renderJoysticksView() {
 function renderTableAndBackupsView() {
   const leftDev = stickSlots.left.dev || "js1";
   const rightDev = stickSlots.right.dev || "js2";
+  const hasGamepad = actionsData.some((a) => Boolean(getEffectiveValue(a, "gp1")));
   const q = searchText.trim().toLowerCase();
   const exactTok = findTokenExact.trim().toLowerCase();
   const filtered = actionsData.filter((a) => {
     if (activeCat !== "all" && a.category !== activeCat) return false;
-    if (customOnly && !a.kb_is_custom && !a[leftDev] && !a[rightDev]) return false;
+    if (customOnly && !a.kb_is_custom && !a[leftDev] && !a[rightDev] && !a.gp1) return false;
     if (exactTok) {
       const kbVal = (getEffectiveValue(a, "kb") || "").trim().toLowerCase();
       const jsMatch = exactTok.match(/^(js[1-4])_(.+)$/);
@@ -833,7 +834,7 @@ function renderTableAndBackupsView() {
       return kbVal === exactTok;
     }
     if (q) {
-      const hay = `${a.label} ${a.action} ${a.map} ${getEffectiveValue(a, "kb")} ${getEffectiveValue(a, leftDev)} ${getEffectiveValue(a, rightDev)}`.toLowerCase();
+      const hay = `${a.label} ${a.action} ${a.map} ${getEffectiveValue(a, "kb")} ${getEffectiveValue(a, leftDev)} ${getEffectiveValue(a, rightDev)} ${getEffectiveValue(a, "gp1")}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -865,6 +866,7 @@ function renderTableAndBackupsView() {
                 <th>KEYBOARD</th>
                 <th>${leftDev.toUpperCase()}</th>
                 <th>${rightDev.toUpperCase()}</th>
+                ${hasGamepad ? `<th>GAMEPAD (GP1)</th>` : ""}
               </tr>
             </thead>
             <tbody>
@@ -874,6 +876,7 @@ function renderTableAndBackupsView() {
                   const kb = (getEffectiveValue(a, "kb") || "").trim();
                   const sLeft = cleanStickVal(getEffectiveValue(a, leftDev), leftDev);
                   const sRight = cleanStickVal(getEffectiveValue(a, rightDev), rightDev);
+                  const gpVal = cleanStickVal(getEffectiveValue(a, "gp1"), "gp1");
                   const catCol = CAT_COLOR[a.category] || "#58b4ff";
                   return `
                     <tr>
@@ -901,6 +904,15 @@ function renderTableAndBackupsView() {
                           ${sRight ? escHtml(sRight) : "<span class='muted'>—</span>"}
                         </button>
                       </td>
+                      ${
+                        hasGamepad
+                          ? `<td>
+                              <button class="mini-btn mono" data-rebind-map="${escHtml(a.map)}" data-rebind-act="${escHtml(a.action)}" data-rebind-dev="gp1" data-rebind-lbl="${escHtml(a.label)}">
+                                ${gpVal ? escHtml(gpVal) : "<span class='muted'>—</span>"}
+                              </button>
+                            </td>`
+                          : ""
+                      }
                     </tr>
                   `;
                 })
@@ -955,6 +967,9 @@ function renderTableAndBackupsView() {
             <button class="btn btn-sm" id="kb-export-xml">⬇ EXPORT .XML</button>
             <button class="btn btn-sm" id="kb-import-xml">⬆ IMPORT .XML</button>
             <input type="file" id="kb-import-file" accept=".xml" class="hidden" />
+            <button class="btn btn-sm" id="kb-export-json" title="Read-only export of your current binds as a shareable JSON profile">⬇ EXPORT PROFILE (.JSON)</button>
+            <button class="btn btn-sm" id="kb-import-json" title="Stage binds from a JSON profile (backup first, game closed)">⬆ IMPORT PROFILE (.JSON)</button>
+            <input type="file" id="kb-import-json-file" accept=".json,application/json" class="hidden" />
           </div>
           ${
             channelsList.length > 1
@@ -1323,7 +1338,10 @@ function wireEvents() {
     ctxRef?.toast(`Exported ${a.download}`);
   });
   const importInput = containerEl.querySelector("#kb-import-file");
-  containerEl.querySelector("#kb-import-xml")?.addEventListener("click", () => importInput?.click());
+  containerEl.querySelector("#kb-import-xml")?.addEventListener("click", () => {
+    if (!confirm("Make sure Star Citizen is CLOSED before importing keybinds.\n\nCitizen Buddy will create an automatic backup first. Continue?")) return;
+    importInput?.click();
+  });
   importInput?.addEventListener("change", async () => {
     const file = importInput.files?.[0];
     if (!file) return;
@@ -1336,6 +1354,72 @@ function wireEvents() {
     const res = await r.json();
     ctxRef?.toast(res.message || res.error || "Imported");
     if (res.ok) await fetchChannelData(currentChannel);
+  });
+
+  // P2-4: Read-only JSON profile export & safe staged import
+  containerEl.querySelector("#kb-export-json")?.addEventListener("click", () => {
+    const devs = ["kb", "js1", "js2", "js3", "js4", "gp1"];
+    const outActions = [];
+    for (const a of actionsData) {
+      const binds = {};
+      let any = false;
+      for (const d of devs) {
+        const val = (getEffectiveValue(a, d) || "").trim();
+        if (val) {
+          binds[d] = val;
+          any = true;
+        }
+      }
+      if (any) outActions.push({ map: a.map, action: a.action, label: a.label, binds });
+    }
+    const profile = {
+      format: "citizen_buddy_keybinds_v1",
+      channel: currentChannel,
+      exported_at: new Date().toISOString(),
+      actions: outActions,
+    };
+    const blob = new Blob([JSON.stringify(profile, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const aEl = document.createElement("a");
+    aEl.href = url;
+    aEl.download = `CitizenBuddy_Keybinds_${currentChannel}.json`;
+    aEl.click();
+    URL.revokeObjectURL(url);
+    ctxRef?.toast(`Exported ${outActions.length} bound action(s) to ${aEl.download}`);
+  });
+
+  const importJsonInput = containerEl.querySelector("#kb-import-json-file");
+  containerEl.querySelector("#kb-import-json")?.addEventListener("click", () => {
+    if (!confirm("Make sure Star Citizen is CLOSED before importing a keybind profile.\n\nChanges will be staged for review, and Citizen Buddy will auto-backup your current actionmaps.xml before saving. Continue?")) return;
+    importJsonInput?.click();
+  });
+  importJsonInput?.addEventListener("change", async () => {
+    const file = importJsonInput.files?.[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || !Array.isArray(data.actions)) {
+        ctxRef?.toast("Invalid keybind profile JSON (missing 'actions' array).");
+        return;
+      }
+      const allowedDevs = new Set(["kb", "js1", "js2", "js3", "js4", "gp1"]);
+      let staged = 0;
+      for (const entry of data.actions) {
+        if (!entry || !entry.map || !entry.action || !entry.binds || typeof entry.binds !== "object") continue;
+        for (const [dev, val] of Object.entries(entry.binds)) {
+          if (!allowedDevs.has(dev)) continue;
+          const key = `${entry.map}|${entry.action}|${dev}`;
+          pendingChanges.set(key, { map: String(entry.map), action: String(entry.action), device: dev, value: String(val ?? "") });
+          staged += 1;
+        }
+      }
+      renderAll();
+      ctxRef?.toast(staged ? `Staged ${staged} bind(s) from profile — click SAVE to apply (auto-backup runs first).` : "No valid binds found in JSON profile.");
+    } catch (err) {
+      ctxRef?.toast(`Invalid JSON profile: ${err.message}`);
+    } finally {
+      importJsonInput.value = "";
+    }
   });
   containerEl.querySelector("#kb-copy-go")?.addEventListener("click", async () => {
     const src = containerEl.querySelector("#kb-copy-src")?.value;

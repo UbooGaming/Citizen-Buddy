@@ -96,6 +96,18 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "gadget_name": "None",
         "module_power_bonus_pct": 0.0,
     },
+    "mining_ocr_cfg": {
+        "readSignature": False,
+        "readRefinery": False,
+        "scanChime": True,
+        "chimeVolume": 45,
+        "autoFollowLocation": True,
+        "ocrRegions": {
+            "scan_panel": [0.64, 0.22, 0.34, 0.52],
+            "hold_panel": [0.02, 0.62, 0.28, 0.32],
+            "refinery_panel": [0.15, 0.18, 0.70, 0.64],
+        },
+    },
     "alert_banner_cfg": {
         "enabled": False,
         "position": "top-center",
@@ -594,6 +606,17 @@ def add_waypoint(
     items.insert(0, item)
     WAYPOINTS_FILE.write_text(json.dumps(items[:100], indent=2), encoding="utf-8")
     return item
+
+
+def update_waypoint_notes(wp_id: str, notes: str) -> Dict[str, Any] | None:
+    """P2-6: Update user note on an existing saved spot."""
+    items = load_waypoints()
+    for w in items:
+        if w.get("id") == wp_id:
+            w["notes"] = str(notes or "").strip()[:160]
+            WAYPOINTS_FILE.write_text(json.dumps(items, indent=2), encoding="utf-8")
+            return w
+    return None
 
 
 def delete_waypoint(wp_id: str) -> List[Dict[str, Any]]:

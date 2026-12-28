@@ -18,6 +18,9 @@ mining-data.json
 Publish Release.cmd
 tools/publish_release.py
 
+# Local companion review notes (OneDrive-only)
+NEXT_TASKS.md
+
 # OS / IDE clutter
 .DS_Store
 Thumbs.db

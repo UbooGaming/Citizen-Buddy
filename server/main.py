@@ -109,6 +109,7 @@ from .storage import (
     set_blueprint_owned,
     toggle_location_bookmark,
     update_refinery_order,
+    update_waypoint_notes,
     upsert_death_marker,
 )
 
@@ -143,6 +144,8 @@ displayinfo_reader = DisplayInfoReader()
 mining_bridge = MiningOverlayBridge()
 if isinstance(settings_state.get("mining_setup"), dict):
     mining_bridge.mining_setup.update(settings_state["mining_setup"])
+if isinstance(settings_state.get("mining_ocr_cfg"), dict):
+    mining_bridge.update_ocr_settings(settings_state["mining_ocr_cfg"])
 streamdeck_mgr = StreamDeckManager()
 macro_runner = MacroRunner()
 app_updater = AppUpdater()
@@ -1027,6 +1030,9 @@ async def api_mining_match(mass: str, method: str = "ship", system: str = "stant
 @app.post("/api/mining/ocr-settings")
 async def api_mining_ocr_settings(req: SettingsUpdateReq) -> Dict[str, Any]:
     cfg = mining_bridge.update_ocr_settings(req.updates)
+    persist_keys = ("readSignature", "readRefinery", "scanChime", "chimeVolume", "autoFollowLocation", "ocrRegions")
+    persisted = {k: cfg[k] for k in persist_keys if k in cfg}
+    settings_state.update(save_settings({"mining_ocr_cfg": persisted}))
     return {"ok": True, "ocr_settings": cfg, "mining_overlay": mining_bridge.snapshot()}
 
 
@@ -1332,6 +1338,14 @@ async def api_delete_cargo(run_id: str) -> Dict[str, Any]:
 async def api_add_waypoint(req: WaypointReq) -> Dict[str, Any]:
     item = add_waypoint(req.title, req.kind, req.location, req.notes, req.x, req.y, req.z, req.zone)
     return {"ok": True, "waypoint": item, "waypoints": load_waypoints()}
+
+
+@app.patch("/api/waypoints/{wp_id}")
+async def api_update_waypoint_notes(wp_id: str, req: Dict[str, Any]) -> Dict[str, Any]:
+    updated = update_waypoint_notes(wp_id, str((req or {}).get("notes") or ""))
+    if not updated:
+        return {"ok": False, "error": "Saved spot not found"}
+    return {"ok": True, "waypoint": updated, "waypoints": load_waypoints()}
 
 
 @app.delete("/api/waypoints/{wp_id}")
@@ -1642,6 +1656,23 @@ async def api_blueprints_owned(req: Dict[str, Any]) -> Dict[str, Any]:
     return {"ok": True, "user": user}
 
 
+@app.post("/api/blueprints/import")
+async def api_blueprints_import(request: Request) -> Dict[str, Any]:
+    raw_bytes = await request.body()
+    if len(raw_bytes) > 2 * 1024 * 1024:
+        return {"ok": False, "error": "Bundle JSON exceeds 2 MB limit."}
+    try:
+        payload = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return {"ok": False, "error": f"Invalid JSON: {exc}"}
+    from tools.build_blueprints import import_community_bundle
+    res = await asyncio.to_thread(import_community_bundle, payload)
+    if res.get("ok"):
+        res["db"] = load_blueprints_db()
+        res["contract_rewards"] = load_contract_rewards_db()
+    return res
+
+
 @app.post("/api/blueprints/build-p4k")
 async def api_blueprints_build_p4k() -> Dict[str, Any]:
     from tools.build_blueprints import scan_local_p4k
@@ -1754,8 +1785,16 @@ async def serve_obs_sticks_overlay() -> FileResponse:
 
 
 @app.get("/api/uex/routes")
-async def api_uex_routes(from_loc: str = "", scu: int = 64, refresh: int = 0) -> Dict[str, Any]:
-    return await asyncio.to_thread(uex_finder.find_routes, from_loc, scu, 12, bool(refresh))
+async def api_uex_routes(
+    from_loc: str = "",
+    scu: int = 64,
+    refresh: int = 0,
+    to_loc: str = "",
+    max_investment: float = 0.0,
+) -> Dict[str, Any]:
+    return await asyncio.to_thread(
+        uex_finder.find_routes, from_loc, scu, 12, bool(refresh), to_loc, max_investment
+    )
 
 
 @app.websocket("/ws/streamdeck")

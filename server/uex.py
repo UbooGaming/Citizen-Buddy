@@ -93,11 +93,21 @@ class UexTradeFinder:
 
         return {"rows": FALLBACK_ROWS, "fetched_at": 0, "age_min": -1, "source": "Built-in Offline Baseline"}
 
-    def find_routes(self, from_loc: str = "", scu: int = 64, limit: int = 12, force_refresh: bool = False) -> Dict[str, Any]:
+    def find_routes(
+        self,
+        from_loc: str = "",
+        scu: int = 64,
+        limit: int = 12,
+        force_refresh: bool = False,
+        to_loc: str = "",
+        max_investment: float = 0.0,
+    ) -> Dict[str, Any]:
         scu = max(1, min(4000, int(scu or 64)))
         data = self.get_prices(force_refresh=force_refresh)
         rows = data["rows"]
         from_q = (from_loc or "").strip().lower()
+        to_q = (to_loc or "").strip().lower()
+        budget = float(max_investment or 0.0)
 
         by_comm: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
         for r in rows:
@@ -119,6 +129,8 @@ class UexTradeFinder:
             if from_q:
                 buys = [b for b in buys if from_q in b["terminal_name"].lower()]
             sells = sorted(grp["sells"], key=lambda x: x["price_sell"], reverse=True)
+            if to_q:
+                sells = [s for s in sells if to_q in s["terminal_name"].lower()]
             if not buys or not sells:
                 continue
             best_buy = buys[0]
@@ -128,7 +140,10 @@ class UexTradeFinder:
             pb = float(best_buy["price_buy"])
             ps = float(best_sell["price_sell"])
             margin = ps - pb
+            investment = pb * scu
             if margin <= 10:
+                continue
+            if budget > 0 and investment > budget:
                 continue
             routes.append({
                 "commodity": comm,
@@ -138,7 +153,7 @@ class UexTradeFinder:
                 "sell_price": round(ps),
                 "profit_per_scu": round(margin),
                 "total_profit": round(margin * scu),
-                "investment": round(pb * scu),
+                "investment": round(investment),
                 "scu": scu,
             })
 

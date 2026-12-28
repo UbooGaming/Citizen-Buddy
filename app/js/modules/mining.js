@@ -828,7 +828,7 @@ export function updateMining(container, state) {
         await fetch("/api/mining/ocr-settings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ readRefinery: next }),
+          body: JSON.stringify({ updates: { readRefinery: next } }),
         });
       });
     }

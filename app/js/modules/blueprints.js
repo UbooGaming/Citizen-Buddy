@@ -366,6 +366,8 @@ function render(container, api) {
           </div>
           <div class="row" style="gap:6px; align-items:center;">
             <span class="muted" style="font-size:0.72rem;">Patch ${esc(db.patch || "5.0")}</span>
+            <button class="btn btn-sm" id="bp-import-btn" title="Import an open-licensed or user-extracted JSON bundle (blueprints, factions, Wikelo trades, contract rewards)">📥 IMPORT JSON</button>
+            <input type="file" id="bp-import-file" accept=".json,application/json" class="hidden" />
             <button class="btn btn-sm" id="bp-scan-p4k" title="Read-only scan of your own local LIVE\\Data.p4k to discover additional blueprint records">📦 SCAN LOCAL Data.p4k</button>
           </div>
         </div>
@@ -478,6 +480,32 @@ function render(container, api) {
 
   container.querySelector("#bp-open-mining")?.addEventListener("click", () => {
     api.setActiveTab("mining");
+  });
+
+  const bpImpFile = container.querySelector("#bp-import-file");
+  container.querySelector("#bp-import-btn")?.addEventListener("click", () => bpImpFile?.click());
+  bpImpFile?.addEventListener("change", async () => {
+    const file = bpImpFile.files?.[0];
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      const parsed = JSON.parse(txt);
+      const res = await fetch("/api/blueprints/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      }).then((r) => r.json());
+      if (res.ok && res.db) {
+        db = res.db;
+        window._cbBlueprintsDb = db;
+      }
+      api.toast(res.message || res.error || "Import complete");
+      render(container, api);
+    } catch (err) {
+      api.toast(`Invalid JSON file: ${err.message}`);
+    } finally {
+      bpImpFile.value = "";
+    }
   });
 
   container.querySelector("#bp-scan-p4k")?.addEventListener("click", async () => {

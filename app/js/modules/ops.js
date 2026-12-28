@@ -55,14 +55,23 @@ export function mountOps(container, api) {
           </div>
         </div>
         <div class="row" style="gap:8px; flex-wrap:wrap; align-items:flex-end;">
-          <div style="flex:1.4; min-width:160px;">
-            <div class="kv-label">Filter Buy Location (Optional)</div>
-            <input class="input" id="uex-from" placeholder="e.g. Hurston, SMO-18, Pyro, Area18..." />
+          <div style="flex:1.2; min-width:160px;">
+            <div class="kv-label">Buy From (Optional)</div>
+            <input class="input" id="uex-from" placeholder="e.g. Hurston, SMO-18, Pyro..." />
           </div>
-          <div style="width:110px;">
+          <div style="flex:1.2; min-width:160px;">
+            <div class="kv-label">Destination (Optional)</div>
+            <input class="input" id="uex-to" placeholder="e.g. Area18, Orison, New Babbage..." />
+          </div>
+          <div style="width:96px;">
             <div class="kv-label">Cargo SCU</div>
             <input class="input" id="uex-scu" type="number" step="1" value="64" />
           </div>
+          <div style="width:140px;">
+            <div class="kv-label">Max Budget (aUEC)</div>
+            <input class="input" id="uex-budget" type="number" step="1000" min="0" placeholder="No limit" />
+          </div>
+          <button class="btn" id="uex-use-loc" title="Start from my current live telemetry location">📍 MY LOCATION</button>
           <button class="btn btn-ok" id="uex-find-btn">🔍 FIND RUNS</button>
         </div>
         <div class="scroll-list" id="uex-routes-list" style="max-height:240px; margin-top:8px;">
@@ -147,12 +156,21 @@ export function mountOps(container, api) {
 
   const loadUexRoutes = async (refresh = false) => {
     const fromLoc = (container.querySelector("#uex-from")?.value || "").trim();
+    const toLoc = (container.querySelector("#uex-to")?.value || "").trim();
     const scu = Number(container.querySelector("#uex-scu")?.value || 64) || 64;
+    const budgetRaw = Number(container.querySelector("#uex-budget")?.value || 0);
+    const maxInv = Number.isFinite(budgetRaw) && budgetRaw > 0 ? budgetRaw : 0;
     const listEl = container.querySelector("#uex-routes-list");
     const metaEl = container.querySelector("#uex-meta");
     if (listEl) listEl.innerHTML = `<div class="muted" style="font-size:0.8rem;">Loading UEX commodity routes...</div>`;
     try {
-      const qs = new URLSearchParams({ from_loc: fromLoc, scu: String(scu), refresh: refresh ? "1" : "0" });
+      const qs = new URLSearchParams({
+        from_loc: fromLoc,
+        to_loc: toLoc,
+        scu: String(scu),
+        max_investment: String(maxInv),
+        refresh: refresh ? "1" : "0",
+      });
       const res = await fetch(`/api/uex/routes?${qs}`).then((r) => r.json());
       const routes = res.routes || [];
       container._uexRoutes = routes;
@@ -171,21 +189,34 @@ export function mountOps(container, api) {
                   <span class="mono" style="color:var(--ok); font-weight:800;">+${fmtAuec(r.total_profit)}</span>
                 </div>
                 <div class="muted" style="font-size:0.74rem; margin-top:2px;">
-                  ${escHtml(r.buy_from)} (${r.buy_price.toLocaleString()}) → ${escHtml(r.sell_to)} (${r.sell_price.toLocaleString()}) • Tap to pre-fill
+                  ${escHtml(r.buy_from)} (${r.buy_price.toLocaleString()}) → ${escHtml(r.sell_to)} (${r.sell_price.toLocaleString()}) • Investment: ${fmtAuec(r.investment || (r.buy_price * r.scu))} • Tap to pre-fill
                 </div>
               </div>`
               )
               .join("")
-          : `<div class="muted" style="font-size:0.8rem;">No profitable routes matched "${fromLoc}". Try clearing the location filter.</div>`;
+          : `<div class="muted" style="font-size:0.8rem;">No profitable routes matched those filters. Try clearing location or increasing your budget.</div>`;
       }
     } catch (err) {
-      if (listEl) listEl.innerHTML = `<div class="muted">Could not load UEX routes: ${err.message}</div>`;
+      if (listEl) listEl.innerHTML = `<div class="muted">Could not load UEX routes: ${escHtml(err.message)}</div>`;
     }
   };
   container.querySelector("#uex-find-btn")?.addEventListener("click", () => loadUexRoutes(false));
   container.querySelector("#uex-refresh-btn")?.addEventListener("click", () => loadUexRoutes(true));
-  container.querySelector("#uex-from")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); loadUexRoutes(false); }
+  container.querySelector("#uex-use-loc")?.addEventListener("click", () => {
+    const raw = (container._liveLocation || "").trim();
+    if (!raw || raw === "—") {
+      api.toast("No live telemetry location yet — connect Star Citizen or type a location.");
+      return;
+    }
+    const cleaned = raw.replace(/\s*\([^)]*\)\s*/g, " ").replace(/Stanton|Pyro|Nyx/gi, "").split("•")[0].trim();
+    const el = container.querySelector("#uex-from");
+    if (el) el.value = cleaned || raw;
+    loadUexRoutes(false);
+  });
+  ["#uex-from", "#uex-to", "#uex-budget"].forEach((sel) => {
+    container.querySelector(sel)?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); loadUexRoutes(false); }
+    });
   });
 
   container.addEventListener("click", async (e) => {
@@ -220,6 +251,7 @@ export function mountOps(container, api) {
 export function updateOps(container, state) {
   const t = state.telemetry || {};
   const c = t.character || {};
+  container._liveLocation = c.location || (state.log && state.log.last_zone) || "";
   const wallet = Number(c.auec ?? 0);
   container._lastWallet = wallet;
   if (wallet > 0 && container._sessionStartAuec === null) {

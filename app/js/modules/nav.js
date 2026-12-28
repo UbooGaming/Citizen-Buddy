@@ -352,6 +352,17 @@ export function mountNav(container, api) {
             <button class="btn btn-ok" id="nav-wp-save">+ SAVE</button>
           </div>
 
+          <div class="chip-bar" id="nav-wp-filters" style="margin-top:8px;">
+            ${[
+              ["all", "ALL"],
+              ["death", "☠ DEATH"],
+              ["mining", "⛏ MINING"],
+              ["waypoint", "📍 WAYPOINT"],
+              ["squad", "👥 SQUAD"],
+              ["medical", "✚ MEDICAL"],
+            ].map(([k, lbl], i) => `<button class="mini-btn ${i === 0 ? "active" : ""}" data-wp-filter="${k}">${lbl}</button>`).join("")}
+          </div>
+
           <div class="scroll-list" id="nav-wp-list" style="max-height:390px; margin-top:8px;"></div>
         </div>
       </div>
@@ -773,7 +784,48 @@ export function mountNav(container, api) {
   container.querySelector("#nav-import-go")?.addEventListener("click", doImportCode);
   impIn?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doImportCode(); } });
 
+  container._wpKindFilter = "all";
+  container._editingNoteWpId = null;
+
+  container.querySelectorAll("[data-wp-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      container._wpKindFilter = btn.dataset.wpFilter || "all";
+      container.querySelectorAll("[data-wp-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+      container._lastWpSig = "";
+      if (api.getLastState?.()) updateNav(container, api.getLastState());
+    });
+  });
+
   container.addEventListener("click", async (e) => {
+    const editNoteBtn = e.target.closest("[data-nav-edit-note]");
+    if (editNoteBtn) {
+      container._editingNoteWpId = editNoteBtn.dataset.navEditNote;
+      container._lastWpSig = "";
+      if (api.getLastState?.()) updateNav(container, api.getLastState());
+      setTimeout(() => container.querySelector("#nav-inline-note-input")?.focus(), 0);
+      return;
+    }
+    const saveNoteBtn = e.target.closest("[data-nav-save-note]");
+    if (saveNoteBtn) {
+      const wid = saveNoteBtn.dataset.navSaveNote;
+      const notes = (container.querySelector("#nav-inline-note-input")?.value || "").trim();
+      const res = await fetch(`/api/waypoints/${encodeURIComponent(wid)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notes }),
+      }).then((r) => r.json()).catch(() => ({}));
+      container._editingNoteWpId = null;
+      container._lastWpSig = "";
+      api.toast(res.ok ? "Note saved!" : (res.error || "Could not update note"));
+      return;
+    }
+    const cancelNoteBtn = e.target.closest("[data-nav-cancel-note]");
+    if (cancelNoteBtn) {
+      container._editingNoteWpId = null;
+      container._lastWpSig = "";
+      if (api.getLastState?.()) updateNav(container, api.getLastState());
+      return;
+    }
     const bmBtn = e.target.closest("[data-place-bm]");
     if (bmBtn) {
       const pid = bmBtn.dataset.placeBm;
@@ -1005,14 +1057,17 @@ export function updateNav(container, state) {
   container._waypoints = wps;
   container._lastAstro = astro;
   container._renderSysMap?.(container._lastLiveLoc, wps, astro);
-  const wpSig = JSON.stringify(wps);
+  const wpFilter = container._wpKindFilter || "all";
+  const editingNoteId = container._editingNoteWpId || null;
+  const visibleWps = wpFilter === "all" ? wps : wps.filter((w) => w.kind === wpFilter);
+  const wpSig = `${wpFilter}:${editingNoteId || ""}:${JSON.stringify(wps)}`;
   if (container._lastWpSig !== wpSig) {
     container._lastWpSig = wpSig;
     const list = container.querySelector("#nav-wp-list");
     const kindTag = { death: "☠ LAST DEATH", waypoint: "📍 WAYPOINT", mining: "⛏ MINING", squad: "👥 SQUAD", medical: "✚ MEDICAL" };
     if (list) {
-      list.innerHTML = wps.length
-        ? wps
+      list.innerHTML = visibleWps.length
+        ? visibleWps
             .map((w) => {
               const hasXYZ = typeof w.x === "number" && typeof w.y === "number" && typeof w.z === "number";
               const isDeath = w.kind === "death";
@@ -1020,6 +1075,7 @@ export function updateNav(container, state) {
                 ? `<span class="badge ${hasXYZ ? "badge-live" : "badge-demo"}" style="margin-left:6px;">${hasXYZ ? "✓ EXACT SPOT" : "⚠ NAMED PLACE ONLY"}</span>`
                 : "";
               const wid = escHtml(w.id);
+              const isEditing = editingNoteId === w.id;
               return `
               <div class="list-item ${isDeath ? "card-death" : (w.kind === "medical" ? "combat" : w.kind === "mining" ? "ship" : "")}">
                 <div class="kv-row" style="gap:6px; flex-wrap:wrap;">
@@ -1029,17 +1085,26 @@ export function updateNav(container, state) {
                   </div>
                   <div class="row" style="gap:6px;">
                     ${hasXYZ ? `<button class="btn btn-sm btn-ok" data-nav-go="${wid}">🧭 NAVIGATE</button>` : ""}
+                    <button class="mini-btn" data-nav-edit-note="${wid}" title="Edit note">✎</button>
                     <button class="mini-btn" data-nav-share="${wid}" title="Copy shareable spot code">📋 CODE</button>
                     <button class="mini-btn" data-nav-del="${wid}">✕</button>
                   </div>
                 </div>
                 ${w.location ? `<div class="mono" style="font-size:0.74rem; color:var(--accent); margin-top:3px;">${escHtml(w.location)}</div>` : ""}
                 ${hasXYZ ? `<div class="mono muted" style="font-size:0.72rem;">XYZ: ${Math.round(w.x).toLocaleString()}, ${Math.round(w.y).toLocaleString()}, ${Math.round(w.z).toLocaleString()} m</div>` : ""}
-                ${w.notes ? `<div class="muted" style="font-size:0.75rem; margin-top:2px;">${escHtml(w.notes)}</div>` : ""}
+                ${
+                  isEditing
+                    ? `<div class="row" style="gap:6px; margin-top:6px;">
+                         <input class="input" id="nav-inline-note-input" value="${escHtml(w.notes || "")}" placeholder="Add note (ore %, ship, callsign...)" style="flex:1;" />
+                         <button class="btn btn-sm btn-ok" data-nav-save-note="${wid}">SAVE</button>
+                         <button class="mini-btn" data-nav-cancel-note="1">✕</button>
+                       </div>`
+                    : (w.notes ? `<div class="muted" style="font-size:0.75rem; margin-top:2px;">${escHtml(w.notes)}</div>` : "")
+                }
               </div>`;
             })
             .join("")
-        : `<div class="muted" style="font-size:0.82rem;">Click <strong>📍 CAPTURE LIVE X/Y/Z</strong> to save your current spot, or <strong>📥 IMPORT CODE</strong> to paste a squadmate's spot!</div>`;
+        : `<div class="muted" style="font-size:0.82rem;">${wpFilter === "all" ? 'Click <strong>📍 CAPTURE LIVE X/Y/Z</strong> to save your current spot, or <strong>📥 IMPORT CODE</strong> to paste a squadmate\'s spot!' : `No ${escHtml(wpFilter)} spots saved yet.`}</div>`;
     }
   }
 }
