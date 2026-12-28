@@ -89,6 +89,18 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "niche_stall_haptics": True,
     "niche_event_toasts": True,
     "niche_native_action_picker": True,
+    "alert_banner_cfg": {
+        "enabled": False,
+        "position": "top-center",
+        "opacity": 0.90,
+        "hide_from_obs": False,
+        "alerts": {
+            "refinery_ready": True,
+            "mining_verdict": True,
+            "missile_lock": True,
+            "death_saved": True,
+        },
+    },
     "alert_config": {
         "chime_on_alert": True,
         "oxygen": {"enabled": True, "threshold": 30},

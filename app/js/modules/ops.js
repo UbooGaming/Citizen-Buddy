@@ -4,6 +4,14 @@
  *  - Cargo & Trade Profit Logger with live Cost / Profit / ROI% calculator
  */
 
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function fmtAuec(n) {
   const v = Number(n) || 0;
   return `${v >= 0 ? "" : "-"}${Math.abs(Math.round(v)).toLocaleString()} aUEC`;
@@ -159,11 +167,11 @@ export function mountOps(container, api) {
                 (r, idx) => `
               <div class="list-item ship" style="padding:8px 10px; cursor:pointer;" data-uex-pick="${idx}" title="Tap to pre-fill Cargo Logger below">
                 <div class="kv-row">
-                  <strong>${r.commodity} <span class="muted mono">(+${r.profit_per_scu.toLocaleString()}/SCU)</span></strong>
+                  <strong>${escHtml(r.commodity)} <span class="muted mono">(+${r.profit_per_scu.toLocaleString()}/SCU)</span></strong>
                   <span class="mono" style="color:var(--ok); font-weight:800;">+${fmtAuec(r.total_profit)}</span>
                 </div>
                 <div class="muted" style="font-size:0.74rem; margin-top:2px;">
-                  ${r.buy_from} (${r.buy_price.toLocaleString()}) → ${r.sell_to} (${r.sell_price.toLocaleString()}) • Tap to pre-fill
+                  ${escHtml(r.buy_from)} (${r.buy_price.toLocaleString()}) → ${escHtml(r.sell_to)} (${r.sell_price.toLocaleString()}) • Tap to pre-fill
                 </div>
               </div>`
               )

@@ -42,12 +42,16 @@ if str(OVERLAY_DIR) not in sys.path:
 
 try:
     import signature as _ov_sig
+    from capture import grab_bgra
     from chime import ScanChime
+    from ocr_engine import recognize as _winrt_ocr
     from reader import SignatureReader
 
     OVERLAY_MODULES_OK = True
 except Exception as exc:  # pragma: no cover
     OVERLAY_MODULES_OK = False
+    grab_bgra = None
+    _winrt_ocr = None
     logger.warning("SCMiningOverlay Python modules unavailable: %s", exc)
 
 
@@ -266,6 +270,10 @@ class MiningOverlayBridge:
         }
         self.refinery_ocr_status: str = "OFF"
         self.current_context_mode: str = "flight"
+        self.on_mining_verdict = None  # Optional callback(rock_scan_dict) for T2-D banners
+        self._last_verdict_sig: str = ""
+        self._last_panel_ocr_ts: float = 0.0
+        self._last_ref_ocr_ts: float = 0.0
         self.detected_location: Dict[str, Any] = {
             "raw": "",
             "system": "",
@@ -420,28 +428,101 @@ class MiningOverlayBridge:
             return _ov_sig.match_mass(self.db, cfg, mass)
         return {"mass": 0, "hits": [], "loose": False}
 
+    def _ocr_region_text(self, mon: tuple[int, int, int, int], region_pct: List[float]) -> str:
+        """Capture an in-memory screen percentage crop (never saved to disk) and run WinRT OCR."""
+        if not grab_bgra or not _winrt_ocr or len(region_pct) != 4:
+            return ""
+        mx, my, mw, mh = mon
+        rx = int(mx + mw * float(region_pct[0]))
+        ry = int(my + mh * float(region_pct[1]))
+        rw = max(64, int(mw * float(region_pct[2])))
+        rh = max(48, int(mh * float(region_pct[3])))
+        bgra = grab_bgra(rx, ry, rw, rh)
+        if not bgra:
+            return ""
+        words = _winrt_ocr(bgra, rw, rh) or []
+        if not words:
+            return ""
+        # Group into lines by vertical Y coordinate
+        items = sorted(
+            [(float(w.get("y", 0)), float(w.get("x", 0)), float(w.get("h", 12)), str(w.get("text") or "").strip()) for w in words if str(w.get("text") or "").strip()],
+            key=lambda t: (t[0], t[1]),
+        )
+        lines: List[List[tuple]] = []
+        for it in items:
+            cy = it[0] + it[2] * 0.5
+            if lines and abs(cy - (lines[-1][-1][0] + lines[-1][-1][2] * 0.5)) <= max(8.0, max(it[2], lines[-1][-1][2]) * 0.65):
+                lines[-1].append(it)
+            else:
+                lines.append([it])
+        return "\n".join(" ".join(t[3] for t in sorted(ln, key=lambda z: z[1])) for ln in lines)
+
     def _ocr_loop(self) -> None:
         while not self._stop_event.is_set():
             with self._lock:
                 cfg = dict(self.ocr_settings)
-            if not cfg.get("readSignature") or not self._reader:
+                ctx_mode = self.current_context_mode
+                loc_hint = str(self.detected_location.get("place_name") or "")
+            want_rock = bool(cfg.get("readSignature"))
+            want_ref = bool(cfg.get("readRefinery"))
+            if (not want_rock and not want_ref) or not self._reader:
                 time.sleep(0.35)
+                continue
+            # Only run OCR while Star Citizen is the active foreground window (privacy & perf)
+            if not _is_sc_foreground():
+                time.sleep(0.5)
                 continue
             try:
                 mon = _primary_monitor_rect()
-                self._reader.update(self.db, cfg, mon, exclude=(), hidden=False)
-                reading = self._reader.reading()
-                if self._chime and cfg.get("scanChime"):
-                    # Play chime if any exact hit is in selectedOres
-                    selected = set(cfg.get("selectedOres") or [])
-                    if reading.get("status") == "match":
-                        hits = reading.get("hits") or []
-                        tracked = any(h.get("id") in selected for h in hits)
-                        if tracked:
-                            try:
-                                self._chime.maybe_play(reading, cfg)
-                            except Exception:
-                                pass
+                now = time.time()
+                if want_rock:
+                    self._reader.update(self.db, cfg, mon, exclude=(), hidden=False)
+                    reading = self._reader.reading()
+                    if self._chime and cfg.get("scanChime"):
+                        selected = set(cfg.get("selectedOres") or [])
+                        if reading.get("status") == "match":
+                            hits = reading.get("hits") or []
+                            tracked = any(h.get("id") in selected for h in hits)
+                            if tracked:
+                                try:
+                                    self._chime.maybe_play(reading, cfg)
+                                except Exception:
+                                    pass
+                    # T2-B: Periodic SCAN RESULTS + HOLD OCR (every 1.4s while focused in SC)
+                    if (now - self._last_panel_ocr_ts) >= 1.4:
+                        self._last_panel_ocr_ts = now
+                        regions = cfg.get("ocrRegions") or {}
+                        scan_txt = self._ocr_region_text(mon, regions.get("scan_panel", [0.64, 0.22, 0.34, 0.52]))
+                        hold_txt = self._ocr_region_text(mon, regions.get("hold_panel", [0.02, 0.62, 0.28, 0.32]))
+                        parsed = parse_scan_panel_text(f"{scan_txt}\n{hold_txt}")
+                        if parsed.get("mass", 0) > 0 or parsed.get("composition") or parsed.get("hold_cap_scu"):
+                            with self._lock:
+                                self.rock_scan = parsed
+                            v_code = (parsed.get("verdict") or {}).get("code", "UNKNOWN")
+                            v_sig = f"{int(parsed.get('mass', 0))}:{v_code}"
+                            if parsed.get("mass", 0) > 0 and v_code != "UNKNOWN" and v_sig != self._last_verdict_sig:
+                                self._last_verdict_sig = v_sig
+                                if callable(self.on_mining_verdict):
+                                    try:
+                                        self.on_mining_verdict(parsed)
+                                    except Exception:
+                                        pass
+                # T2-C: Refinery Terminal OCR when on foot (every 2.5s while focused in SC)
+                if want_ref and ctx_mode == "onfoot" and (now - self._last_ref_ocr_ts) >= 2.5:
+                    self._last_ref_ocr_ts = now
+                    regions = cfg.get("ocrRegions") or {}
+                    ref_txt = self._ocr_region_text(mon, regions.get("refinery_panel", [0.15, 0.18, 0.70, 0.64]))
+                    jobs = parse_refinery_terminal_text(ref_txt, station_hint=loc_hint)
+                    for job in jobs:
+                        upsert_refinery_order(
+                            station=job["station"],
+                            method="OCR Detected",
+                            ore_summary=job["ore_summary"],
+                            scu=job["scu"],
+                            duration_minutes=job["duration_minutes"],
+                        )
+                    if jobs:
+                        self.refinery_ocr_status = f"SYNCED {len(jobs)} ORDER(S)"
             except Exception as exc:
                 logger.debug("OCR loop tick error: %s", exc)
             time.sleep(0.35)

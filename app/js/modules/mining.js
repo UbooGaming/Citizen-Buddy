@@ -798,10 +798,11 @@ export function updateMining(container, state) {
     if (container._lastHuntTargetsSig !== sig) {
       container._lastHuntTargetsSig = sig;
       if (needed.size) {
+        const escM = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
         huntWrap.classList.remove("hidden");
         huntWrap.innerHTML = `<span class="kv-label" style="align-self:center; margin-right:2px;">🎯 TARGETS:</span>` +
           Array.from(needed)
-            .map((name) => `<button class="mini-btn active" data-hunt-ore="${name}" style="min-height:30px; font-size:0.72rem;">⛏ ${name}</button>`)
+            .map((name) => `<button class="mini-btn active" data-hunt-ore="${escM(name)}" style="font-size:0.72rem;">⛏ ${escM(name)}</button>`)
             .join("");
         huntWrap.querySelectorAll("[data-hunt-ore]").forEach((btn) => {
           btn.addEventListener("click", () => {

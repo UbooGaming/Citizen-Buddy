@@ -85,7 +85,7 @@ function decodeShareCode(raw) {
   if (!obj || typeof obj !== "object" || !obj.title) {
     throw new Error("Missing spot title");
   }
-  const allowedKinds = new Set(["waypoint", "mining", "squad", "medical", "death"]);
+  const allowedKinds = new Set(["waypoint", "mining", "squad", "medical"]);
   const out = {
     title: String(obj.title).trim().slice(0, 80),
     kind: allowedKinds.has(obj.kind) ? obj.kind : "waypoint",
@@ -390,46 +390,52 @@ export function mountNav(container, api) {
     const sys = container._mapSys || "Stanton";
     const MAPS = {
       Stanton: [
-        { name: "Stanton Star", x: 180, y: 105, r: 9, col: "#ffb020", star: true },
-        { name: "Hurston", x: 225, y: 105, r: 5.5, col: "#d97706" },
-        { name: "Crusader", x: 118, y: 95, r: 6.5, col: "#60a5fa" },
-        { name: "ArcCorp", x: 245, y: 158, r: 5.5, col: "#f43f5e" },
-        { name: "microTech", x: 262, y: 42, r: 5.5, col: "#38bdf8" },
-        { name: "Pyro Jump", x: 64, y: 146, r: 4, col: "#a855f7" },
+        { name: "Stanton Star", keys: [], x: 180, y: 105, r: 9, col: "#ffb020", star: true },
+        { name: "Hurston", keys: ["hurston", "lorville", "arial", "aberdeen", "magda", "ita", "hur-l"], x: 225, y: 105, r: 5.5, col: "#d97706" },
+        { name: "Crusader", keys: ["crusader", "orison", "daymar", "yela", "cellin", "grim hex", "cru-l"], x: 118, y: 95, r: 6.5, col: "#60a5fa" },
+        { name: "ArcCorp", keys: ["arccorp", "area18", "area 18", "lyria", "wala", "arc-l"], x: 245, y: 158, r: 5.5, col: "#f43f5e" },
+        { name: "microTech", keys: ["microtech", "new babbage", "calliope", "clio", "euterpe", "mic-l"], x: 262, y: 42, r: 5.5, col: "#38bdf8" },
+        { name: "Pyro Jump", keys: ["pyro jump", "stanton-pyro"], x: 64, y: 146, r: 4, col: "#a855f7" },
       ],
       Pyro: [
-        { name: "Pyro Star", x: 180, y: 105, r: 10, col: "#ef4444", star: true },
-        { name: "Pyro I", x: 208, y: 100, r: 4, col: "#f97316" },
-        { name: "Monox", x: 138, y: 84, r: 5, col: "#fb923c" },
-        { name: "Bloom", x: 242, y: 136, r: 5.5, col: "#34d399" },
-        { name: "Pyro V", x: 280, y: 58, r: 6.5, col: "#fbbf24" },
-        { name: "Terminus / Ruin", x: 66, y: 48, r: 5.5, col: "#f43f5e" },
-        { name: "Stanton Jump", x: 274, y: 168, r: 4, col: "#38bdf8" },
+        { name: "Pyro Star", keys: [], x: 180, y: 105, r: 10, col: "#ef4444", star: true },
+        { name: "Pyro I", keys: ["pyro i", "pyr1", "checkmate"], x: 208, y: 100, r: 4, col: "#f97316" },
+        { name: "Monox", keys: ["monox", "pyro ii", "pyr2", "gaslight"], x: 138, y: 84, r: 5, col: "#fb923c" },
+        { name: "Bloom", keys: ["bloom", "pyro iii", "pyr3", "orbituary", "starlight"], x: 242, y: 136, r: 5.5, col: "#34d399" },
+        { name: "Pyro V", keys: ["pyro v", "pyr5", "ignis", "vatra", "adir", "fairo", "fuego"], x: 280, y: 58, r: 6.5, col: "#fbbf24" },
+        { name: "Terminus / Ruin", keys: ["terminus", "ruin station", "pyro vi", "pyr6"], x: 66, y: 48, r: 5.5, col: "#f43f5e" },
+        { name: "Stanton Jump", keys: ["stanton jump"], x: 274, y: 168, r: 4, col: "#38bdf8" },
       ],
       Nyx: [
-        { name: "Nyx Star", x: 180, y: 105, r: 8, col: "#fde047", star: true },
-        { name: "Nyx I", x: 228, y: 92, r: 5, col: "#94a3b8" },
-        { name: "Delamar / Levski", x: 112, y: 126, r: 6, col: "#38bdf8" },
-        { name: "Glaciem Ring", x: 256, y: 148, r: 5, col: "#22d3ee" },
+        { name: "Nyx Star", keys: [], x: 180, y: 105, r: 8, col: "#fde047", star: true },
+        { name: "Nyx I", keys: ["nyx i"], x: 228, y: 92, r: 5, col: "#94a3b8" },
+        { name: "Delamar / Levski", keys: ["delamar", "levski"], x: 112, y: 126, r: 6, col: "#38bdf8" },
+        { name: "Glaciem Ring", keys: ["glaciem"], x: 256, y: 148, r: 5, col: "#22d3ee" },
       ],
     };
+    const matchNode = (text, keys) => {
+      const low = (text || "").toLowerCase();
+      if (!low || !keys || !keys.length) return false;
+      return keys.some((k) => new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\b|\\d)`).test(low));
+    };
     const nodes = MAPS[sys] || MAPS.Stanton;
-    const locLow = (locStr || "").toLowerCase();
-    const deathWp = (wps || []).find((w) => w.kind === "death");
-    const deathLow = (deathWp && (deathWp.location || deathWp.zone) || "").toLowerCase();
+    const deathWp = (wps || []).find((w) => w.id === "wp_last_death") || (wps || []).find((w) => w.kind === "death");
+    const deathTxt = (deathWp && (deathWp.location || deathWp.zone)) || "";
+    const normalWps = (wps || []).filter((w) => w.kind !== "death");
 
     const rings = [42, 82, 126]
       .map((r) => `<circle cx="180" cy="105" r="${r}" fill="none" stroke="rgba(56,189,248,0.14)" stroke-dasharray="3 4" />`)
       .join("");
     const dots = nodes
       .map((n) => {
-        const key = n.name.toLowerCase().split(" ")[0];
-        const isHere = !n.star && locLow && locLow.includes(key);
-        const isDeath = !n.star && deathLow && deathLow.includes(key);
+        const isHere = !n.star && matchNode(locStr, n.keys);
+        const isDeath = !n.star && matchNode(deathTxt, n.keys);
+        const spotCount = !n.star ? normalWps.filter((w) => matchNode(`${w.location || ""} ${w.zone || ""}`, n.keys)).length : 0;
         return `
           <g>
             ${isHere ? `<circle cx="${n.x}" cy="${n.y}" r="${n.r + 6}" fill="none" stroke="#39d98a" stroke-width="2" />` : ""}
             ${isDeath ? `<text x="${n.x + 10}" y="${n.y - 6}" fill="#ff4d6d" font-size="11" font-weight="800">☠</text>` : ""}
+            ${spotCount > 0 ? `<text x="${n.x - 14}" y="${n.y - 6}" fill="#38bdf8" font-size="10" font-weight="700">📍${spotCount > 1 ? spotCount : ""}</text>` : ""}
             <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${n.col}" />
             <text x="${n.x}" y="${n.y + n.r + 11}" text-anchor="middle" fill="${isHere ? "#39d98a" : "#cbd5e1"}" font-size="9" font-family="monospace">${n.name}</text>
           </g>
@@ -519,7 +525,8 @@ export function mountNav(container, api) {
   });
 
   container._startDeathNav = () => {
-    const wp = (container._waypoints || []).find((w) => w.kind === "death" || w.id === "wp_last_death");
+    const wps = container._waypoints || [];
+    const wp = wps.find((w) => w.id === "wp_last_death") || wps.find((w) => w.kind === "death");
     if (!wp) {
       api.toast("No death marker saved yet.");
       return { ok: false, spoken: "No death marker saved yet." };
@@ -748,7 +755,8 @@ export function updateNav(container, state) {
     if (aSet) aSet.textContent = astro.sunset_in || "—";
     if (aNote) {
       const src = astro.has_coords ? "Exact surface longitude (live X/Y)" : "Body meridian estimate (turn on r_DisplayInfo 2 for exact longitude)";
-      aNote.textContent = `${src} • Day length: ${astro.day_length_hrs}h • Solar elevation: ${astro.sun_elevation_deg}°`;
+      const clk = astro.time_source === "universe_time" ? "SC universe clock" : "PC clock approx.";
+      aNote.textContent = `${src} • ${clk} • Day length: ${astro.day_length_hrs}h • Solar elevation: ${astro.sun_elevation_deg}°`;
     }
   } else {
     if (aPhase) {

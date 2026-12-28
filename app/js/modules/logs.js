@@ -2,6 +2,14 @@
  * Live Kill Feed, Game.log Event Feed, Session Tracker & Active Contracts Module.
  */
 
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function fmtUptime(sec) {
   const s = Math.max(0, Number(sec) || 0);
   const h = Math.floor(s / 3600);
@@ -75,7 +83,10 @@ export function mountLogs(container, api) {
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">Active Contracts</span>
-          <span class="panel-sub" id="ct-count">0 active</span>
+          <div class="row" style="gap:6px; align-items:center;">
+            <button class="mini-btn hidden" id="ct-unhide-all" title="Restore hidden contracts">SHOW HIDDEN</button>
+            <span class="panel-sub" id="ct-count">0 active</span>
+          </div>
         </div>
         <div class="scroll-list" id="ct-list" style="max-height:510px;"></div>
       </div>
@@ -111,6 +122,14 @@ export function mountLogs(container, api) {
     const bpBtn = e.target.closest("[data-open-bp]");
     if (bpBtn) {
       container._api?.openBlueprint?.(bpBtn.dataset.openBp);
+      return;
+    }
+    const unhideBtn = e.target.closest("#ct-unhide-all");
+    if (unhideBtn) {
+      container._hiddenContracts.clear();
+      localStorage.setItem("cb_hidden_contracts", "[]");
+      container._lastCtSig = "";
+      container._api?.toast?.("Restored all hidden contracts");
       return;
     }
     const rmBtn = e.target.closest("[data-hide-contract]");
@@ -217,10 +236,15 @@ export function updateLogs(container, state) {
   // Active Contracts (supports Alpha 5.0 Tracked Contract + T1-B Rewards & Blueprint Drop Indicators)
   const rawContracts = (state.telemetry && state.telemetry.contracts) || [];
   const hiddenSet = container._hiddenContracts || new Set();
+  const unhideBtn = container.querySelector("#ct-unhide-all");
+  if (unhideBtn) {
+    unhideBtn.classList.toggle("hidden", hiddenSet.size === 0);
+    if (hiddenSet.size > 0) unhideBtn.textContent = `SHOW HIDDEN (${hiddenSet.size})`;
+  }
   const contracts = rawContracts.filter((c) => !hiddenSet.has(c.id || c.title));
   const rewardRules = state.contract_rewards || [];
   const hasTimed = contracts.some((c) => c.ends_at_unix_ms);
-  const ctSig = JSON.stringify(contracts) + (hasTimed ? `:${Math.floor(Date.now() / 1000)}` : "");
+  const ctSig = JSON.stringify(contracts) + `:${hiddenSet.size}` + (hasTimed ? `:${Math.floor(Date.now() / 1000)}` : "");
   if (container._lastCtSig !== ctSig) {
     container._lastCtSig = ctSig;
     setText("ct-count", `${contracts.length} active`);
@@ -239,8 +263,8 @@ export function updateLogs(container, state) {
                 const tStr = h > 0 ? `${h}h ${m % 60}m` : `${m}m ${String(s).padStart(2, "0")}s`;
                 timerHtml = `<span class="badge ${remSec < 180 ? "badge-off" : "badge-demo"}">⏱ ${tStr}</span>`;
               }
-              const badgeTxt = c.payout || c.progress || "ACTIVE";
-              const subTxt = [c.giver || c.issuer, c.rep].filter(Boolean).join(" • ");
+              const badgeTxt = escHtml(c.payout || c.progress || "ACTIVE");
+              const subTxt = escHtml([c.giver || c.issuer, c.rep].filter(Boolean).join(" • "));
               const objs = (c.steps && c.steps.length)
                 ? c.steps
                 : (c.objectives || []).map((t) => ({ text: t, done: false }));
@@ -248,22 +272,22 @@ export function updateLogs(container, state) {
               const matchedRule = rewardRules.find((r) => r.match && titleLow.includes(String(r.match).toLowerCase()));
               const rewardHtml = matchedRule
                 ? `<div class="row" style="gap:5px; flex-wrap:wrap; margin:5px 0;">
-                     ${matchedRule.rep_gain ? `<span class="badge badge-demo">🎖 REP +${matchedRule.rep_gain}</span>` : ""}
+                     ${matchedRule.rep_gain ? `<span class="badge badge-demo">🎖 REP +${Number(matchedRule.rep_gain)}</span>` : ""}
                      ${matchedRule.blueprint_possible ? `<span class="badge badge-live">🧬 BLUEPRINT POSSIBLE</span>` : ""}
                      ${(matchedRule.reward_blueprints || [])
-                       .map((bid) => `<button class="mini-btn" data-open-bp="${bid}" style="min-height:28px; font-size:0.7rem;">🧬 ${bpById[bid] ? bpById[bid].name : bid}</button>`)
+                       .map((bid) => `<button class="mini-btn" data-open-bp="${escHtml(bid)}" style="font-size:0.72rem;">🧬 ${escHtml(bpById[bid] ? bpById[bid].name : bid)}</button>`)
                        .join("")}
                    </div>`
                 : "";
-              const cKey = c.id || c.title || "";
+              const cKey = escHtml(c.id || c.title || "");
               return `
               <div class="list-item contract">
                 <div class="kv-row">
-                  <strong style="color:var(--accent);">${c.title}</strong>
+                  <strong style="color:var(--accent);">${escHtml(c.title)}</strong>
                   <div class="row" style="gap:4px;">
                     ${timerHtml}
                     <span class="badge badge-live">${badgeTxt}</span>
-                    <button class="mini-btn" data-hide-contract="${cKey.replace(/"/g, "&quot;")}" title="Remove stuck contract from local list">✕</button>
+                    <button class="mini-btn" data-hide-contract="${cKey}" title="Remove stuck contract from local list">✕</button>
                   </div>
                 </div>
                 ${subTxt ? `<div class="muted" style="font-size:0.75rem; margin:2px 0 4px;">${subTxt}</div>` : ""}
@@ -271,7 +295,7 @@ export function updateLogs(container, state) {
                 ${objs
                   .map(
                     (st) => `<div style="font-size:0.8rem; opacity:${st.done ? 0.55 : 1}; text-decoration:${st.done ? "line-through" : "none"};">
-                      ${st.done ? "✓" : "▸"} ${st.text}
+                      ${st.done ? "✓" : "▸"} ${escHtml(st.text)}
                     </div>`
                   )
                   .join("")}

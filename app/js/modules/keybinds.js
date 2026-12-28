@@ -376,6 +376,7 @@ let liveGamepadRaf = null;
 let livePressedKeys = new Set(); // e.g. 'js1_button1'
 let captureTarget = null; // { map, action, device, label }
 let findMode = false; // T2-E: Read-only PRESS TO FIND listener
+let findTokenExact = ""; // Exact token from PRESS TO FIND (prevents N matching Enter or button1 matching button10)
 
 function getEffectiveValue(act, device) {
   const key = `${act.map}|${act.action}|${device}`;
@@ -808,9 +809,19 @@ function renderTableAndBackupsView() {
   const leftDev = stickSlots.left.dev || "js1";
   const rightDev = stickSlots.right.dev || "js2";
   const q = searchText.trim().toLowerCase();
+  const exactTok = findTokenExact.trim().toLowerCase();
   const filtered = actionsData.filter((a) => {
     if (activeCat !== "all" && a.category !== activeCat) return false;
     if (customOnly && !a.kb_is_custom && !a[leftDev] && !a[rightDev]) return false;
+    if (exactTok) {
+      const kbVal = (getEffectiveValue(a, "kb") || "").trim().toLowerCase();
+      if (exactTok.startsWith("button")) {
+        const btnRe = new RegExp(`(?:^|_)${exactTok}$`);
+        const jsHit = ["js1", "js2", "js3", "js4"].some((dev) => btnRe.test((getEffectiveValue(a, dev) || "").trim().toLowerCase()));
+        return jsHit;
+      }
+      return kbVal === exactTok;
+    }
     if (q) {
       const hay = `${a.label} ${a.action} ${a.map} ${getEffectiveValue(a, "kb")} ${getEffectiveValue(a, leftDev)} ${getEffectiveValue(a, rightDev)}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -1227,6 +1238,7 @@ function wireEvents() {
   if (searchEl) {
     searchEl.addEventListener("input", () => {
       searchText = searchEl.value;
+      findTokenExact = "";
       renderAll();
       const refocused = containerEl.querySelector("#kb-search-input");
       if (refocused) {
@@ -1332,6 +1344,13 @@ function wireEvents() {
 
 // Global keyboard listener for keybind capture modal & PRESS TO FIND (T2-E)
 function onGlobalKeyDown(e) {
+  if (!containerEl || !containerEl.classList.contains("active")) {
+    if (findMode || captureTarget) {
+      findMode = false;
+      captureTarget = null;
+    }
+    return;
+  }
   if (findMode) {
     e.preventDefault();
     e.stopPropagation();
@@ -1347,8 +1366,9 @@ function onGlobalKeyDown(e) {
     activeCat = "all";
     customOnly = false;
     searchText = norm;
+    findTokenExact = norm;
     renderAll();
-    ctxRef?.toast(`🔍 Showing all binds matching "${norm.toUpperCase()}"`);
+    ctxRef?.toast(`🔍 Showing exact binds for "${norm.toUpperCase()}"`);
     return;
   }
   if (!captureTarget || captureTarget.device !== "kb") return;
@@ -1384,8 +1404,9 @@ function pollGamepads() {
             activeCat = "all";
             customOnly = false;
             searchText = `button${bIdx + 1}`;
+            findTokenExact = `button${bIdx + 1}`;
             renderAll();
-            ctxRef?.toast(`🔍 Showing all binds matching "${token}"`);
+            ctxRef?.toast(`🔍 Showing exact binds for "${token}"`);
           } else if (captureTarget && captureTarget.device !== "kb") {
             const t = captureTarget;
             captureTarget = null;

@@ -9,6 +9,7 @@ from Star Citizen Alpha 5.0 telemetry (`GameDebugInfo.universe_time_unix_ms`) or
 from __future__ import annotations
 
 import math
+import re
 import time
 from typing import Any, Dict, Optional
 
@@ -73,16 +74,20 @@ LOCATION_ALIASES = {
 }
 
 
+def _whole_word_match(needle: str, haystack: str) -> bool:
+    return bool(re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", haystack))
+
+
 def resolve_body(location_text: str) -> Optional[Dict[str, Any]]:
     low = (location_text or "").lower()
     if not low:
         return None
-    for alias, key in LOCATION_ALIASES.items():
-        if alias in low:
-            return BODIES.get(key)
+    for alias in sorted(LOCATION_ALIASES.keys(), key=len, reverse=True):
+        if _whole_word_match(alias, low):
+            return BODIES.get(LOCATION_ALIASES[alias])
     # Longest key match first so "pyro iii" beats "pyro i"
     for key in sorted(BODIES.keys(), key=len, reverse=True):
-        if key in low:
+        if _whole_word_match(key, low):
             return BODIES[key]
     return None
 
@@ -111,7 +116,8 @@ def compute_local_solar_time(
     if not body:
         return None
 
-    now_s = float(universe_unix_s) if (universe_unix_s and universe_unix_s > 0) else time.time()
+    used_universe = bool(universe_unix_s and float(universe_unix_s) > 0)
+    now_s = float(universe_unix_s) if used_universe else time.time()
     rot_s = float(body["rot_hours"]) * 3600.0
     if rot_s <= 0:
         return None
@@ -157,4 +163,5 @@ def compute_local_solar_time(
         "day_length_hrs": round(float(body["rot_hours"]), 2),
         "sun_elevation_deg": round(-math.cos(math.radians(solar_deg)) * 90.0, 1),
         "has_coords": pos_x is not None and pos_y is not None,
+        "time_source": "universe_time" if used_universe else "pc_clock",
     }

@@ -1194,7 +1194,7 @@ export function mountSettings(container, api, bootstrap) {
         p.style.display = hit ? "" : "none";
         if (hit) anyMatch = true;
       });
-      sec.style.display = anyMatch ? "block" : "none";
+      sec.style.display = anyMatch ? "flex" : "none";
     });
   };
   findInp?.addEventListener("input", applySettingsSearch);

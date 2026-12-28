@@ -142,6 +142,23 @@ uex_finder = UexTradeFinder(DATA_DIR)
 alert_overlay = AlertBannerOverlay()
 if isinstance(settings_state.get("alert_banner_cfg"), dict):
     alert_overlay.configure(settings_state["alert_banner_cfg"])
+
+
+def _on_mining_verdict_banner(scan: Dict[str, Any]) -> None:
+    v = scan.get("verdict") or {}
+    lbl = v.get("label") or "ROCK SCANNED"
+    tone = v.get("tone") or "info"
+    mass = int(scan.get("mass") or 0)
+    res = scan.get("resistance") or 0
+    alert_overlay.show_banner(
+        f"⛏ {lbl}",
+        f"Mass {mass:,} • Resist {res}% • {v.get('detail') or ''}".strip(" •"),
+        tone=tone,
+        category="mining_verdict",
+    )
+
+
+mining_bridge.on_mining_verdict = _on_mining_verdict_banner
 _main_loop: Optional[asyncio.AbstractEventLoop] = None
 
 
@@ -305,8 +322,13 @@ def build_state_payload() -> Dict[str, Any]:
         or log_snap.get("last_zone")
         or ""
     )
+    ndbg = telemetry.get("native_debug") or {}
+    u_time = ndbg.get("universe_time") or ndbg.get("universe_time_unix_s") or None
+    if u_time and float(u_time) > 1e12:
+        u_time = float(u_time) / 1000.0
     astro_snap = compute_local_solar_time(
         loc_for_astro,
+        universe_unix_s=float(u_time) if u_time else None,
         pos_x=srv_metrics.get("pos_x"),
         pos_y=srv_metrics.get("pos_y"),
     )
@@ -351,6 +373,9 @@ _last_applied_ctx: str = ""
 _last_known_xyz: Dict[str, Any] = {}
 _last_death_saved_ts: float = 0.0
 _last_log_deaths: int = -1
+_last_awarded_bp_count: int = 0
+_notified_refinery_banners: set[str] = set()
+_refinery_banner_seeded: bool = False
 
 
 def _track_death_and_xyz(telem: Dict[str, Any], log_snap: Dict[str, Any], srv_metrics: Dict[str, Any]) -> None:
@@ -394,18 +419,23 @@ def _track_death_and_xyz(telem: Dict[str, Any], log_snap: Dict[str, Any], srv_me
         )
         logger.info("Saved Last Known Death marker at %s (exact_xyz=%s)", loc, fresh_xyz)
 
-    # T1-A: Auto-tick blueprints awarded in Game.log
+    # T1-A: Auto-tick blueprints awarded in Game.log (exact normalized name/ID match, only when list grows)
+    global _last_awarded_bp_count
     awarded = log_snap.get("awarded_blueprints") or []
-    if awarded:
+    if len(awarded) > _last_awarded_bp_count:
+        new_items = awarded[_last_awarded_bp_count:]
+        _last_awarded_bp_count = len(awarded)
         bp_db = load_blueprints_db().get("blueprints", [])
         bp_user = load_blueprints_user()
         owned_set = set(bp_user.get("owned") or [])
-        for raw_name in awarded:
-            rl = raw_name.lower()
+        norm_fn = lambda s: "".join(ch for ch in str(s).lower() if ch.isalnum())
+        for raw_name in new_items:
+            rn = norm_fn(raw_name)
+            if not rn:
+                continue
             for bp in bp_db:
                 bid = bp.get("id", "")
-                bname = str(bp.get("name", "")).lower()
-                if bid and bid not in owned_set and (rl == bid.lower() or rl in bname or bname in rl):
+                if bid and bid not in owned_set and (rn == norm_fn(bid) or rn == norm_fn(bp.get("name", ""))):
                     set_blueprint_owned(bid, True)
                     owned_set.add(bid)
 
@@ -480,15 +510,33 @@ async def broadcast_loop() -> None:
         _maybe_auto_switch_profile(telem)
         ctx = telem.get("context_mode")
         if ctx:
+            mining_bridge.current_context_mode = str(ctx)
             await streamdeck_mgr.maybe_auto_switch(ctx)
         # Automatically sync Mining tab + transparent overlay to current Star Citizen location
         loc_text = (telem.get("character") or {}).get("location") or (state_obj.get("log") or {}).get("last_zone") or ""
         if loc_text:
             mining_bridge.sync_from_telemetry(loc_text)
-        # T2-D: Trigger click-through banner on incoming missile lock
+        # T2-D: Trigger click-through banners on incoming missile lock & newly completed refinery orders
         ann = ((telem.get("ship") or {}).get("annunciators") or {})
         if telem.get("source") == "LIVE" and ann.get("misl") not in (None, "", "off", "nominal"):
             alert_overlay.show_banner("⚠ INCOMING MISSILE / RADAR LOCK", "Deploy decoy flares or break lock!", tone="danger", category="missile_lock")
+        global _refinery_banner_seeded
+        now_s = time.time()
+        for ord_item in state_obj.get("refinery_orders") or []:
+            oid = str(ord_item.get("id") or "")
+            ready_at = float(ord_item.get("ready_at") or 0)
+            if oid and ready_at > 0 and now_s >= ready_at:
+                if not _refinery_banner_seeded:
+                    _notified_refinery_banners.add(oid)
+                elif oid not in _notified_refinery_banners:
+                    _notified_refinery_banners.add(oid)
+                    alert_overlay.show_banner(
+                        "⛏ REFINERY ORDER READY",
+                        f"{ord_item.get('station', 'Station')} — {ord_item.get('ore_summary', 'Ore')}",
+                        tone="ok",
+                        category="refinery_ready",
+                    )
+        _refinery_banner_seeded = True
         if ws_clients:
             payload = json.dumps(state_obj)
             dead: List[WebSocket] = []

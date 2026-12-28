@@ -336,7 +336,8 @@ export function syncNativeVoiceState(vc, settings, toastFn, onClientCmd = null) 
     }
   }
   if (vc.last_client_cmd_ts && vc.last_client_cmd_ts !== lastNativeClientCmdTs) {
-    if (lastNativeClientCmdTs !== 0 && vc.last_client_cmd && typeof onClientCmd === "function") {
+    const isFresh = (Date.now() / 1000 - Number(vc.last_client_cmd_ts)) < 5.0;
+    if ((lastNativeClientCmdTs !== 0 || isFresh) && vc.last_client_cmd && typeof onClientCmd === "function") {
       onClientCmd(vc.last_client_cmd);
     }
     lastNativeClientCmdTs = vc.last_client_cmd_ts;

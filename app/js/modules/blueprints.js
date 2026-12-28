@@ -38,6 +38,7 @@ async function persistUser(patch, api) {
 }
 
 export function mountBlueprints(container, api) {
+  container._api = api;
   container._focusBlueprint = (bpId) => {
     viewMode = "catalog";
     focusBpId = bpId || "";
@@ -386,8 +387,9 @@ function render(container, api) {
     b.addEventListener("click", async () => {
       const fid = b.dataset.repFac;
       const delta = Number(b.dataset.repDelta || 0);
+      const maxR = Number((factionsById[fid] && factionsById[fid].max_rank) || 5);
       const rep = { ...(user.reputation || {}) };
-      rep[fid] = Math.max(0, Math.min(6, Number(rep[fid] || 0) + delta));
+      rep[fid] = Math.max(0, Math.min(maxR, Number(rep[fid] || 0) + delta));
       await persistUser({ reputation: rep }, api);
       render(container, api);
     });
@@ -417,6 +419,10 @@ export function updateBlueprints(container, state) {
       container._lastUserSig = sig;
       user = state.blueprints_user;
       window._cbBlueprintsUser = user;
+      const searchEl = container.querySelector("#bp-search");
+      if (document.activeElement !== searchEl && db && Array.isArray(db.blueprints) && db.blueprints.length) {
+        render(container, container._api);
+      }
     }
   }
 }
