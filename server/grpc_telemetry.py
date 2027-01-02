@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import re
 import struct
 import time
@@ -491,10 +492,17 @@ class SCGrpcTelemetryClient:
         boost_node = kin.get("5") if isinstance(kin.get("5"), dict) else {}
         boost_pct = round(max(0.0, min(100.0, _as_float(boost_node.get("3"), 1.0) * 100.0)), 1) if "3" in boost_node else 100.0
         sea_alt = _as_float(kin.get("6"), 0.0)
-        radar_alt = round(_as_float(kin.get("7"), 0.0), 1) if "7" in kin else None
-        vsi = round(_as_float(kin.get("8"), 0.0), 1) if "8" in kin else 0.0
-        has_valid_sea_alt = ("6" in kin) and (-1e12 < sea_alt < 1e12)
-        altitude = round(sea_alt if has_valid_sea_alt else (radar_alt or 0.0), 1)
+        raw_radar_alt = _as_float(kin.get("7"), 0.0) if "7" in kin else None
+        raw_vsi = _as_float(kin.get("8"), 0.0) if "8" in kin else 0.0
+        vsi = round(raw_vsi, 1) if (math.isfinite(raw_vsi) and abs(raw_vsi) < 1e6) else 0.0
+        has_valid_sea_alt = ("6" in kin) and math.isfinite(sea_alt) and (-50_000.0 < sea_alt < 10_000_000.0)
+        has_valid_radar_alt = (
+            raw_radar_alt is not None
+            and math.isfinite(raw_radar_alt)
+            and (-50_000.0 < raw_radar_alt < 10_000_000.0)
+        )
+        radar_alt = round(raw_radar_alt, 1) if has_valid_radar_alt else None
+        altitude = round(sea_alt, 1) if has_valid_sea_alt else radar_alt
         atmo_density = _as_float(kin.get("9"), 0.0)
         heading = round(_as_float(kin.get("10"), 0.0) % 360.0, 1)
         scm_speed = 210.0
@@ -511,13 +519,15 @@ class SCGrpcTelemetryClient:
         qt_state_code = int(_as_float(qt_node.get("1"), 0))  # 1=OFF, 2=IDLE, 3=ALIGNING, 4=TRAVELING, 5=COOLDOWN
         qt_state_names = {0: "OFF", 1: "OFF", 2: "IDLE", 3: "ALIGNING", 4: "TRAVELING", 5: "COOLDOWN"}
         qt_dest_node = qt_node.get("4") if isinstance(qt_node.get("4"), dict) else {}
+        raw_qt_eta = _as_float(qt_node.get("5"), 0.0) if "5" in qt_node else None
+        raw_qt_dist = _as_float(qt_node.get("6"), 0.0) if "6" in qt_node else None
         quantum_travel = {
             "state": qt_state_names.get(qt_state_code, "OFF"),
             "spool_pct": round(max(0.0, min(100.0, _as_float(qt_node.get("2"), 0.0) * 100.0)), 1),
             "calibration_pct": round(max(0.0, min(100.0, _as_float(qt_node.get("3"), 0.0) * 100.0)), 1),
             "destination": str(qt_dest_node.get("2") or qt_dest_node.get("1") or "").strip(),
-            "eta_seconds": round(_as_float(qt_node.get("5"), 0.0), 1) if "5" in qt_node else None,
-            "remaining_distance_m": round(_as_float(qt_node.get("6"), 0.0), 1) if "6" in qt_node else None,
+            "eta_seconds": round(raw_qt_eta, 1) if (raw_qt_eta is not None and math.isfinite(raw_qt_eta) and 0 < raw_qt_eta < 86400) else None,
+            "remaining_distance_m": round(raw_qt_dist, 1) if (raw_qt_dist is not None and math.isfinite(raw_qt_dist) and 0 < raw_qt_dist < 1e15) else None,
         }
 
         # Official 10-Lamp VehicleAnnunciator (3.2.7: 1=NOMINAL, 2=OFF, 3=MINOR_FLASH, 4=MINOR, 5=MAJOR_FLASH, 6=MAJOR)
@@ -785,7 +795,7 @@ class SCGrpcTelemetryClient:
                 "peak_g": peak_g,
                 "is_landed": is_landed,
                 "transform_state": transform_state,
-                "in_atmosphere": atmo_density > 0.01 or (altitude > 0 and altitude < 85000),
+                "in_atmosphere": atmo_density > 0.01 or (altitude is not None and 0 < altitude < 85000),
                 "master_mode": master_mode,
                 "master_mode_spooled": master_mode_spooled,
                 "hydrogen_pct": hydrogen_pct,

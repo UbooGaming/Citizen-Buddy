@@ -5,6 +5,7 @@ and custom cockpit presets.
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from pathlib import Path
@@ -87,6 +88,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "show_lan_qr": True,
     "mining_auto_update": True,
     "blueprints_auto_update": True,
+    "bp_mission_reward_ocr": True,
     "debug_mode": False,
     "niche_stall_haptics": True,
     "niche_event_toasts": True,
@@ -829,23 +831,68 @@ def toggle_location_bookmark(loc_id: str) -> List[str]:
 
 # --- Persistent Local Contract History (P1-7) ---
 
+def _sanitize_contract_title(title: str) -> str:
+    s = str(title or "").strip()
+    s = re.sub(r"</?EM\d*>", "", s, flags=re.IGNORECASE)
+    s = re.sub(r",\s*Action:.*$", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\[Team_[^\]]*\]?", "", s, flags=re.IGNORECASE)
+    s = re.sub(r'[:\s]*"\s*\[\d+\].*$', "", s)
+    s = re.sub(r"\s*\[\d+\]\s*$", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip(" :-\"'")
+    return (s or "Contract")[:100]
+
+
 def load_contract_history() -> List[Dict[str, Any]]:
     if not CONTRACT_HISTORY_FILE.exists():
         return []
     try:
         data = json.loads(CONTRACT_HISTORY_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
+        if not isinstance(data, list):
+            return []
     except (OSError, json.JSONDecodeError):
         return []
+
+    cleaned: List[Dict[str, Any]] = []
+    dirty = False
+    for item in data:
+        if not isinstance(item, dict):
+            dirty = True
+            continue
+        raw_t = str(item.get("title") or "")
+        new_t = _sanitize_contract_title(raw_t)
+        new_s = str(item.get("status") or "UPDATED").strip().upper()[:20]
+        item_ts = int(item.get("ts") or 0)
+        if new_t != raw_t:
+            dirty = True
+        # Collapse consecutive duplicates within 90 seconds (HUD toast fade/remove replays)
+        if (
+            cleaned
+            and cleaned[-1].get("title") == new_t
+            and cleaned[-1].get("status") == new_s
+            and abs(int(cleaned[-1].get("ts") or 0) - item_ts) < 90
+        ):
+            dirty = True
+            continue
+        entry = dict(item)
+        entry["title"] = new_t
+        entry["status"] = new_s
+        cleaned.append(entry)
+
+    if dirty:
+        try:
+            CONTRACT_HISTORY_FILE.write_text(json.dumps(cleaned[:120], indent=2), encoding="utf-8")
+        except OSError:
+            pass
+    return cleaned
 
 
 def add_contract_history_entry(title: str, status: str, payout: str = "", ts_str: str = "") -> List[Dict[str, Any]]:
     hist = load_contract_history()
-    clean_t = (title or "Contract").strip()[:100]
+    clean_t = _sanitize_contract_title(title)
     clean_s = (status or "UPDATED").strip().upper()[:20]
-    # Deduplicate consecutive identical entries within 15s
+    # Deduplicate consecutive identical entries within 90s
     now = int(time.time())
-    if hist and hist[0].get("title") == clean_t and hist[0].get("status") == clean_s and (now - int(hist[0].get("ts") or 0)) < 15:
+    if hist and hist[0].get("title") == clean_t and hist[0].get("status") == clean_s and (now - int(hist[0].get("ts") or 0)) < 90:
         return hist
     hist.insert(0, {
         "id": f"ch_{str(uuid.uuid4())[:8]}",

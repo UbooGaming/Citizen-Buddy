@@ -37,6 +37,7 @@ from pydantic import BaseModel
 
 from .alert_overlay import AlertBannerOverlay
 from .blueprints_feed import BlueprintsFeedManager
+from .blueprint_ocr import BlueprintOCRScanner
 from .clipboard_watch import ClipboardShowlocationWatcher
 from .session_ledger import add_entry as ledger_add_entry
 from .session_ledger import note_wallet as ledger_note_wallet
@@ -158,6 +159,11 @@ keybind_mapper = KeybindMapper(DATA_DIR)
 uex_finder = UexTradeFinder(DATA_DIR)
 alert_overlay = AlertBannerOverlay()
 blueprints_feed = BlueprintsFeedManager()
+blueprint_ocr = BlueprintOCRScanner(
+    get_catalog=blueprints_feed.get_blueprints_db,
+    get_user=load_blueprints_user,
+    save_user=save_blueprints_user,
+)
 if isinstance(settings_state.get("alert_banner_cfg"), dict):
     alert_overlay.configure(settings_state["alert_banner_cfg"])
 
@@ -446,6 +452,7 @@ def build_state_payload() -> Dict[str, Any]:
         "refinery_orders": load_refinery_orders(),
         "blueprints_user": load_blueprints_user(),
         "blueprints_feed": blueprints_feed.snapshot(),
+        "blueprint_ocr": blueprint_ocr.snapshot(),
         "contract_rewards": blueprints_feed.get_contract_rewards_db().get("contracts", []),
         "contract_history": load_contract_history()[:40],
         "alert_banner": alert_overlay.snapshot(),
@@ -535,12 +542,15 @@ def _track_death_and_xyz(telem: Dict[str, Any], log_snap: Dict[str, Any], srv_me
         sig = f"{top.get('time')}:{top.get('status')}:{top.get('title')}"
         if sig != _last_contract_ev_sig:
             if _last_contract_ev_sig:
+                c_status = str(top.get("status") or "UPDATED").upper()
                 add_contract_history_entry(
                     title=str(top.get("title") or "Contract"),
-                    status=str(top.get("status") or "UPDATED"),
+                    status=c_status,
                     payout=str(top.get("payout") or ""),
                     ts_str=str(top.get("time") or ""),
                 )
+                if c_status == "COMPLETED" and settings_state.get("bp_mission_reward_ocr", True):
+                    blueprint_ocr.trigger_reward_burst(scans=3)
             _last_contract_ev_sig = sig
 
 
@@ -684,6 +694,7 @@ async def lifespan(_app: FastAPI):
     refresh_installations()
     mining_bridge.start_background()
     displayinfo_reader.start_background()
+    blueprint_ocr.start_background()
     global clipboard_watcher
     clipboard_watcher = ClipboardShowlocationWatcher(
         read_seq=_get_clipboard_seq,
@@ -710,6 +721,7 @@ async def lifespan(_app: FastAPI):
     macro_runner.stop_background()
     photo_studio.stop_background()
     displayinfo_reader.stop_background()
+    blueprint_ocr.stop_background()
     if clipboard_watcher is not None:
         clipboard_watcher.stop_background()
     mining_bridge.stop_background()
@@ -935,11 +947,15 @@ async def api_trigger_action(req: ActionReq) -> Dict[str, Any]:
         return await asyncio.to_thread(send_keybind, req.keybind)
 
     # 2. Alpha 5.0+: try native TriggerGameAction over gRPC first (zero Admin needed, supports hold_ms!)
+    # Only call gRPC when the action is actually in SC's live triggerable_actions list (e.g. shield face shifts
+    # are excluded from CIG's native list and must fall through to hardware scan-code keybinds immediately).
     if grpc_client.connected and (grpc_client.triggerable_actions or grpc_client.passphrase):
         sc_action = CB_TO_SC_ACTION.get(req.action_id, req.action_id)
-        native_res = await grpc_client.trigger_action(sc_action, hold_ms=req.hold_ms)
-        if native_res.get("ok"):
-            return native_res
+        live_ids = {str(a.get("id") or "") for a in (grpc_client.triggerable_actions or []) if isinstance(a, dict)}
+        if not live_ids or sc_action in live_ids:
+            native_res = await grpc_client.trigger_action(sc_action, hold_ms=req.hold_ms)
+            if native_res.get("ok"):
+                return native_res
 
     # 3. Fallback: send hardware scan-code keybind directly to Star Citizen
     combo = CORE_ACTION_KEYBINDS.get(req.action_id)
@@ -1721,6 +1737,31 @@ async def api_blueprints_owned(req: Dict[str, Any]) -> Dict[str, Any]:
         return {"ok": False, "error": "Missing blueprint id"}
     owned = bool((req or {}).get("owned", True))
     user = set_blueprint_owned(bp_id, owned)
+    return {"ok": True, "user": user}
+
+
+@app.post("/api/blueprints/ocr/scan")
+async def api_blueprints_ocr_scan() -> Dict[str, Any]:
+    res = await asyncio.to_thread(blueprint_ocr.scan_once, "manual", False)
+    return {**res, "user": load_blueprints_user(), "ocr": blueprint_ocr.snapshot()}
+
+
+@app.post("/api/blueprints/ocr/live")
+async def api_blueprints_ocr_live(req: Dict[str, Any]) -> Dict[str, Any]:
+    enabled = bool((req or {}).get("enabled", False))
+    res = blueprint_ocr.set_live_scan(enabled)
+    return {**res, "ocr": blueprint_ocr.snapshot()}
+
+
+@app.post("/api/blueprints/ocr/undo")
+async def api_blueprints_ocr_undo(req: Dict[str, Any]) -> Dict[str, Any]:
+    ids = [str(x) for x in ((req or {}).get("ids") or []) if x]
+    if not ids:
+        return {"ok": True, "user": load_blueprints_user()}
+    cur = load_blueprints_user()
+    rm = set(ids)
+    cur["owned"] = [x for x in (cur.get("owned") or []) if x not in rm]
+    user = save_blueprints_user({"owned": cur["owned"]})
     return {"ok": True, "user": user}
 
 

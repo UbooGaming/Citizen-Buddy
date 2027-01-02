@@ -37,7 +37,8 @@ VOICE_COMMAND_DEFS: List[Dict[str, Any]] = [
     {"phrases": ["vtol on", "vtol off", "toggle vtol", "vtol"], "type": "action", "id": "toggle_vtol", "reply": "VTOL toggled"},
     {"phrases": ["lights on", "lights off", "turn lights on", "turn lights off", "exterior lights", "headlights"], "type": "action", "id": "toggle_lights", "reply": "Lights toggled"},
     {"phrases": ["ext doors", "exterior doors", "open doors", "close doors", "open ramp", "close ramp"], "type": "action", "id": "toggle_doors", "reply": "Doors toggled"},
-    {"phrases": ["port locks", "lock ports", "unlock ports", "lock ship", "unlock ship", "lock doors", "unlock doors"], "type": "action", "id": "toggle_locks", "reply": "Port locks toggled"},
+    {"phrases": ["unlock ship", "unlock all doors", "unlock doors"], "type": "action", "id": "unlock_doors", "reply": "Ship doors unlocked"},
+    {"phrases": ["port locks", "lock ports", "unlock ports", "lock ship", "lock doors", "toggle door locks"], "type": "action", "id": "toggle_locks", "reply": "Door locks toggled"},
     {"phrases": ["coupled on", "coupled off", "toggle coupled", "decoupled", "decouple", "coupled"], "type": "action", "id": "toggle_coupled", "reply": "Coupled mode toggled"},
     {"phrases": ["cruise control", "cruise on", "cruise off", "toggle cruise"], "type": "action", "id": "toggle_cruise", "reply": "Cruise control"},
     {"phrases": ["engage quantum", "quantum jump", "spool quantum", "quantum drive"], "type": "action", "id": "toggle_quantum", "reply": "Quantum"},
@@ -63,6 +64,7 @@ VOICE_COMMAND_DEFS: List[Dict[str, Any]] = [
     {"phrases": ["guide me to my body", "navigate to my body", "find my body", "last death"], "type": "client_cmd", "id": "nav_death", "reply": "Checking last known death marker"},
     {"phrases": ["what time is it here", "local time", "when is sunrise", "when is sunset"], "type": "client_cmd", "id": "speak_astro", "reply": ""},
     {"phrases": ["where am i", "show location"], "type": "client_cmd", "id": "show_location", "reply": "Checking location"},
+    {"phrases": ["scan blueprints", "scan my blueprints", "ocr blueprints"], "type": "client_cmd", "id": "scan_blueprints", "reply": "Scanning blueprints"},
 ]
 
 # Build fast phrase -> command lookup

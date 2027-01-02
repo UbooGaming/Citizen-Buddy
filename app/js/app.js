@@ -306,6 +306,26 @@ function runVoiceClientCmd(cmdId) {
     const loc = (lastLiveState?.telemetry?.character?.location) || (lastLiveState?.log?.last_zone) || "an unknown location";
     toast(`📍 Current location: ${loc}`);
     speakCoPilot(`You are currently at ${loc}.`, settings.voice_volume ?? 0.8);
+  } else if (cmdId === "scan_blueprints") {
+    fetch("/api/blueprints/ocr/scan", { method: "POST" })
+      .then((r) => r.json())
+      .then((res) => {
+        if (!res.ok) {
+          toast(res.error || "Blueprint OCR scan failed");
+          return;
+        }
+        const added = res.newly_owned || [];
+        if (added.length) {
+          const names = added.slice(0, 3).map((x) => x.name).join(", ") + (added.length > 3 ? ` +${added.length - 3}` : "");
+          toast(`🧬 Added ${added.length} blueprint${added.length > 1 ? "s" : ""}: ${names}`);
+          if (settings.voice_alerts) speakCoPilot(`Added ${added.length} blueprint${added.length > 1 ? "s" : ""}.`, settings.voice_volume ?? 0.8);
+        } else if ((res.already_owned || []).length) {
+          toast(`🧬 Recognized ${res.already_owned.length} already-owned blueprint(s) on screen`);
+        } else {
+          toast("🧬 No blueprint names detected on Star Citizen screen");
+        }
+      })
+      .catch(() => toast("Blueprint OCR scan failed"));
   }
 }
 

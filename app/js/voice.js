@@ -238,10 +238,10 @@ const VOICE_COMMANDS = [
   { match: ["flight ready", "start ship", "power up", "ready to fly"], type: "action", id: "flight_ready", reply: "Flight ready" },
   { match: ["toggle power", "ship power", "power off", "power on", "turn power off", "turn power on", "shut down ship", "power"], type: "action", id: "toggle_power", reply: "Power toggled" },
   { match: ["engines off", "engines on", "turn off engines", "turn on engines", "shut down engines", "toggle engines", "engines", "thrusters"], type: "action", id: "toggle_engines", reply: "Engines toggled" },
-  { match: ["shields front", "front shield", "shield front"], type: "action", id: "shield_front", reply: "Shields forward" },
-  { match: ["shields back", "rear shield", "back shield"], type: "action", id: "shield_back", reply: "Shields aft" },
-  { match: ["shields left", "left shield"], type: "action", id: "shield_left", reply: "Shields port" },
-  { match: ["shields right", "right shield"], type: "action", id: "shield_right", reply: "Shields starboard" },
+  { match: ["shields front", "front shield", "shield front"], type: "action", id: "shield_front", holdMs: 280, reply: "Shields forward" },
+  { match: ["shields back", "rear shield", "back shield"], type: "action", id: "shield_back", holdMs: 280, reply: "Shields aft" },
+  { match: ["shields left", "left shield"], type: "action", id: "shield_left", holdMs: 280, reply: "Shields port" },
+  { match: ["shields right", "right shield"], type: "action", id: "shield_right", holdMs: 280, reply: "Shields starboard" },
   { match: ["balance shields", "reset shields", "equal shields"], type: "action", id: "shield_reset", reply: "Shields balanced" },
   { match: ["toggle shields", "shields up", "shields down", "shields off", "shields on", "shields"], type: "action", id: "toggle_shields", reply: "Shields toggled" },
   { match: ["weapons off", "weapons on", "arm weapons", "disarm weapons", "toggle weapons", "weapons"], type: "action", id: "toggle_weapons", reply: "Weapons toggled" },
@@ -251,7 +251,9 @@ const VOICE_COMMANDS = [
   { match: ["vtol on", "vtol off", "toggle vtol", "vtol", "v tall"], type: "action", id: "toggle_vtol", reply: "VTOL toggled" },
   { match: ["lights on", "lights off", "turn lights on", "turn lights off", "exterior lights", "headlights", "lights"], type: "action", id: "toggle_lights", reply: "Lights toggled" },
   { match: ["ext doors", "exterior doors", "open doors", "close doors", "open ramp", "close ramp", "doors"], type: "action", id: "toggle_doors", reply: "Doors toggled" },
-  { match: ["port locks", "lock ports", "unlock ports", "lock ship", "unlock ship", "lock doors", "unlock doors"], type: "action", id: "toggle_locks", reply: "Port locks toggled" },
+  { match: ["unlock ship", "unlock all doors", "unlock doors"], type: "action", id: "unlock_doors", reply: "Ship doors unlocked" },
+  { match: ["lock ship", "lock doors", "toggle door locks", "door locks"], type: "action", id: "toggle_locks", reply: "Door locks toggled" },
+  { match: ["port locks", "lock ports", "unlock ports"], type: "action", id: "toggle_portlocks", reply: "Port locks toggled" },
   { match: ["coupled on", "coupled off", "toggle coupled", "decoupled", "decouple", "coupled"], type: "action", id: "toggle_coupled", reply: "Coupled mode toggled" },
   { match: ["cruise control", "cruise on", "cruise off", "toggle cruise", "cruise"], type: "action", id: "toggle_cruise", reply: "Cruise control" },
   { match: ["engage quantum", "quantum jump", "spool quantum", "quantum drive", "quantum"], type: "action", id: "toggle_quantum", reply: "Quantum" },
@@ -277,6 +279,7 @@ const VOICE_COMMANDS = [
   { match: ["guide me to my body", "navigate to my body", "find my body", "last death"], type: "client_cmd", id: "nav_death", reply: "" },
   { match: ["what time is it here", "local time", "when is sunrise", "when is sunset"], type: "client_cmd", id: "speak_astro", reply: "" },
   { match: ["where am i", "show location"], type: "client_cmd", id: "show_location", reply: "" },
+  { match: ["scan blueprints", "scan my blueprints", "ocr blueprints"], type: "client_cmd", id: "scan_blueprints", reply: "Scanning blueprints" },
 ];
 
 function _escRegex(s) {

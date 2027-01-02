@@ -229,7 +229,8 @@ const STARDECK_PILOT_TILES = [
   { id: "request_landing", icon: "📡", label: "ATC LAND", sys: null, bind: "ALT+N" },
   { id: "toggle_lights", icon: "💡", label: "LIGHTS", sys: "lights", bind: "L" },
   { id: "toggle_doors", icon: "🚪", label: "EXT DOORS", sys: "doors_open", bind: "RALT+K" },
-  { id: "toggle_locks", icon: "🔒", label: "PORT LOCKS", sys: "ports_locked", bind: "RALT+L" },
+  { id: "toggle_locks", icon: "🔒", label: "DOOR LOCKS", sys: "ports_locked", bind: "RALT+L" },
+  { id: "unlock_doors", icon: "🔓", label: "UNLOCK SHIP", sys: null, bind: "NATIVE" },
   { id: "toggle_coupled", icon: "🎯", label: "COUPLED", sys: "coupled", bind: "C" },
   { id: "toggle_cruise", icon: "🚀", label: "CRUISE", sys: "cruise", bind: "ALT+C" },
   { id: "ping_scan", icon: "🔊", label: "PING SCAN", sys: null, bind: "TAB • 1.5s", holdMs: 1500 },
@@ -1227,9 +1228,12 @@ export function updateMfd(container, state) {
   const setSd = (id, val) => { const el = container.querySelector(`#${id}`); if (el) el.textContent = val; };
   const c = t.character || {};
   const isOnFoot = t.context_mode === "onfoot";
+  const qt = s.quantum_travel || {};
+  const inQt = !isOnFoot && qt.state === "TRAVELING";
+  const validAlt = typeof s.altitude === "number" && Number.isFinite(s.altitude) && Math.abs(s.altitude) < 1e7;
   setSd("sd-m-mode", isOnFoot ? "ON FOOT" : (s.master_mode || "SCM"));
-  setSd("sd-m-spd", `${Math.round(s.speed || 0)} m/s`);
-  setSd("sd-m-alt", `${Math.round(s.altitude || 0).toLocaleString()} m`);
+  setSd("sd-m-spd", inQt && (s.speed || 0) < 1 ? "QT" : `${Math.round(s.speed || 0)} m/s`);
+  setSd("sd-m-alt", validAlt ? `${Math.round(s.altitude).toLocaleString()} m` : (inQt ? "QT" : "SPACE"));
   setSd("sd-m-hdg", `${String(Math.round(((s.heading || 0) % 360 + 360) % 360)).padStart(3, "0")}°`);
   if (isOnFoot) {
     setSd("sd-m-l1", "HEALTH"); setSd("sd-m-v1", `${Math.round(c.health ?? 100)}%`);
@@ -1244,7 +1248,6 @@ export function updateMfd(container, state) {
     setSd("sd-m-l3", "H2 FUEL"); setSd("sd-m-v3", `${Math.round(s.hydrogen_pct ?? 100)}%`);
     setSd("sd-m-l4", "QT FUEL"); setSd("sd-m-v4", `${Math.round(s.quantum_pct ?? 100)}%`);
   }
-  const qt = s.quantum_travel || {};
   const qtPill = container.querySelector("#sd-strip-qt");
   if (qtPill) {
     const showQt = !isOnFoot && qt.state && !["OFF", "IDLE"].includes(qt.state);

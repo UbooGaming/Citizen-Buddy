@@ -10,6 +10,37 @@ function escHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
+async function copyText(text, api, label = "") {
+  const clean = String(text || "").trim();
+  if (!clean) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(clean);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = clean;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    api?.toast?.(`📋 Copied ${label || `"${clean}"`}`);
+  } catch {
+    api?.toast?.("Could not copy to clipboard");
+  }
+}
+
+function isCopyableHandle(name) {
+  const s = String(name || "").trim();
+  if (!s) return false;
+  const low = s.toLowerCase();
+  if (["unknown", "collision", "combat", "self", "world", "none"].includes(low)) return false;
+  if (s.includes("(Destroyed)") || s.includes("(Soft Death)")) return false;
+  return true;
+}
+
 function fmtUptime(sec) {
   const s = Math.max(0, Number(sec) || 0);
   const h = Math.floor(s / 3600);
@@ -97,6 +128,19 @@ export function mountLogs(container, api) {
         <div class="scroll-list" id="ct-hist-list" style="max-height:185px;"></div>
       </div>
     </div>
+
+    <!-- Bottom Full-Width Panel: Death Incident & Nearby Area Snapshot -->
+    <div class="panel" style="margin-top:12px;">
+      <div class="panel-head">
+        <span class="panel-title">☠ Death Incidents &amp; Nearby Area Snapshot</span>
+        <div class="row" style="gap:8px; align-items:center;">
+          <span class="badge badge-demo" id="di-live-ships">0 ships streamed</span>
+          <span class="panel-sub" id="di-count">0 deaths</span>
+        </div>
+      </div>
+      <div id="di-live-strip" class="row" style="gap:6px; flex-wrap:wrap; margin-bottom:8px;"></div>
+      <div class="col" id="di-list" style="gap:8px;"></div>
+    </div>
   `;
 
   container._filter = "all";
@@ -111,6 +155,28 @@ export function mountLogs(container, api) {
   };
   syncFilterBtns();
   container.addEventListener("click", (e) => {
+    const copyBtn = e.target.closest("[data-copy-name]");
+    if (copyBtn) {
+      copyText(copyBtn.dataset.copyName, container._api);
+      return;
+    }
+    const copyRepBtn = e.target.closest("[data-copy-incident]");
+    if (copyRepBtn) {
+      const inc = (container._deathIncidents || []).find((x) => x.id === copyRepBtn.dataset.copyIncident);
+      if (inc) {
+        const players = (inc.nearby_players || []).map((p) => p.name).join(", ") || "None logged";
+        const ships = (inc.nearby_ships || []).map((s) => (s.count > 1 ? `${s.ship} x${s.count}` : s.ship)).join(", ") || "None detected";
+        const report = [
+          `DEATH INCIDENT (${inc.time})`,
+          `Killer: ${inc.killer} (${inc.weapon || "Unknown"})`,
+          `Location: ${inc.zone || "Unknown"} | Shard: ${inc.shard || "Unknown"}`,
+          `Players in Area: ${players}`,
+          `Ships in Area: ${ships}`,
+        ].join("\n");
+        copyText(report, container._api, "death incident report");
+      }
+      return;
+    }
     const fbtn = e.target.closest("[data-filter]");
     if (fbtn) {
       container._filter = fbtn.dataset.filter;
@@ -198,10 +264,14 @@ export function updateLogs(container, state) {
                     ${badge}
                     <span class="mono muted" style="font-size:0.72rem;">${escHtml(k.time)}</span>
                   </div>
-                  <div style="margin-top:4px; font-size:0.84rem;">
-                    <strong style="color:var(--accent);">${escHtml(k.killer)}</strong>
+                  <div class="row" style="margin-top:4px; font-size:0.84rem; gap:4px; align-items:center; flex-wrap:wrap;">
+                    ${isCopyableHandle(k.killer)
+                      ? `<button class="mini-btn" data-copy-name="${escHtml(k.killer)}" title="Click to copy ${escHtml(k.killer)}" style="padding:2px 8px; min-height:30px; color:var(--accent); font-weight:700;">${escHtml(k.killer)} 📋</button>`
+                      : `<strong style="color:var(--accent);">${escHtml(k.killer)}</strong>`}
                     <span class="muted"> ▸ </span>
-                    <strong>${escHtml(k.victim)}</strong>
+                    ${isCopyableHandle(k.victim)
+                      ? `<button class="mini-btn" data-copy-name="${escHtml(k.victim)}" title="Click to copy ${escHtml(k.victim)}" style="padding:2px 8px; min-height:30px; font-weight:700;">${escHtml(k.victim)} 📋</button>`
+                      : `<strong>${escHtml(k.victim)}</strong>`}
                   </div>
                   <div class="muted" style="font-size:0.73rem; margin-top:2px;">${escHtml(k.weapon)} • ${escHtml(k.zone)}</div>
                 </div>
@@ -345,6 +415,82 @@ export function updateLogs(container, state) {
             })
             .join("")
         : `<div class="muted" style="font-size:0.78rem;">Accepted, completed, and abandoned contracts from Game.log are saved here automatically.</div>`;
+    }
+  }
+
+  // Death Incidents & Nearby Area Snapshot (bottom full-width panel)
+  const incidents = log.death_incidents || [];
+  const liveShips = log.nearby_ships || [];
+  container._deathIncidents = incidents;
+  const diSig = JSON.stringify([incidents, liveShips]);
+  if (container._lastDiSig !== diSig) {
+    container._lastDiSig = diSig;
+    setText("di-count", `${incidents.length} ${incidents.length === 1 ? "death" : "deaths"}`);
+    const totalLiveShips = liveShips.reduce((acc, s) => acc + (Number(s.count) || 1), 0);
+    setText("di-live-ships", `${totalLiveShips} nearby ${totalLiveShips === 1 ? "ship" : "ships"} (5m)`);
+
+    const liveStrip = container.querySelector("#di-live-strip");
+    if (liveStrip) {
+      liveStrip.innerHTML = liveShips.length
+        ? `<span class="kv-label" style="align-self:center; margin-right:4px;">LIVE AREA SHIPS:</span>` +
+          liveShips
+            .map((sh) => `<span class="badge badge-demo" style="font-size:0.72rem;">🚀 ${escHtml(sh.ship)}${sh.count > 1 ? ` ×${sh.count}` : ""}</span>`)
+            .join("")
+        : "";
+    }
+
+    const diEl = container.querySelector("#di-list");
+    if (diEl) {
+      diEl.innerHTML = incidents.length
+        ? incidents
+            .map((inc) => {
+              const pChips = (inc.nearby_players || []).length
+                ? inc.nearby_players
+                    .map((p) => {
+                      const tag = p.role === "killer" ? "KILLER" : p.role === "ship_kill" ? "SHIP KILL" : p.role === "victim" ? "VICTIM" : "COMBAT";
+                      return `<button class="mini-btn" data-copy-name="${escHtml(p.name)}" title="Click to copy ${escHtml(p.name)}" style="min-height:36px; border-color:${p.role === "killer" ? "var(--danger)" : "var(--border)"};">
+                        <strong style="color:${p.role === "killer" ? "var(--danger)" : "var(--accent)"};">${escHtml(p.name)}</strong>
+                        <span class="muted" style="font-size:0.68rem; margin-left:4px;">${tag}</span> 📋
+                      </button>`;
+                    })
+                    .join("")
+                : `<span class="muted" style="font-size:0.78rem;">No other player handles logged in nearby combat (Star Citizen doesn't log passive bystanders).</span>`;
+
+              const sChips = (inc.nearby_ships || []).length
+                ? inc.nearby_ships
+                    .map((sh) => `<span class="badge badge-demo" style="font-size:0.75rem; padding:4px 8px;">🚀 ${escHtml(sh.ship)}${sh.count > 1 ? ` ×${sh.count}` : ""} <span class="muted mono" style="font-size:0.66rem; margin-left:3px;">${escHtml(sh.time)}</span></span>`)
+                    .join("")
+                : `<span class="muted" style="font-size:0.78rem;">No other ships streamed into your bubble in the 5 minutes before death.</span>`;
+
+              return `
+                <div class="list-item combat" style="padding:10px 12px;">
+                  <div class="kv-row" style="gap:8px; flex-wrap:wrap; align-items:center;">
+                    <div class="row" style="gap:8px; align-items:center; flex-wrap:wrap;">
+                      <span class="badge badge-off">KILLED YOU</span>
+                      <strong style="font-size:0.95rem; color:var(--accent);">${escHtml(inc.killer)}</strong>
+                      <span class="muted" style="font-size:0.78rem;">${escHtml(inc.weapon || "")} • ${escHtml(inc.zone || "—")} • ${escHtml(inc.shard || "—")}</span>
+                    </div>
+                    <div class="row" style="gap:6px; align-items:center;">
+                      <span class="mono muted" style="font-size:0.74rem;">${escHtml(inc.time)}</span>
+                      ${isCopyableHandle(inc.killer)
+                        ? `<button class="btn btn-sm" data-copy-name="${escHtml(inc.killer)}" style="min-height:36px;">📋 COPY KILLER</button>`
+                        : ""}
+                      <button class="btn btn-sm btn-ok" data-copy-incident="${escHtml(inc.id)}" style="min-height:36px;">📋 COPY REPORT</button>
+                    </div>
+                  </div>
+                  <div style="margin-top:8px;">
+                    <div class="kv-label" style="margin-bottom:4px;">Players in Area (Combat Log — Tap to Copy)</div>
+                    <div class="row" style="gap:6px; flex-wrap:wrap;">${pChips}</div>
+                  </div>
+                  <div style="margin-top:8px;">
+                    <div class="kv-label" style="margin-bottom:4px;">Ships Detected in Area (Last 5 Min)</div>
+                    <div class="row" style="gap:6px; flex-wrap:wrap;">${sChips}</div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="muted" style="font-size:0.82rem;">When you die, Citizen Buddy automatically snapshots your killer, nearby combat players (tap to copy), and every ship that streamed into your area over the previous 5 minutes.</div>`;
     }
   }
 }

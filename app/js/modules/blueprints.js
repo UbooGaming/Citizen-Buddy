@@ -25,6 +25,9 @@ let chipNoMissionToo = true;
 let factionFilter = "";
 let focusBpId = "";
 let catalogLimit = 80;
+let ocrState = { ocr_available: true, live_scan: false, session_found_count: 0, last_event_ts: 0 };
+let missionRewardOcr = true;
+let lastOcrToastTs = 0;
 
 async function persistUser(patch, api) {
   const res = await fetch("/api/blueprints/user", {
@@ -381,8 +384,11 @@ function render(container, api) {
           </div>
           <div class="row" style="gap:6px; align-items:center; flex-wrap:wrap;">
             <span class="muted" style="font-size:0.72rem;">Patch ${esc(db.patch || "5.0")}</span>
-            <button class="btn btn-sm btn-ok" id="bp-update-feed" title="Pull latest signed Blueprints, Wikelo &amp; Contract Rewards from SC Data Index (uboogaming.com)">🔄 UPDATE DATA</button>
-            <button class="btn btn-sm" id="bp-import-btn" title="Import an open-licensed or custom JSON bundle (blueprints, factions, Wikelo trades, contract rewards)">📥 IMPORT JSON</button>
+            <button class="btn btn-sm" id="bp-ocr-scan" style="min-height:44px;" title="OCR your Star Citizen screen now (Blueprints list or Mission Reward popup) to auto-mark owned blueprints">📷 SCAN SCREEN</button>
+            <button class="btn btn-sm ${ocrState.live_scan ? "btn-ok" : ""}" id="bp-ocr-live" style="min-height:44px;" title="Continuously scan Star Citizen every 1.5s while focused — just scroll your Blueprints list and they check off automatically">${ocrState.live_scan ? "👁 LIVE SCAN: ON" : "👁 LIVE SCAN"}${ocrState.session_found_count ? ` (+${ocrState.session_found_count})` : ""}</button>
+            <button class="btn btn-sm ${missionRewardOcr ? "btn-ok" : ""}" id="bp-ocr-mission" style="min-height:44px;" title="Automatically OCR mission completion reward popups for blueprint drops">🏆 MISSION OCR: ${missionRewardOcr ? "ON" : "OFF"}</button>
+            <button class="btn btn-sm btn-ok" id="bp-update-feed" style="min-height:44px;" title="Pull latest signed Blueprints, Wikelo &amp; Contract Rewards from SC Data Index (uboogaming.com)">🔄 UPDATE DATA</button>
+            <button class="btn btn-sm" id="bp-import-btn" style="min-height:44px;" title="Import an open-licensed or custom JSON bundle (blueprints, factions, Wikelo trades, contract rewards)">📥 IMPORT JSON</button>
             <input type="file" id="bp-import-file" accept=".json,application/json" class="hidden" />
           </div>
         </div>
@@ -528,6 +534,68 @@ function render(container, api) {
     render(container, api);
   });
 
+  container.querySelector("#bp-ocr-scan")?.addEventListener("click", async () => {
+    const btn = container.querySelector("#bp-ocr-scan");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Scanning..."; }
+    const res = await fetch("/api/blueprints/ocr/scan", { method: "POST" }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
+    if (res.user) {
+      user = res.user;
+      window._cbBlueprintsUser = user;
+    }
+    if (res.ocr) ocrState = res.ocr;
+    if (!res.ok) {
+      api.toast(res.error || "OCR scan failed");
+    } else {
+      const added = res.newly_owned || [];
+      if (added.length) {
+        lastOcrToastTs = ocrState.last_event_ts || Date.now();
+        const names = added.slice(0, 3).map((x) => x.name).join(", ") + (added.length > 3 ? ` +${added.length - 3}` : "");
+        const addedIds = added.map((x) => x.id);
+        api.undoToast(
+          `🧬 OCR added ${added.length} blueprint${added.length > 1 ? "s" : ""}: ${names}`,
+          () => {},
+          async () => {
+            const u = await fetch("/api/blueprints/ocr/undo", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ids: addedIds }),
+            }).then((r) => r.json()).catch(() => ({}));
+            if (u.user) { user = u.user; window._cbBlueprintsUser = user; render(container, api); }
+          }
+        );
+      } else if ((res.already_owned || []).length) {
+        api.toast(`🧬 Found ${res.already_owned.length} blueprint(s) on screen — all already marked owned`);
+      } else {
+        api.toast("🧬 No blueprint names matched on Star Citizen's screen");
+      }
+    }
+    render(container, api);
+  });
+
+  container.querySelector("#bp-ocr-live")?.addEventListener("click", async () => {
+    const next = !ocrState.live_scan;
+    const res = await fetch("/api/blueprints/ocr/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: next }),
+    }).then((r) => r.json()).catch(() => ({}));
+    if (res.ocr) ocrState = res.ocr;
+    else ocrState.live_scan = next;
+    api.toast(ocrState.live_scan ? "👁 Live Blueprint Scan ON — scroll your in-game Blueprints list" : "👁 Live Blueprint Scan OFF");
+    render(container, api);
+  });
+
+  container.querySelector("#bp-ocr-mission")?.addEventListener("click", async () => {
+    missionRewardOcr = !missionRewardOcr;
+    await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bp_mission_reward_ocr: missionRewardOcr }),
+    }).catch(() => {});
+    api.toast(missionRewardOcr ? "🏆 Mission Reward Blueprint OCR enabled" : "🏆 Mission Reward Blueprint OCR disabled");
+    render(container, api);
+  });
+
   container.querySelector("#bp-update-feed")?.addEventListener("click", async () => {
     const btn = container.querySelector("#bp-update-feed");
     if (btn) { btn.disabled = true; btn.textContent = "⏳ Updating..."; }
@@ -543,16 +611,56 @@ function render(container, api) {
 }
 
 export function updateBlueprints(container, state) {
+  let needsRender = false;
+  if (state && state.settings && typeof state.settings.bp_mission_reward_ocr === "boolean") {
+    if (missionRewardOcr !== state.settings.bp_mission_reward_ocr) {
+      missionRewardOcr = state.settings.bp_mission_reward_ocr;
+      needsRender = true;
+    }
+  }
+  if (state && state.blueprint_ocr) {
+    const prevLive = ocrState.live_scan;
+    const prevCount = ocrState.session_found_count;
+    ocrState = state.blueprint_ocr;
+    if (prevLive !== ocrState.live_scan || prevCount !== ocrState.session_found_count) {
+      needsRender = true;
+    }
+    if (ocrState.last_event_ts && ocrState.last_event_ts !== lastOcrToastTs) {
+      const isFresh = (Date.now() / 1000 - Number(ocrState.last_event_ts)) < 8.0;
+      const added = ocrState.last_newly_owned || [];
+      if (isFresh && added.length && ocrState.last_source !== "manual") {
+        const srcLbl = ocrState.last_source === "mission_reward" ? "🏆 Mission Reward OCR" : "👁 Live OCR";
+        const names = added.slice(0, 3).map((x) => x.name).join(", ") + (added.length > 3 ? ` +${added.length - 3}` : "");
+        const addedIds = added.map((x) => x.id);
+        container._api?.undoToast?.(
+          `${srcLbl} added ${added.length} blueprint${added.length > 1 ? "s" : ""}: ${names}`,
+          () => {},
+          async () => {
+            const u = await fetch("/api/blueprints/ocr/undo", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ids: addedIds }),
+            }).then((r) => r.json()).catch(() => ({}));
+            if (u.user) { user = u.user; window._cbBlueprintsUser = user; render(container, container._api); }
+          }
+        );
+      }
+      lastOcrToastTs = ocrState.last_event_ts;
+    }
+  }
   if (state && state.blueprints_user) {
     const sig = JSON.stringify(state.blueprints_user);
     if (container._lastUserSig !== sig) {
       container._lastUserSig = sig;
       user = state.blueprints_user;
       window._cbBlueprintsUser = user;
-      const searchEl = container.querySelector("#bp-search");
-      if (document.activeElement !== searchEl && db && Array.isArray(db.blueprints) && db.blueprints.length) {
-        render(container, container._api);
-      }
+      needsRender = true;
+    }
+  }
+  if (needsRender) {
+    const searchEl = container.querySelector("#bp-search");
+    if (document.activeElement !== searchEl && db && Array.isArray(db.blueprints) && db.blueprints.length) {
+      render(container, container._api);
     }
   }
 }

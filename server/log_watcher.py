@@ -8,6 +8,7 @@ ship spawns, actor deaths/kills, and contract activity.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 import re
 import time
 from collections import deque
@@ -30,6 +31,23 @@ ACTOR_DEAD_410_RE = re.compile(
     r"<\[ActorState\]\s*Dead>.*?Actor\s+'([^']+)'\s*\[[^\]]*\].*?ejected\s+from\s+zone\s+'([^']+)'",
     re.IGNORECASE,
 )
+NEARBY_SHIP_RE = re.compile(
+    r"<ATC_Reset_VehiclesBeingStoredCleared>\s*ATC\s+'([A-Za-z0-9_]+)_ShipATCDataManager_(\d+)'",
+    re.IGNORECASE,
+)
+_NON_PLAYER_NAMES = {"unknown", "collision", "combat", "self", "world", "environment", "suicide", "none", ""}
+
+
+def _parse_log_ts(iso_str: str) -> float:
+    try:
+        dt = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+        return dt.timestamp()
+    except Exception:
+        return time.time()
+
+
+def _format_ship_class(raw_cls: str) -> str:
+    return re.sub(r"\s+", " ", (raw_cls or "").replace("_", " ")).strip()
 SPAWN_RE = re.compile(r"<Spawn Flow>.*?player '([^']+)'", re.IGNORECASE)
 MISSION_RE = re.compile(r"(?:Mission|Contract)\s+(Accepted|Completed|Failed|Abandoned|Updated|Shared)([^\r\n]{0,120})", re.IGNORECASE)
 BLUEPRINT_AWARD_RE = re.compile(
@@ -124,6 +142,9 @@ class GameLogWatcher:
         self.contracts: List[Dict[str, Any]] = []
         self.awarded_blueprints: List[str] = []
         self._last_ship_killer: Dict[str, tuple[str, str]] = {}
+        self.nearby_ships: Deque[Dict[str, Any]] = deque(maxlen=80)
+        self.nearby_players: Deque[Dict[str, Any]] = deque(maxlen=80)
+        self.death_incidents: List[Dict[str, Any]] = []
         self._file_pos: int = 0
         self._stop = False
 
@@ -138,7 +159,113 @@ class GameLogWatcher:
             self._file_pos = 0
             self.events.clear()
             self.kill_feed.clear()
+            self.nearby_ships.clear()
+            self.nearby_players.clear()
+            self.death_incidents.clear()
             self._parse_initial_tail()
+
+    def _record_nearby_ship(self, raw_cls: str, entity_id: str, ts_short: str, event_ts: float, source: str = "streamed") -> None:
+        ship_name = _format_ship_class(raw_cls)
+        if not ship_name or ship_name.lower() == "default":
+            return
+        # Deduplicate same entity_id within 30s
+        for existing in list(self.nearby_ships)[:15]:
+            if existing.get("entity_id") == entity_id and abs(event_ts - float(existing.get("ts") or 0)) < 30:
+                return
+        self.nearby_ships.appendleft(
+            {
+                "ship": ship_name,
+                "raw": raw_cls,
+                "entity_id": entity_id,
+                "time": ts_short,
+                "ts": event_ts,
+                "source": source,
+            }
+        )
+
+    def _record_nearby_player(self, name: str, role: str, detail: str, ts_short: str, event_ts: float) -> None:
+        clean = (name or "").strip()
+        if not clean or clean.lower() in _NON_PLAYER_NAMES or clean.lower() == self.player_handle.lower():
+            return
+        self.nearby_players.appendleft(
+            {
+                "name": clean,
+                "role": role,
+                "detail": detail,
+                "time": ts_short,
+                "ts": event_ts,
+            }
+        )
+
+    def _record_death_incident(
+        self,
+        killer: str,
+        weapon_or_ship: str,
+        zone: str,
+        ts_short: str,
+        event_ts: float,
+        own_ship_id: str = "",
+    ) -> None:
+        # Collect nearby players seen within 10 minutes before death
+        players_map: Dict[str, Dict[str, Any]] = {}
+        clean_killer = (killer or "Unknown").strip()
+        if clean_killer and clean_killer.lower() not in _NON_PLAYER_NAMES and clean_killer.lower() != self.player_handle.lower():
+            players_map[clean_killer.lower()] = {
+                "name": clean_killer,
+                "role": "killer",
+                "detail": weapon_or_ship,
+                "time": ts_short,
+            }
+        for p in self.nearby_players:
+            dt = event_ts - float(p.get("ts") or 0)
+            if -5 <= dt <= 600:
+                key = p["name"].lower()
+                if key not in players_map:
+                    players_map[key] = {
+                        "name": p["name"],
+                        "role": p.get("role", "nearby"),
+                        "detail": p.get("detail", ""),
+                        "time": p.get("time", ""),
+                    }
+
+        # Collect nearby ships streamed/destroyed within 5 minutes before death (grouped by hull)
+        ship_counts: Dict[str, Dict[str, Any]] = {}
+        seen_eids: set[str] = set()
+        for sh in self.nearby_ships:
+            dt = event_ts - float(sh.get("ts") or 0)
+            if not (-5 <= dt <= 300):
+                continue
+            eid = str(sh.get("entity_id") or "")
+            if own_ship_id and eid and eid == own_ship_id:
+                continue
+            if eid and eid in seen_eids:
+                continue
+            if eid:
+                seen_eids.add(eid)
+            sname = sh["ship"]
+            if sname not in ship_counts:
+                ship_counts[sname] = {"ship": sname, "count": 1, "time": sh.get("time", ""), "source": sh.get("source", "streamed")}
+            else:
+                ship_counts[sname]["count"] += 1
+
+        sinfo = format_shard_info(self.shard_id)
+        incident = {
+            "id": f"death_{int(event_ts)}_{len(self.death_incidents)}",
+            "time": ts_short,
+            "ts": event_ts,
+            "killer": clean_killer,
+            "weapon": weapon_or_ship,
+            "zone": format_zone_name(zone),
+            "shard": sinfo["short"] if sinfo["short"] != "—" else self.shard_id,
+            "nearby_players": list(players_map.values()),
+            "nearby_ships": list(ship_counts.values()),
+        }
+        # Avoid duplicate incident for the exact same timestamp
+        if self.death_incidents and abs(float(self.death_incidents[0].get("ts") or 0) - event_ts) < 3:
+            self.death_incidents[0] = incident
+        else:
+            self.death_incidents.insert(0, incident)
+            self.death_incidents = self.death_incidents[:20]
 
     def stop(self) -> None:
         self._stop = True
@@ -159,7 +286,7 @@ class GameLogWatcher:
             return
         try:
             size = self.log_path.stat().st_size
-            read_from = max(0, size - 262_144)
+            read_from = max(0, size - 2_097_152)
             with self.log_path.open("r", encoding="utf-8", errors="ignore") as f:
                 # Quick pass over header/login lines for handle & shard even in large logs
                 if read_from > 0:
@@ -196,9 +323,21 @@ class GameLogWatcher:
             return
         ts_match = TS_RE.match(line)
         ts_short = ts_match.group(1)[11:19] if ts_match else time.strftime("%H:%M:%S")
+        event_ts = _parse_log_ts(ts_match.group(1)) if ts_match else time.time()
 
         if "nickname=" in line or "AccountLoginCharacterStatus_Character" in line or "shard[" in line or "New Shard Id:" in line:
             self._extract_identity_and_shard(line)
+
+        if "QT Replica Abort In Flight" in line:
+            # Arrived at a new Quantum destination — clear stale ships from the previous location
+            self.nearby_ships.clear()
+            return
+
+        if "ShipATCDataManager_" in line:
+            nsm = NEARBY_SHIP_RE.search(line)
+            if nsm:
+                self._record_nearby_ship(nsm.group(1), nsm.group(2), ts_short, event_ts, "streamed")
+            return
 
         dm = DEATH_RE.search(line)
         if dm:
@@ -207,8 +346,11 @@ class GameLogWatcher:
             me = self.player_handle.lower()
             is_my_death = victim.lower() == me
             is_my_kill = killer.lower() == me and not is_my_death
+            self._record_nearby_player(killer, "killer" if is_my_death else "combat", weapon.replace("_", " "), ts_short, event_ts)
+            self._record_nearby_player(victim, "victim", weapon.replace("_", " "), ts_short, event_ts)
             if is_my_death:
                 self.deaths += 1
+                self._record_death_incident(killer, weapon.replace("_", " "), zone, ts_short, event_ts)
             elif is_my_kill:
                 self.kills += 1
             self.kill_feed.appendleft(
@@ -238,6 +380,8 @@ class GameLogWatcher:
             clean_cls = veh_cls.replace("_", " ")
             soft = lvl == "1"
             self._last_ship_killer[veh_id] = (killer, clean_cls)
+            self._record_nearby_player(killer, "ship_kill", clean_cls, ts_short, event_ts)
+            self._record_nearby_ship(veh_cls, veh_id, ts_short, event_ts, "destroyed")
             is_my_kill = killer.lower() == me
             if is_my_kill:
                 self.kills += 1
@@ -267,8 +411,11 @@ class GameLogWatcher:
             is_my_death = victim.lower() == me
             killer, ship_cls = self._last_ship_killer.get(zone_id, ("Unknown", zone_id.replace("_", " ")))
             is_my_kill = killer.lower() == me and not is_my_death
+            self._record_nearby_player(killer, "killer" if is_my_death else "combat", ship_cls, ts_short, event_ts)
+            self._record_nearby_player(victim, "victim", ship_cls, ts_short, event_ts)
             if is_my_death:
                 self.deaths += 1
+                self._record_death_incident(killer, ship_cls, self.last_zone, ts_short, event_ts, own_ship_id=zone_id)
             self.kill_feed.appendleft(
                 {
                     "time": ts_short,
@@ -328,19 +475,40 @@ class GameLogWatcher:
                     self._push_event("contract", f"Blueprint Unlocked: {bp_name}", "Auto-detected in Game.log", ts_short)
 
         if "Mission" in line or "Contract" in line:
+            # Skip HUD toast animation/lifecycle replays (StartFade, Remove, Next, etc.)
+            if re.search(r",\s*Action:\s*(?:Remove|StartFade|Next|Skip|Hide)\b", line, re.IGNORECASE):
+                return
             mm = MISSION_RE.search(line)
             if mm:
                 status_word = mm.group(1).strip().upper()
                 tail = mm.group(2).strip(" :-\"'")
-                text = mm.group(0).strip()
+                # Strip SC HUD notification markup (<EM4>...</EM4>), queue IDs (": " [261]), and [Team_...] tags
+                clean_tail = re.sub(r"</?EM\d*>", "", tail, flags=re.IGNORECASE)
+                clean_tail = re.sub(r",\s*Action:.*$", "", clean_tail, flags=re.IGNORECASE)
+                clean_tail = re.sub(r"\[Team_[^\]]*\]?", "", clean_tail, flags=re.IGNORECASE)
+                clean_tail = re.sub(r'[:\s]*"\s*\[\d+\].*$', "", clean_tail)
+                clean_tail = re.sub(r"\s*\[\d+\]\s*$", "", clean_tail)
+                clean_tail = re.sub(r"\s{2,}", " ", clean_tail).strip(" :-\"'")
+                clean_title = (clean_tail or f"Contract {status_word.title()}")[:90]
+                text = f"{status_word.title()}: {clean_title}"
+                # Deduplicate identical contract events within 60s
+                now_ts = time.time()
+                if (
+                    self.contracts
+                    and self.contracts[0].get("title") == clean_title
+                    and self.contracts[0].get("status") == status_word
+                    and (now_ts - float(self.contracts[0].get("_ts") or 0)) < 60
+                ):
+                    return
                 self._push_event("contract", text[:72], text, ts_short)
                 if status_word in ("ACCEPTED", "COMPLETED", "FAILED", "ABANDONED"):
-                    pay_m = re.search(r"(\d[\d,]*\s*aUEC)", tail, re.IGNORECASE)
+                    pay_m = re.search(r"(\d[\d,]*\s*aUEC)", clean_tail, re.IGNORECASE)
                     self.contracts.insert(0, {
-                        "title": tail[:90] or text[:90],
+                        "title": clean_title,
                         "status": status_word,
                         "payout": pay_m.group(1) if pay_m else "",
                         "time": ts_short,
+                        "_ts": now_ts,
                     })
                     self.contracts = self.contracts[:80]
                 return
@@ -375,6 +543,22 @@ class GameLogWatcher:
 
     def snapshot(self) -> Dict[str, Any]:
         sinfo = format_shard_info(self.shard_id)
+        now_ts = time.time()
+        recent_ships: Dict[str, Dict[str, Any]] = {}
+        seen_eids: set[str] = set()
+        for sh in self.nearby_ships:
+            if (now_ts - float(sh.get("ts") or 0)) > 300:
+                continue
+            eid = str(sh.get("entity_id") or "")
+            if eid and eid in seen_eids:
+                continue
+            if eid:
+                seen_eids.add(eid)
+            sname = sh["ship"]
+            if sname not in recent_ships:
+                recent_ships[sname] = {"ship": sname, "count": 1, "time": sh.get("time", "")}
+            else:
+                recent_ships[sname]["count"] += 1
         return {
             "channel": self.channel,
             "log_path": str(self.log_path) if self.log_path else None,
@@ -391,4 +575,6 @@ class GameLogWatcher:
             "events": list(self.events)[:80],
             "awarded_blueprints": list(self.awarded_blueprints),
             "contract_events": list(self.contracts)[:40],
+            "death_incidents": list(self.death_incidents)[:15],
+            "nearby_ships": list(recent_ships.values())[:20],
         }

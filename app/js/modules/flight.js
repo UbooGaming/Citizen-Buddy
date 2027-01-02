@@ -75,7 +75,7 @@ export function mountFlight(container, api) {
             </svg>
             <div class="radial-center">
               <span class="big-metric" style="font-size:2.1rem;" id="fl-speed">0</span>
-              <span class="big-unit" style="margin:0; font-size:0.72rem;">m/s</span>
+              <span class="big-unit" style="margin:0; font-size:0.72rem;" id="fl-speed-unit">m/s</span>
             </div>
           </div>
 
@@ -163,8 +163,8 @@ export function mountFlight(container, api) {
             <circle cx="140" cy="108" r="76" fill="none" stroke="rgba(56,189,248,0.10)" stroke-width="1" stroke-dasharray="3 4"/>
             <circle cx="140" cy="108" r="54" fill="none" stroke="rgba(56,189,248,0.08)" stroke-width="1"/>
 
-            <!-- Interactive Front Shield Tap Zone (NUM8) -->
-            <g class="shield-tap" data-action="shield_front">
+            <!-- Interactive Front Shield Tap Zone (NUM8, 280ms hold to visibly shift face) -->
+            <g class="shield-tap" data-action="shield_front" data-hold-ms="280">
               <title>Tap to boost Front Shield (NUM8)</title>
               <path d="M 90 46 A 78 78 0 0 1 190 46" fill="none" stroke="transparent" stroke-width="32"/>
               <path id="arc-sh-f" d="M 96 51 A 72 72 0 0 1 184 51" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
@@ -172,7 +172,7 @@ export function mountFlight(container, api) {
             </g>
 
             <!-- Interactive Back Shield Tap Zone (NUM2) -->
-            <g class="shield-tap" data-action="shield_back">
+            <g class="shield-tap" data-action="shield_back" data-hold-ms="280">
               <title>Tap to boost Back Shield (NUM2)</title>
               <path d="M 190 170 A 78 78 0 0 1 90 170" fill="none" stroke="transparent" stroke-width="32"/>
               <path id="arc-sh-b" d="M 184 165 A 72 72 0 0 1 96 165" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
@@ -180,7 +180,7 @@ export function mountFlight(container, api) {
             </g>
 
             <!-- Interactive Left Shield Tap Zone (NUM4) -->
-            <g class="shield-tap" data-action="shield_left">
+            <g class="shield-tap" data-action="shield_left" data-hold-ms="280">
               <title>Tap to boost Left Shield (NUM4)</title>
               <path d="M 78 158 A 78 78 0 0 1 78 58" fill="none" stroke="transparent" stroke-width="34"/>
               <path id="arc-sh-l" d="M 83 152 A 72 72 0 0 1 83 64" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
@@ -188,7 +188,7 @@ export function mountFlight(container, api) {
             </g>
 
             <!-- Interactive Right Shield Tap Zone (NUM6) -->
-            <g class="shield-tap" data-action="shield_right">
+            <g class="shield-tap" data-action="shield_right" data-hold-ms="280">
               <title>Tap to boost Right Shield (NUM6)</title>
               <path d="M 202 58 A 78 78 0 0 1 202 158" fill="none" stroke="transparent" stroke-width="34"/>
               <path id="arc-sh-r" d="M 197 64 A 72 72 0 0 1 197 152" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
@@ -312,7 +312,13 @@ export function mountFlight(container, api) {
                 <span>EXT DOORS</span><span class="mfd-sub" id="sys-doors">CLOSED</span>
               </button>
               <button class="mfd-btn" data-action="toggle_locks" data-sys="ports_locked" style="min-height:52px; padding:10px 5px 6px;">
-                <span>PORT LOCKS</span><span class="mfd-sub" id="sys-locks">OPEN</span>
+                <span>DOOR LOCKS</span><span class="mfd-sub" id="sys-locks">UNLOCKED</span>
+              </button>
+              <button class="mfd-btn" data-action="unlock_doors" style="min-height:52px; padding:10px 5px 6px;" title="Unlock all ship doors &amp; ramps (native v_unlock_all_doors)">
+                <span>UNLOCK SHIP</span><span class="mfd-sub" id="sys-unlock">NATIVE</span>
+              </button>
+              <button class="mfd-btn" data-action="toggle_portlocks" style="min-height:52px; padding:10px 5px 6px;" title="Toggle weapon &amp; component item port locks (native v_toggle_all_portlocks)">
+                <span>PORT LOCKS</span><span class="mfd-sub" id="sys-portlocks">ITEM PORTS</span>
               </button>
             </div>
           </div>
@@ -541,13 +547,21 @@ export function updateFlight(container, state) {
   };
 
   // Speed radial arc (total path length ~254)
-  setText("fl-speed", Math.round(s.speed));
+  const qt = s.quantum_travel || {};
+  const inQuantum = qt.state === "TRAVELING";
+  if (inQuantum && (Number(s.speed) || 0) < 1) {
+    setText("fl-speed", "QT");
+    setText("fl-speed-unit", "QUANTUM");
+  } else {
+    setText("fl-speed", Math.round(Number(s.speed) || 0));
+    setText("fl-speed-unit", "m/s");
+  }
   setText("fl-speed-limits", `${Math.round(s.scm_speed)} / ${Math.round(s.max_speed)}`);
   const arc = container.querySelector("#fl-speed-arc");
   if (arc) {
-    const ratio = Math.max(0, Math.min(1, s.speed / Math.max(1, s.max_speed)));
+    const ratio = inQuantum ? 1 : Math.max(0, Math.min(1, s.speed / Math.max(1, s.max_speed)));
     arc.setAttribute("stroke-dashoffset", String(Math.round(254 * (1 - ratio))));
-    arc.setAttribute("stroke", s.speed > s.scm_speed ? "#f59e0b" : "var(--accent)");
+    arc.setAttribute("stroke", inQuantum ? "var(--accent)" : (s.speed > s.scm_speed ? "#f59e0b" : "var(--accent)"));
   }
 
   // Compass tape
@@ -556,8 +570,10 @@ export function updateFlight(container, state) {
   setText("fl-compass-l", headingCardinal((hdg + 315) % 360));
   setText("fl-compass-r", headingCardinal((hdg + 45) % 360));
 
-  const altTxt = `${Math.round(s.altitude).toLocaleString()} m`;
-  const rAltTxt = (typeof s.radar_alt === "number" && Math.abs(s.radar_alt - s.altitude) > 5)
+  const validAlt = typeof s.altitude === "number" && Number.isFinite(s.altitude) && Math.abs(s.altitude) < 1e7;
+  const validRAlt = typeof s.radar_alt === "number" && Number.isFinite(s.radar_alt) && Math.abs(s.radar_alt) < 1e7;
+  const altTxt = validAlt ? `${Math.round(s.altitude).toLocaleString()} m` : (inQuantum ? "QUANTUM" : "SPACE");
+  const rAltTxt = (validAlt && validRAlt && Math.abs(s.radar_alt - s.altitude) > 5)
     ? ` • R ${Math.round(s.radar_alt).toLocaleString()} m`
     : "";
   setText("fl-alt", altTxt + rAltTxt);
@@ -659,7 +675,6 @@ export function updateFlight(container, state) {
   setText("fl-hull-val", `HULL ${Math.round(s.hull_pct)}%`);
 
   // Live Quantum Travel HUD Strip (Alpha 5.0 VehicleQuantumTravel)
-  const qt = s.quantum_travel || {};
   const qtStrip = container.querySelector("#fl-qt-strip");
   if (qtStrip) {
     const showQt = qt.state && !["OFF", "IDLE"].includes(qt.state);
@@ -780,7 +795,7 @@ export function updateFlight(container, state) {
     ["lights", sys.lights ? "active" : "", "sys-lights", `${sys.lights ? "ON" : "OFF"} • ${k("toggle_lights", "L")}`],
     ["quantum_spooled", sys.quantum_spooled ? "active" : "", "sys-qt", `${sys.quantum_spooled ? "SPOOLED" : "STBY"} • ${k("toggle_quantum", "B")}`],
     ["doors_open", sys.doors_open ? "warn" : "", "sys-doors", `${sys.doors_open ? "OPEN" : "CLOSED"} • ${k("toggle_doors", "RALT+K")}`],
-    ["ports_locked", sys.ports_locked ? "active" : "warn", "sys-locks", `${sys.ports_locked ? "LOCKED" : "OPEN"} • ${k("toggle_locks", "RALT+L")}`],
+    ["ports_locked", sys.ports_locked ? "active" : "warn", "sys-locks", `${sys.ports_locked ? "LOCKED" : "UNLOCKED"} • ${k("toggle_locks", "RALT+L")}`],
   ];
   setText("sys-atc", k("request_landing", "ALT+N"));
   setText("sys-ping", k("ping_scan", "TAB"));
